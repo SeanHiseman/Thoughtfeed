@@ -1,0 +1,10 @@
+/app_builds
+/media/content
+/media/posts
+/media/feed_images
+/media/messages
+/node_modules
+.env
+.qodo
+/algorithm_logs
+/custom_algorithms/twitter_validation.csv
