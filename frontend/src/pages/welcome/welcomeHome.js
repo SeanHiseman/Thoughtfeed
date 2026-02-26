@@ -27,14 +27,14 @@ const WelcomeHome = () => {
         <>
             <div className="welcome-container">
                 <Link to="/explore" style={{ textDecoration: 'none', color: 'inherit' }}>
-                    <p className="welcome-text">Welcome to Aether Social</p>
+                    <p className="welcome-text">Welcome to Deepfeed</p>
                     <p className="small-text faded-text" style={{
                         fontWeight: '500',
                         marginBottom: '20px',
                         textAlign: 'center',
                         fontSize: 'clamp(16px, 3vw, 24px)',
                         letterSpacing: '0.3px'
-                    }}>Social media you control</p>
+                    }}>Learn while you scroll</p>
                 </Link>
                 {/*<p className="medium-text">Free premium for first 1000 users, join soon!</p>*/}
                 <div className="join-login">
@@ -59,7 +59,7 @@ const WelcomeHome = () => {
                         fontWeight: '600',
                         textAlign: 'center',
                         letterSpacing: '-0.01em'
-                    }}>Share interactive posts</p>
+                    }}>Generate your own lessons</p>
                     <div className="welcome-posts-slideshow">
                         {welcomePosts.length > 1 && (
                             <div className="slideshow-controls">

@@ -4,9 +4,10 @@ import Cropper from "react-easy-crop";
 import { Crown } from 'lucide-react';
 import DeepFeedItem from "../../components/channels/deepFeedItem";
 import { DndContext, PointerSensor, pointerWithin, rectIntersection, TouchSensor, useSensor, useSensors } from "@dnd-kit/core";
-import { FaArrowRight, FaCog, FaFileUpload, FaMinus, FaPen, FaPlus, FaPlusCircle, FaSignInAlt } from "react-icons/fa";
+import { FaArrowRight, FaCog, FaFileUpload, FaGraduationCap, FaMinus, FaPlus, FaPlusCircle, FaSignInAlt } from "react-icons/fa";
 import { FcGoogle } from 'react-icons/fc';
 import FeedItem from "../../components/channels/feedItem";
+import LessonCreationModal from "../../components/lessons/lessonCreationModal";
 import GetCroppedImg from "../../functions/getCroppedImg";
 import InputModal from "../../components/modals/inputModal";
 import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
@@ -30,8 +31,7 @@ const BaseLayout = () => {
 	const [activeDragItem, setActiveDragItem] = useState(null);
 	const [activeId, setActiveId] = useState(null);
 	const [asideErrorMessage, setAsideErrorMessage] = useState("");
-	const [blueskyFollows, setBlueskyFollows] = useState([]);
-	const [mastodonFollows, setMastodonFollows] = useState([]);
+	const [showLessonModal, setShowLessonModal] = useState(false);
 	const [crop, setCrop] = useState({ x: 0, y: 0 });
 	const [croppedAreaPixels, setCroppedAreaPixels] = useState(null);
 	const [currentQuery, setCurrentQuery] = useState("");
@@ -354,8 +354,6 @@ const BaseLayout = () => {
             catch (error) {
                 setDeepFeeds([]);
                 setFeeds([]);
-                setBlueskyFollows([]);
-                setMastodonFollows([]);
             }
         })();
     }, [isAuthenticated, viewer?.feed_id]);
@@ -543,10 +541,10 @@ const BaseLayout = () => {
                                 </Link>
                             </div>
                             <div className="post-button-container">
-                                <Link className="main-button" to={`/u/${viewer?.feed_name}/Main/create`} title="Create Post">
-                                    <FaPen />
-                                    <p className="icon-text">Create post</p>
-                                </Link>
+                                <button className="main-button" onClick={() => setShowLessonModal(true)} title="Create Lesson">
+                                    <FaGraduationCap />
+                                    <p className="icon-text">Create lesson</p>
+                                </button>
                             </div>
                             <DndContext sensors={sensors} collisionDetection={customCollisionDetection} onDragStart={dragStart} onDragEnd={dragEnd}>
                                 <nav id="personal-feeds">
@@ -557,14 +555,14 @@ const BaseLayout = () => {
                                                 {state.total > 0 && <span className="unread-count">{state.total}</span>}
                                             </div>
                                         </Link>
-                                        <Link to="/explore" className={`channel-link ${location.pathname.startsWith('/explore') ? 'selected' : ''}`}>
-                                            Explore
-                                        </Link>
                                         <Link to="/following" className={`channel-link ${location.pathname.startsWith('/following') ? 'selected' : ''}`}>
                                             Following
                                         </Link>
+                                        <Link to="/explore" className={`channel-link ${location.pathname.startsWith('/explore') ? 'selected' : ''}`}>
+                                            Explore
+                                        </Link>
                                         <Link to="/saved/Main" className={`channel-link ${location.pathname.startsWith('/saved') ? 'selected' : ''}`}>
-                                            Saved posts
+                                            Saved
                                         </Link>
                                     </ul>
                                 </nav>
@@ -690,10 +688,9 @@ const BaseLayout = () => {
                     ) : (
                         <div style={{ alignItems: "center", display: "flex", flexDirection: "column", justifyContent: "space-between", height: "80%" }}>
                             <Link to="/welcome">
-                                <p className="large-text faded-text" style={{ fontWeight: '700' }}>Aether</p>
-                                <p className="large-text faded-text" style={{ fontWeight: '700' }}>Social</p>
+                                <p className="large-text faded-text" style={{ fontWeight: '700' }}>Deepfeed</p>
                             </Link>
-                            <p className="small-text faded-text" style={{ fontWeight: '500', textAlign: 'center' }}>Social media you control</p>
+                            <p className="small-text faded-text" style={{ fontWeight: '500', textAlign: 'center' }}>AI-powered social learning</p>
                             <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "10px" }}>
                                 {isLinkedInInApp ? (
                                     <div className="tiny-text">
@@ -810,6 +807,21 @@ const BaseLayout = () => {
                     'Name your combined feed'
                 }
                 placeholder="Enter combined feed name..."
+            />
+            <LessonCreationModal
+                isOpen={showLessonModal}
+                onClose={() => setShowLessonModal(false)}
+                feedId={viewer?.feed_id}
+                channelId={(() => {
+                    try {
+                        const channels = JSON.parse(localStorage.getItem(`feedChannels_${viewer?.feed_id}`) || '[]');
+                        const main = channels.find(c => c?.channel_name === 'Main');
+                        return main?.channel_id || null;
+                    } catch { return null; }
+                })()}
+                feedName={feed?.feed_name}
+                channelName="Main"
+                urlPrefix="u"
             />
             {!isAuthenticated && mobileOpen !== "left" && (
                 <footer className="mobile-auth-footer">

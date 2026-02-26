@@ -312,7 +312,7 @@ const DeepFeed = () => {
                     <div className="flex flex-col w-99">
                         {visiblePosts.map((post) => {
                             return post ? (
-                                <div key={post?.post_id || Math.random()} className="med-mar-bottom">
+                                <div key={post?.post_id || Math.random()}>
                                     {post?.is_repost && (
                                         <RepostIndicator
                                             reposter={{ feed_id: post?.reposted_by, feed_name: post?.reposted_by_name || 'Unknown' }}

@@ -156,7 +156,7 @@ const SearchResults = () => {
 	//Render the appropriate widget based on post type
 	const renderPostWidget = (post) => {
 		return (
-			<div key={`post-${post?.post_id}`} className="med-mar-bottom">
+			<div key={`post-${post?.post_id}`}>
 				{/* Display parent post above reply if this post is a reply */}
 				{post?.parentPost && (
 					<ContentWidget post={post.parentPost} showAsParent />
@@ -249,7 +249,7 @@ const SearchResults = () => {
 									item.type === 'post' ? (
 										renderPostWidget(item.data)
 									) : (
-										<div key={`feedtriplet-${idx}`} className="grid grid-cols-3 gap-3 med-mar-bottom w-full">
+										<div key={`feedtriplet-${idx}`} className="grid grid-cols-3 gap-3 w-full">
 											{item.data.map(feed => (
 												<FeedWidget key={feed.feed_id} feed={feed} isAuthenticated={isAuthenticated} updateFeeds={updateFeeds} viewerId={viewer?.feed_id} />
 											))}
@@ -265,7 +265,7 @@ const SearchResults = () => {
 						)}
 						{selectedView === 'feeds' && (
 							<div className="flex flex-col w-99">
-								<div className="grid grid-cols-3 gap-3 med-mar-bottom w-full">
+								<div className="grid grid-cols-3 gap-3 w-full">
 									{feeds.map(feed => (
 										<FeedWidget key={feed.feed_id} feed={feed} isAuthenticated={isAuthenticated} updateFeeds={updateFeeds} viewerId={viewer?.feed_id} />
 									))}

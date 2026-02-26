@@ -208,7 +208,7 @@ const ExplorePage = () => {
 						{filter === "all" && (
 							<div className="flex flex-col w-99">
 								{combinedItems.map((item, idx) => item?.type === "post" ? (
-									<div key={`post-${item?.data?.post_id}`} className="med-mar-bottom">
+									<div key={`post-${item?.data?.post_id}`}>
 										{/* Display parent post above reply if this post is a reply */}
 										{item.data.parentPost && (
 											<ContentWidget post={item.data?.parentPost} showAsParent />
@@ -216,7 +216,7 @@ const ExplorePage = () => {
 										<ContentWidget post={item.data} parent={item.data?.parentPost || null} />
 									</div>
 								) : (
-									<div key={`feedtriplet-${idx}`} className="grid grid-cols-3 gap-3 w-full med-mar-bottom">
+									<div key={`feedtriplet-${idx}`} className="grid grid-cols-3 gap-3 w-full">
 										{item.data.map(feed => (
 											<FeedWidget key={feed?.feed_id} feed={feed} isAuthenticated={isAuthenticated} updateFeeds={updateFeeds} viewerId={viewer?.feed_id} />
 										))}
@@ -228,7 +228,7 @@ const ExplorePage = () => {
 						{filter === "posts" && (
 							<div className="flex flex-col w-99">
 								{posts.map(post => (
-									<div key={post?.post_id} className="med-mar-bottom">
+									<div key={post?.post_id}>
 										{/* Display parent post above reply if this post is a reply */}
 										{post?.parentPost && (
 											<ContentWidget post={post.parentPost} showAsParent />
@@ -239,7 +239,7 @@ const ExplorePage = () => {
 							</div>
 						)}
 						{filter === "feeds" && (
-							<div className="flex flex-col gap-3 w-99 med-mar-bottom">
+							<div className="flex flex-col gap-3 w-99">
 								<div className="grid grid-cols-3 gap-3 w-full">
 									{feeds.map(feed => (
 										<FeedWidget key={feed?.feed_id} feed={feed} isAuthenticated={isAuthenticated} updateFeeds={updateFeeds} viewerId={viewer?.feed_id} />

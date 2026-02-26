@@ -10,6 +10,7 @@ import dotenv from 'dotenv';
 import express from 'express';
 import favicon from 'serve-favicon';
 import feeds, { feedChatChannelSocket } from './routes/feeds.js';
+import lessons from './routes/lessons.js';
 import { fileURLToPath } from 'url';
 import { handleStripeWebhook } from './routes/webhookHandler.js';
 import history from 'express-history-api-fallback';
@@ -82,6 +83,7 @@ app.use('/api/', authentication);
 app.use('/api/', content);
 app.use('/api/', directMessages);
 app.use('/api/', feeds);
+app.use('/api/', lessons);
 app.use('/api/', routes);
 app.use('/api/', users);
 

@@ -4,7 +4,8 @@ import ChannelList from '../../components/channels/channelList';
 import ChatChannel from '../../components/channels/chatChannel';
 import ConfirmModal from '../../components/modals/confirmModal';
 import ContentForm from '../../components/content/contentForm';
-import { FaCog, FaEdit, FaFilter, FaFolder, FaFolderOpen, FaMinus, FaPlus, FaRegWindowClose, FaPen, FaReply, FaRetweet, FaSave, FaTrash, FaUser, FaUsers } from 'react-icons/fa';
+import { FaCog, FaEdit, FaFolder, FaFolderOpen, FaGraduationCap, FaMinus, FaPlus, FaRegWindowClose, FaSave, FaTrash } from 'react-icons/fa';
+import LessonCreationModal from '../../components/lessons/lessonCreationModal';
 import { FormatNumber } from '../../functions/formatNumber';
 import FollowerChangeButton from '../../components/followerChangeButton';
 import { hasUnreadMessages } from '../../functions/channelViewTracking';
@@ -26,11 +27,6 @@ const FeedHome = () => {
     const [feedErrorMessage, setFeedErrorMessage] = useState('');
     const [feedNotFound, setFeedNotFound] = useState(false);
     const [loading, setLoading] = useState(true);
-    const [includeGroup, setIncludeGroup] = useState(true);
-    const [includeReplies, setIncludeReplies] = useState(true);
-    const [includeReposts, setIncludeReposts] = useState(true);
-    const [includeUser, setIncludeUser] = useState(true);
-    const [showFiltersDropdown, setShowFiltersDropdown] = useState(false);
     const [isAdmin, setIsAdmin] = useState(false);
     const [isChatChannel, setIsChatChannel] = useState(false);
     const [isEdit, setIsEdit] = useState(false);
@@ -47,6 +43,7 @@ const FeedHome = () => {
     const [replyingToPost, setReplyingToPost] = useState(null);
     const { rightClasses, updateFeeds, closeDrawers, mobileOpen } = useOutletContext();
     const [showChannelForm, setShowChannelForm] = useState(false);
+    const [showLessonModal, setShowLessonModal] = useState(false);
     const [showPostForm, setShowPostForm] = useState(false);
     const [showDeleteConfirm, setShowDeleteConfirm] = useState(false)
     const [pendingDeleteAction, setPendingDeleteAction] = useState(null)
@@ -258,15 +255,6 @@ const FeedHome = () => {
         fetchPost();
     }, [isReplyMode, post_id, feed?.feed_id, queryClient, location.state]);
 
-    //Reset user/group/repost filters when not on Main channel
-    useEffect(() => {
-        if (channel_name !== 'Main') {
-            setIncludeUser(true);
-            setIncludeGroup(true);
-            setIncludeReposts(true);
-        }
-    }, [channel_name]);
-
     //Set channel mode based on URL
     useEffect(() => {
         const currentChannel = channels.find(c => c?.channel_name === channel_name);
@@ -375,11 +363,11 @@ const FeedHome = () => {
                 setShowChannelForm(false);
                 navigate(`/${urlPrefix}/${feed_name}/${finalChannelName}`);
             } else {
-                setFeedErrorMessage(response.data?.message || 'Failed to add channel');
+                setFeedErrorMessage(response.data?.message || 'Failed to add topic');
                 setTimeout(() => { setFeedErrorMessage(''); }, 5000);
             }
         } catch (error) {
-            setFeedErrorMessage(error.response?.data?.message || 'Failed to add channel');
+            setFeedErrorMessage(error.response?.data?.message || 'Failed to add topic');
             setTimeout(() => { setFeedErrorMessage(''); }, 3000);
         }
     };
@@ -447,11 +435,11 @@ const FeedHome = () => {
                 );
                 navigate(`/${urlPrefix}/${feed_name}/${newChannelName}`);
             } else {
-                setFeedErrorMessage(response.data?.message || 'Error changing channel name');
+                setFeedErrorMessage(response.data?.message || 'Error changing topic name');
                 setTimeout(() => { setFeedErrorMessage(''); }, 5000);
             }
         } catch (error) {
-            setFeedErrorMessage(error.response?.data?.message || "Error changing channel name");
+            setFeedErrorMessage(error.response?.data?.message || "Error changing topic name");
             setTimeout(() => { setFeedErrorMessage(''); }, 3000);
         }
     };
@@ -482,7 +470,7 @@ const FeedHome = () => {
                 navigate(`/${urlPrefix}/${feed_name}/Main`);
             }
         } catch (error) {
-            setFeedErrorMessage(error.response?.data?.response || 'Error deleting channel');
+            setFeedErrorMessage(error.response?.data?.response || 'Error deleting topic');
             setTimeout(() => { setFeedErrorMessage(''); }, 3000);
         }
         setPendingDeleteAction(null);
@@ -603,10 +591,6 @@ const FeedHome = () => {
             channelId={channelRender?.channel_id}
             channelName={isDraft ? channel_name : channelRender?.channel_name}
             feed={feed}
-            includeGroup={includeGroup}
-            includeReplies={includeReplies}
-            includeReposts={includeReposts}
-            includeUser={includeUser}
             isDraft={isDraft}
             isEditMode={isEditMode}
             isGroup={feed?.is_group}
@@ -794,7 +778,7 @@ const FeedHome = () => {
                                         </Link>}
                                         {channel_name !== "Main" && isAdmin && (
                                             <div className="dropdown" style={{ position: 'relative' }}>
-                                                <button className="small-icon" type="button" onClick={() => setChannelSettingsDropdownOpen(!channelSettingsDropdownOpen)} title="Channel settings">
+                                                <button className="small-icon" type="button" onClick={() => setChannelSettingsDropdownOpen(!channelSettingsDropdownOpen)} title="Topic settings">
                                                     <FaCog />
                                                 </button>
                                                 {channelSettingsDropdownOpen && (
@@ -818,7 +802,7 @@ const FeedHome = () => {
                                                                 deleteClick();
                                                             }}
                                                         >
-                                                            <FaTrash /><span className="icon-text">Delete channel</span>
+                                                            <FaTrash /><span className="icon-text">Delete topic</span>
                                                         </button>
                                                     </div>
                                                 )}
@@ -826,8 +810,8 @@ const FeedHome = () => {
                                         )}
                                     </div>
                                     {isAdmin && (
-                                        <button className="small-icon" onClick={toggleChannelForm} title={showChannelForm ? 'Close' : 'Create Channel'}>
-                                            {showChannelForm ? <FaMinus /> : <FaPlus />}<p className="icon-text">{showChannelForm ? "Close" : "New channel"}</p>
+                                        <button className="small-icon" onClick={toggleChannelForm} title={showChannelForm ? 'Close' : 'Create Topic'}>
+                                            {showChannelForm ? <FaMinus /> : <FaPlus />}<p className="icon-text">{showChannelForm ? "Close" : "New topic"}</p>
                                         </button>
                                     )}
                                     {(showPostForm || showDrafts) && (
@@ -868,20 +852,20 @@ const FeedHome = () => {
                                                 placeholder="Channel name..."
                                                 type="text"
                                                 value={newChannelName} />
-                                            {feed.is_group && (
+                                            {feed?.is_group && (
                                                 <div className="channel-options">
                                                     <label>
                                                         <input checked={isPostChannel} onChange={handlePostClick} type="checkbox"/>
-                                                        Post Channel
+                                                        Lessons
                                                     </label>
                                                     <label>
                                                         <input checked={isChatChannel} onChange={handleChatClick} type="checkbox"/>
-                                                        Chat Channel
+                                                        Chats
                                                     </label>
                                                 </div>
                                             )}
-                                            <button className="small-icon" title="Create channel" type="submit">
-                                                <FaPlus /><p className="icon-text">Create channel</p>
+                                            <button className="small-icon" title="Create topic" type="submit">
+                                                <FaPlus /><p className="icon-text">Create topic</p>
                                             </button>
                                         </form>
                                     )}
@@ -892,51 +876,11 @@ const FeedHome = () => {
                     {channelMode === 'post' && !showPostForm && !showDrafts && (feed?.is_group || feed?.feed_owner === user?.user_id) && (!isLocked || isAdmin) && isAuthenticated && (
                         <button
                             className="main-button"
-                            onClick={() => {
-                                setIsEdit(false);
-                                setPostToEdit(null);
-                                setShowPostForm(true);
-                            } }
-                            title="Create Post"
+                            onClick={() => setShowLessonModal(true)}
+                            title="Create Lesson"
                         >
-                            <FaPen /><p className="icon-text">Create post</p>
+                            <FaGraduationCap /><p className="icon-text">Create lesson</p>
                         </button>
-                    )}
-                    {channel_name === 'Main' && !feed.is_group && (
-                        <div className="dropdown" style={{ position: 'relative' }}>
-                            <button className="small-icon" onClick={() => setShowFiltersDropdown(!showFiltersDropdown)} title="Filters">
-                                <FaFilter />
-                                <p className="icon-text">Filters</p>
-                            </button>
-                            {showFiltersDropdown && (
-                                <div className="dropdown-menu" style={{ left: '-50%' }}>
-                                    <button onClick={() => setIncludeUser(!includeUser)} className="small-icon">
-                                        <FaUser />
-                                        <p className="icon-text">
-                                            {includeUser ? "Hide user posts" : "Show user posts"}
-                                        </p>
-                                    </button>
-                                    <button onClick={() => setIncludeGroup(!includeGroup)} className="small-icon">
-                                        <FaUsers />
-                                        <p className="icon-text">
-                                            {includeGroup ? "Hide group posts" : "Show group posts"}
-                                        </p>
-                                    </button>
-                                    <button onClick={() => setIncludeReposts(!includeReposts)} className="small-icon">
-                                        <FaRetweet />
-                                        <p className="icon-text">
-                                            {includeReposts ? "Hide reposts" : "Show reposts"}
-                                        </p>
-                                    </button>
-                                    <button onClick={() => setIncludeReplies(!includeReplies)} className="small-icon">
-                                        <FaReply />
-                                        <p className="icon-text">
-                                            {includeReplies ? "Hide replies" : "Show replies"}
-                                        </p>
-                                    </button>
-                                </div>
-                            )}
-                        </div>
                     )}
                     {channelRender && channelRender.is_posts && channelRender.is_chat && (
                         <div className="option-toggle">
@@ -944,7 +888,7 @@ const FeedHome = () => {
                                 className={channelMode === 'post' ? 'active-mode' : 'passive-mode'}
                                 onClick={() => navigate(`/${urlPrefix}/${feed_name}/${channel_name}`)}
                             >
-                                Posts
+                                Lessons
                             </button>
                             <button
                                 className={channelMode === 'chat' ? 'active-mode' : 'passive-mode'}
@@ -963,7 +907,16 @@ const FeedHome = () => {
                 <aside className="right-aside"></aside>
             )}
         </div>
-        <ConfirmModal isOpen={showDeleteConfirm} onConfirm={deleteChannel} onCancel={cancelDelete} title={`Delete ${pendingDeleteAction}`} message={`Are you sure you want to delete ${pendingDeleteAction}?`} /></>
+        <ConfirmModal isOpen={showDeleteConfirm} onConfirm={deleteChannel} onCancel={cancelDelete} title={`Delete ${pendingDeleteAction}`} message={`Are you sure you want to delete ${pendingDeleteAction}?`} />
+        <LessonCreationModal
+            isOpen={showLessonModal}
+            onClose={() => setShowLessonModal(false)}
+            feedId={feed?.feed_id}
+            channelId={channelRender?.channel_id}
+            feedName={feed_name}
+            channelName={channel_name}
+            urlPrefix={urlPrefix}
+        /></>
     );
 }
 

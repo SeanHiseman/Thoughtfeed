@@ -104,7 +104,7 @@ const Join = () => {
     return (
         <div className="authentication-container">
             <Link to="/welcome">
-                <p className="welcome-text pointer">Welcome to Aether Social</p>
+                <p className="welcome-text pointer">Welcome to Deepfeed</p>
             </Link>
             <div className="authentication-box">
                 <div className="login-register">

@@ -38,7 +38,9 @@ const Posts = sequelize.define('posts', {
     is_private: { type: BOOLEAN, defaultValue: false },
     boost_amount: { type: FLOAT, defaultValue: 1.0 },
     repost_count: { type: INTEGER, defaultValue: 0 },
-    notification_seen: { type: BOOLEAN, defaultValue: false }
+    notification_seen: { type: BOOLEAN, defaultValue: false },
+    is_lesson: { type: BOOLEAN, defaultValue: false },
+    lesson_content: { type: DataTypes.JSON, allowNull: true }
 }, {
     tableName: 'posts',
     timestamps: false,

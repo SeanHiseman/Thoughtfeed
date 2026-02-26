@@ -7,7 +7,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 const FETCH_LIMIT = 50;
 
-const PostChannel = ({ channelId, channelName, feed, includeGroup, includeReplies = true, includeReposts, includeUser, isDraft, isEditMode, isGroup, refreshTrigger, setFeedErrorMessage }) => {
+const PostChannel = ({ channelId, channelName, feed, isDraft, isEditMode, isGroup, refreshTrigger, setFeedErrorMessage }) => {
 	const { channel_name, post_id } = useParams();
 	const channelReady = !!channelId;
 	const feedId = feed?.feed_id;
@@ -18,10 +18,6 @@ const PostChannel = ({ channelId, channelName, feed, includeGroup, includeReplie
 	const filterChangeTimeRef = useRef(0);
 	const { user, viewer } = useContext(AuthContext);
 	const navigate = useNavigate();
-
-	useEffect(() => {
-		queryClient.invalidateQueries(['posts', channelId, channelName, feedId, isGroup]);
-	}, [includeGroup, includeUser, queryClient, channelId, channelName, feedId, isGroup]);
 
 	useEffect(() => {
 		if (refreshTrigger === 0) return;
@@ -155,32 +151,8 @@ const PostChannel = ({ channelId, channelName, feed, includeGroup, includeReplie
 		return () => window.removeEventListener('scroll', scrollHandler);
 	}, [isDraft, isFetchingDrafts, hasMoreDrafts, fetchNextDrafts, isFetchingNextPage, hasNextPage, fetchNextPage]);
 
-	// Track filter changes to prevent scroll spam
-	useEffect(() => {
-		filterChangeTimeRef.current = Date.now();
-	}, [includeUser, includeGroup, includeReposts]);
-
 	const allPosts = postsData?.pages.flat() || [];
-	const filteredPosts = allPosts.filter((post) => {
-		const isRepost = post.is_repost;
-		const isReply = post.parent_id !== null && post.parent_id !== undefined;
-
-		// Always exclude replies from group main feeds
-		if (isReply && isMain && feed?.is_group) return false;
-
-		// Check reply filter for user main feeds
-		if (isReply && !includeReplies) return false;
-
-		// Reposts are a separate category - check them first
-		if (isRepost) {
-			return includeReposts;
-		}
-		// For non-reposts, apply user/group filters
-		const isUserPost = post.feed_id === feedId;
-		if (isUserPost && !includeUser) return false;
-		if (!isUserPost && !includeGroup) return false;
-		return true;
-	});
+	const filteredPosts = allPosts;
 	let channelMessage = '';
 
 	if (post_id && !isEditMode) {
@@ -211,7 +183,7 @@ const PostChannel = ({ channelId, channelName, feed, includeGroup, includeReplie
 				<p className="large-text faded-text">{channelMessage}</p>
 			) : (post_id && !isEditMode) ? (
 				<div className="flex flex-col w-99">
-					<div className="med-mar-bottom">
+					<div>
 						{singlePost?.parent && (
 							<ContentWidget
 								feed={feed}
@@ -235,7 +207,7 @@ const PostChannel = ({ channelId, channelName, feed, includeGroup, includeReplie
 				<div className="flex flex-col w-99">
 					<p className="large-text">Drafts</p>
 					{draftsData?.pages.flat().map((post) => (
-						<div key={post?.draft_id || Math.random()} className="med-mar-bottom">
+						<div key={post?.draft_id || Math.random()}>
 							<ContentWidget feed={feed} isDraft={isDraft} onPostRemoved={handlePostRemoved} post={post} />
 						</div>
 					))}
@@ -244,7 +216,7 @@ const PostChannel = ({ channelId, channelName, feed, includeGroup, includeReplie
 				<div className="flex flex-col w-99">
 					{filteredPosts.map((post) => {
 						return (
-							<div key={post?.post_id || Math.random()} className="med-mar-bottom">
+							<div key={post?.post_id || Math.random()}>
 								{post?.is_repost && (
 									<RepostIndicator
 										reposter={{ feed_id: post?.reposted_by, feed_name: post?.reposted_by_name || 'Unknown' }}

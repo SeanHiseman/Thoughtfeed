@@ -82,6 +82,14 @@
 .content-item, .content-list {
     box-sizing: border-box;
 }
+.content-item.lesson {
+    border-radius: 0;
+    margin-bottom: 0;
+    border-bottom: none;
+}
+.content-item.lesson + .content-item.lesson {
+    border-top: 1px solid var(--border);
+}
 .content-item.thread-top {
 	border-bottom-left-radius: 0;
 	border-bottom-right-radius: 0;
