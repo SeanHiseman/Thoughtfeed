@@ -24,6 +24,63 @@ const grok = new OpenAI({
     baseURL: 'https://api.x.ai/v1'
 });
 
+const fetchWikimediaImage = async (query) => {
+    try {
+        const params = new URLSearchParams({
+            action: 'query',
+            generator: 'search',
+            gsrnamespace: '6',
+            gsrsearch: query,
+            gsrlimit: '5',
+            prop: 'imageinfo',
+            iiprop: 'url|extmetadata',
+            iiurlwidth: '800',
+            format: 'json',
+            origin: '*'
+        });
+        const resp = await fetch(`https://commons.wikimedia.org/w/api.php?${params}`);
+        if (!resp.ok) return null;
+        const data = await resp.json();
+        const pages = data?.query?.pages;
+        if (!pages) return null;
+        for (const page of Object.values(pages)) {
+            const info = page.imageinfo?.[0];
+            if (!info?.thumburl) continue;
+            const meta = info.extmetadata || {};
+            return {
+                url: info.thumburl,
+                title: page.title?.replace('File:', '') || '',
+                artist: meta.Artist?.value?.replace(/<[^>]*>/g, '') || 'Unknown',
+                license: meta.LicenseShortName?.value || 'Wikimedia Commons'
+            };
+        }
+        return null;
+    } catch (err) {
+        console.error('[fetchWikimediaImage] error:', err.message);
+        return null;
+    }
+};
+
+const resolveImageSections = async (sections) => {
+    if (!Array.isArray(sections)) return sections;
+    const resolved = [];
+    for (const section of sections) {
+        if (section.type === 'image') {
+            const result = await fetchWikimediaImage(section.search_query || section.title || '');
+            if (result) {
+                section.url = result.url;
+                section.artist = result.artist;
+                section.license = result.license;
+                resolved.push(section);
+            }
+            // Drop image sections where Wikimedia fails
+        } else {
+            resolved.push(section);
+        }
+    }
+    return resolved;
+};
+
 const LESSON_LENGTH_MAP = { Short: 3, Medium: 5, Long: 8 };
 const SECTION_LENGTH_MAP = { Short: '1-2 paragraphs', Medium: '2-3 paragraphs', Long: '3-5 paragraphs' };
 const COURSE_LENGTH_MAP = { Short: 3, Medium: 5, Long: 8 };
@@ -91,6 +148,7 @@ You must generate:
 Part 1 requirements:
 - ${sectionCount} content sections, each followed by either a multiple-choice quiz OR a written response question
 - Alternate between quiz types: use mostly multiple-choice (type "quiz"), but include 1-2 written response questions (type "written") spread throughout
+- Include 1-2 visual sections (chart, image, or diagram) interspersed among content sections
 - Difficulty: ${difficulty} — adjust complexity and vocabulary accordingly
 - Each content section body should be ${paragraphLength} of educational content
 - Content should build progressively within the part
@@ -98,7 +156,12 @@ Part 1 requirements:
 
 Question types:
 1. Multiple choice (type "quiz"): 4 options, one correct answer index, and an explanation
-2. Written response (type "written"): An open-ended question with an expected_answer that describes what a good answer should cover`;
+2. Written response (type "written"): An open-ended question with an expected_answer that describes what a good answer should cover
+
+Visual section types:
+3. Chart (type "chart"): chart_type is "bar", "line", or "pie". Include title, data array with 4-8 objects, xKey, and dataKeys array.
+4. Image (type "image"): Include search_query (2-4 specific keywords for finding an educational image), title, and alt text. Set url to null.
+5. Diagram (type "diagram"): Include title and mermaid string using simple "graph TD" or "graph LR" syntax with 4-8 nodes. No special characters in node labels.`;
 
             const userPrompt = `Generate a structured multi-part course for the topic: "${prompt}"`;
 
@@ -122,6 +185,9 @@ Question types:
         { "type": "content", "title": "<title>", "body": "<${paragraphLength}>" },
         { "type": "quiz", "question": "<question>", "options": ["A","B","C","D"], "correct": <0-3>, "explanation": "<why>" },
         { "type": "written", "question": "<open-ended question>", "expected_answer": "<what a good answer should cover>" },
+        { "type": "chart", "chart_type": "bar", "title": "<chart title>", "data": [{"name": "Label", "value": 42}], "xKey": "name", "dataKeys": ["value"] },
+        { "type": "image", "search_query": "<2-4 keywords>", "title": "<image title>", "alt": "<description>", "url": null },
+        { "type": "diagram", "title": "<diagram title>", "mermaid": "graph TD\\n  A[Node A]-->B[Node B]\\n  B-->C[Node C]" },
         ...
       ]
     }
@@ -155,6 +221,9 @@ Question types:
             lesson.difficulty = difficulty;
             lesson.section_length = paragraphLength;
             if (!lesson.final_test) lesson.final_test = null;
+            if (lesson.parts?.["1"]?.sections) {
+                lesson.parts["1"].sections = await resolveImageSections(lesson.parts["1"].sections);
+            }
             log(`Parsed course: "${lesson.title}", ${lesson.outline?.length} parts outlined, part 1 has ${lesson.parts?.["1"]?.sections?.length} sections`);
         } else {
             log(`Using model: ${model}, sections: ${sectionCount}, detail: ${paragraphLength}`);
@@ -164,6 +233,7 @@ Question types:
 Requirements:
 - ${sectionCount} content sections, each followed by either a multiple-choice quiz OR a written response question
 - Alternate between quiz types: use mostly multiple-choice (type "quiz"), but include 1-2 written response questions (type "written") spread throughout the lesson
+- Include 1-2 visual sections (chart, image, or diagram) interspersed among content sections
 - Difficulty: ${difficulty} — adjust complexity and vocabulary accordingly
 - Each content section body should be ${paragraphLength} of educational content
 - Content should build progressively
@@ -171,7 +241,12 @@ Requirements:
 
 Question types:
 1. Multiple choice (type "quiz"): 4 options, one correct answer index, and an explanation
-2. Written response (type "written"): An open-ended question with an expected_answer that describes what a good answer should cover`;
+2. Written response (type "written"): An open-ended question with an expected_answer that describes what a good answer should cover
+
+Visual section types:
+3. Chart (type "chart"): chart_type is "bar", "line", or "pie". Include title, data array with 4-8 objects, xKey, and dataKeys array.
+4. Image (type "image"): Include search_query (2-4 specific keywords for finding an educational image), title, and alt text. Set url to null.
+5. Diagram (type "diagram"): Include title and mermaid string using simple "graph TD" or "graph LR" syntax with 4-8 nodes. No special characters in node labels.`;
 
             const userPrompt = `Generate a structured lesson for the topic: "${prompt}"`;
 
@@ -179,6 +254,9 @@ Question types:
 { "type": "content", "title": "<title>", "body": "<${paragraphLength}>" },
 { "type": "quiz", "question": "<question>", "options": ["A","B","C","D"], "correct": <0-3>, "explanation": "<why>" },
 { "type": "written", "question": "<open-ended question>", "expected_answer": "<what a good answer should cover>" },
+{ "type": "chart", "chart_type": "bar", "title": "<chart title>", "data": [{"name": "Label", "value": 42}], "xKey": "name", "dataKeys": ["value"] },
+{ "type": "image", "search_query": "<2-4 keywords>", "title": "<image title>", "alt": "<description>", "url": null },
+{ "type": "diagram", "title": "<diagram title>", "mermaid": "graph TD\\n  A[Node A]-->B[Node B]\\n  B-->C[Node C]" },
 ...] }`;
 
             log('Calling Grok API...');
@@ -202,6 +280,9 @@ Question types:
                 console.error('[generate_lesson] JSON parse failed. Raw reply (first 500 chars):', aiReply.slice(0, 500));
                 return res.status(500).json({ success: false, error: 'Failed to parse lesson content' });
             }
+            if (lesson.sections) {
+                lesson.sections = await resolveImageSections(lesson.sections);
+            }
             log(`Parsed lesson: "${lesson.title}", ${lesson.sections?.length} sections`);
         }
 
@@ -217,6 +298,16 @@ Question types:
                 for (const p of paragraphs) {
                     htmlParts.push(`<p>${p}</p>`);
                 }
+            } else if (section.type === 'chart') {
+                htmlParts.push(`<p><strong>[Chart: ${section.title || 'Untitled'}]</strong></p>`);
+            } else if (section.type === 'image') {
+                if (section.url) {
+                    htmlParts.push(`<img src="${section.url}" alt="${section.alt || section.title || ''}" style="max-width:100%;height:auto;" />`);
+                } else {
+                    htmlParts.push(`<p><strong>[Image: ${section.title || 'Untitled'}]</strong></p>`);
+                }
+            } else if (section.type === 'diagram') {
+                htmlParts.push(`<p><strong>[Diagram: ${section.title || 'Untitled'}]</strong></p>`);
             }
         }
         const finalHtml = htmlParts.join('\n');
@@ -514,6 +605,7 @@ You are now generating Part ${partNumber}: "${outlineEntry.title}"
 Requirements:
 - ${sectionCount} content sections, each followed by either a multiple-choice quiz OR a written response question
 - Alternate between quiz types: use mostly multiple-choice (type "quiz"), but include 1-2 written response questions (type "written")
+- Include 1-2 visual sections (chart, image, or diagram) interspersed among content sections
 - Difficulty: ${lessonContent.difficulty || 'Intermediate'}
 - Each content section body should be ${paragraphLength} of educational content
 - Content should build on what was covered in previous parts
@@ -521,7 +613,12 @@ Requirements:
 
 Question types:
 1. Multiple choice (type "quiz"): 4 options, one correct answer index, and an explanation
-2. Written response (type "written"): An open-ended question with an expected_answer that describes what a good answer should cover`;
+2. Written response (type "written"): An open-ended question with an expected_answer that describes what a good answer should cover
+
+Visual section types:
+3. Chart (type "chart"): chart_type is "bar", "line", or "pie". Include title, data array with 4-8 objects, xKey, and dataKeys array.
+4. Image (type "image"): Include search_query (2-4 specific keywords for finding an educational image), title, and alt text. Set url to null.
+5. Diagram (type "diagram"): Include title and mermaid string using simple "graph TD" or "graph LR" syntax with 4-8 nodes. No special characters in node labels.`;
 
         const jsonSchema = `Respond with JSON:
 {
@@ -531,6 +628,9 @@ Question types:
     { "type": "content", "title": "<title>", "body": "<${paragraphLength}>" },
     { "type": "quiz", "question": "<question>", "options": ["A","B","C","D"], "correct": <0-3>, "explanation": "<why>" },
     { "type": "written", "question": "<open-ended question>", "expected_answer": "<what a good answer should cover>" },
+    { "type": "chart", "chart_type": "bar", "title": "<chart title>", "data": [{"name": "Label", "value": 42}], "xKey": "name", "dataKeys": ["value"] },
+    { "type": "image", "search_query": "<2-4 keywords>", "title": "<image title>", "alt": "<description>", "url": null },
+    { "type": "diagram", "title": "<diagram title>", "mermaid": "graph TD\\n  A[Node A]-->B[Node B]\\n  B-->C[Node C]" },
     ...
   ]
 }`;
@@ -555,6 +655,9 @@ Question types:
             return res.status(500).json({ success: false, error: 'Failed to parse course part' });
         }
 
+        if (newPart.sections) {
+            newPart.sections = await resolveImageSections(newPart.sections);
+        }
         newPart.part_number = Number(partNumber);
         newPart.title = outlineEntry.title;
 

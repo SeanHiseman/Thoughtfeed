@@ -1,9 +1,56 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { FaCheck, FaLock, FaRedo, FaTimes, FaTrophy } from 'react-icons/fa';
+import { BarChart, Bar, LineChart, Line, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts';
+import mermaid from 'mermaid';
 import api from '../../api';
 import '../../css/lessonViewer.css';
 
+const CHART_COLORS = ['#5cb832', '#6a9eff', '#e89b3e', '#a855f7', '#ef4444', '#06b6d4', '#f97316', '#ec4899'];
+
+const MermaidDiagram = ({ chart }) => {
+    const containerRef = useRef(null);
+    const [svg, setSvg] = useState('');
+    const [error, setError] = useState(null);
+
+    useEffect(() => {
+        if (!chart) return;
+        let cancelled = false;
+        const renderDiagram = async () => {
+            try {
+                const id = `mermaid-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+                const { svg: renderedSvg } = await mermaid.render(id, chart);
+                if (!cancelled) setSvg(renderedSvg);
+            } catch (err) {
+                if (!cancelled) setError('Failed to render diagram');
+            }
+        };
+        renderDiagram();
+        return () => { cancelled = true; };
+    }, [chart]);
+
+    if (error) return <p className="small-text faded-text">{error}</p>;
+    if (!svg) return <p className="small-text faded-text">Rendering diagram...</p>;
+    return <div ref={containerRef} className="lesson-diagram-render" dangerouslySetInnerHTML={{ __html: svg }} />;
+};
+
 const SectionRenderer = ({ sections, lessonTitle, answers, setAnswers, writtenAnswers, setWrittenAnswers, assessments, setAssessments, assessing, setAssessing, score, setScore }) => {
+    useEffect(() => {
+        mermaid.initialize({
+            startOnLoad: false,
+            theme: 'dark',
+            themeVariables: {
+                primaryColor: '#1a2332',
+                primaryTextColor: '#e0e0e0',
+                primaryBorderColor: '#5cb832',
+                lineColor: '#6a9eff',
+                secondaryColor: '#2a1a3e',
+                tertiaryColor: '#1a2a1a',
+                fontFamily: 'inherit',
+                fontSize: '14px'
+            }
+        });
+    }, []);
+
     const handleAnswer = useCallback((sectionIdx, optionIdx) => {
         if (answers[sectionIdx] !== undefined) return;
         const section = sections[sectionIdx];
@@ -45,7 +92,6 @@ const SectionRenderer = ({ sections, lessonTitle, answers, setAnswers, writtenAn
                 <div key={idx} className="lesson-section">
                     {section.type === 'content' && (
                         <div className="lesson-content-section">
-                            <div className="lesson-section-label">Reading</div>
                             <h2 className="lesson-section-title">{section.title}</h2>
                             <div className="lesson-body">
                                 {section.body.split('\n\n').map((para, i) => (
@@ -57,7 +103,6 @@ const SectionRenderer = ({ sections, lessonTitle, answers, setAnswers, writtenAn
 
                     {section.type === 'quiz' && (
                         <div className="lesson-quiz-section">
-                            <div className="lesson-section-label quiz-label">Quiz</div>
                             <p className="lesson-question">{section.question}</p>
                             <div className="lesson-options">
                                 {section.options.map((option, i) => {
@@ -98,7 +143,6 @@ const SectionRenderer = ({ sections, lessonTitle, answers, setAnswers, writtenAn
 
                     {section.type === 'written' && (
                         <div className="lesson-quiz-section">
-                            <div className="lesson-section-label written-label">Written</div>
                             <p className="lesson-question">{section.question}</p>
                             {answers[idx] === undefined ? (
                                 <div className="lesson-written-input">
@@ -159,6 +203,81 @@ const SectionRenderer = ({ sections, lessonTitle, answers, setAnswers, writtenAn
                                     <p className="lesson-explanation-text">{assessments[idx]?.feedback}</p>
                                 </div>
                             )}
+                        </div>
+                    )}
+
+                    {section.type === 'chart' && (
+                        <div className="lesson-content-section">
+                            <h2 className="lesson-section-title">{section.title}</h2>
+                            <div className="lesson-chart-container">
+                                <ResponsiveContainer width="100%" height={300}>
+                                    {section.chart_type === 'pie' ? (
+                                        <PieChart>
+                                            <Pie
+                                                data={section.data}
+                                                dataKey={section.dataKeys?.[0] || 'value'}
+                                                nameKey={section.xKey || 'name'}
+                                                cx="50%"
+                                                cy="50%"
+                                                outerRadius={100}
+                                                label={({ name, percent }) => `${name} ${(percent * 100).toFixed(0)}%`}
+                                            >
+                                                {section.data?.map((_, i) => (
+                                                    <Cell key={i} fill={CHART_COLORS[i % CHART_COLORS.length]} />
+                                                ))}
+                                            </Pie>
+                                            <Tooltip contentStyle={{ background: '#1a1a2e', border: '1px solid rgba(255,255,255,0.1)', borderRadius: '8px', color: '#e0e0e0' }} />
+                                            <Legend />
+                                        </PieChart>
+                                    ) : section.chart_type === 'line' ? (
+                                        <LineChart data={section.data}>
+                                            <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" />
+                                            <XAxis dataKey={section.xKey || 'name'} stroke="rgba(255,255,255,0.4)" tick={{ fill: 'rgba(255,255,255,0.6)', fontSize: 12 }} />
+                                            <YAxis stroke="rgba(255,255,255,0.4)" tick={{ fill: 'rgba(255,255,255,0.6)', fontSize: 12 }} />
+                                            <Tooltip contentStyle={{ background: '#1a1a2e', border: '1px solid rgba(255,255,255,0.1)', borderRadius: '8px', color: '#e0e0e0' }} />
+                                            <Legend />
+                                            {section.dataKeys?.map((key, i) => (
+                                                <Line key={key} type="monotone" dataKey={key} stroke={CHART_COLORS[i % CHART_COLORS.length]} strokeWidth={2} dot={{ fill: CHART_COLORS[i % CHART_COLORS.length], r: 4 }} />
+                                            ))}
+                                        </LineChart>
+                                    ) : (
+                                        <BarChart data={section.data}>
+                                            <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" />
+                                            <XAxis dataKey={section.xKey || 'name'} stroke="rgba(255,255,255,0.4)" tick={{ fill: 'rgba(255,255,255,0.6)', fontSize: 12 }} />
+                                            <YAxis stroke="rgba(255,255,255,0.4)" tick={{ fill: 'rgba(255,255,255,0.6)', fontSize: 12 }} />
+                                            <Tooltip contentStyle={{ background: '#1a1a2e', border: '1px solid rgba(255,255,255,0.1)', borderRadius: '8px', color: '#e0e0e0' }} />
+                                            <Legend />
+                                            {section.dataKeys?.map((key, i) => (
+                                                <Bar key={key} dataKey={key} fill={CHART_COLORS[i % CHART_COLORS.length]} radius={[4, 4, 0, 0]} />
+                                            ))}
+                                        </BarChart>
+                                    )}
+                                </ResponsiveContainer>
+                            </div>
+                        </div>
+                    )}
+
+                    {section.type === 'image' && section.url && (
+                        <div className="lesson-content-section">
+                            <h2 className="lesson-section-title">{section.title}</h2>
+                            <div className="lesson-image-container">
+                                <img className="lesson-image" src={section.url} alt={section.alt || section.title} />
+                                {(section.artist || section.license) && (
+                                    <p className="lesson-image-credit">
+                                        {section.artist && <span>{section.artist}</span>}
+                                        {section.artist && section.license && <span> · </span>}
+                                        {section.license && <span>{section.license}</span>}
+                                        <span> · Wikimedia Commons</span>
+                                    </p>
+                                )}
+                            </div>
+                        </div>
+                    )}
+
+                    {section.type === 'diagram' && (
+                        <div className="lesson-content-section">
+                            <h2 className="lesson-section-title">{section.title}</h2>
+                            <MermaidDiagram chart={section.mermaid} />
                         </div>
                     )}
                 </div>

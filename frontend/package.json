@@ -15,6 +15,7 @@
     "cra-template": "1.2.0",
     "crypto-js": "^4.2.0",
     "date-fns": "^4.1.0",
+    "mermaid": "^11.12.3",
     "openai": "^4.57.0",
     "react": "^18.2.0",
     "react-beautiful-dnd": "^13.1.1",
@@ -28,7 +29,8 @@
     "react-scripts": "^5.0.1",
     "react-tooltip": "^5.28.0",
     "react-window": "^1.8.11",
-    "react-window-infinite-loader": "^1.0.10"
+    "react-window-infinite-loader": "^1.0.10",
+    "recharts": "^3.7.0"
   },
   "scripts": {
     "start": "react-scripts start",
