@@ -108,6 +108,25 @@ const Prompts = sequelize.define('prompts', {
     created_at: { type: DataTypes.DATE(3), defaultValue: sequelize.literal('CURRENT_TIMESTAMP(3)') },
 }, { tableName: 'prompts', timestamps: false });
 
+const CourseProgress = sequelize.define('course_progress', {
+    progress_id: { type: STRING(36), primaryKey: true },
+    post_id: { type: STRING(36), allowNull: false },
+    user_id: { type: STRING(36), allowNull: false },
+    current_part: { type: INTEGER, allowNull: false, defaultValue: 1 },
+    completed_parts: { type: DataTypes.JSON, allowNull: false, defaultValue: [] },
+    part_scores: { type: DataTypes.JSON, allowNull: false, defaultValue: {} },
+    final_test_score: { type: DataTypes.JSON, allowNull: true, defaultValue: null },
+    is_completed: { type: BOOLEAN, defaultValue: false },
+    created_at: { type: DataTypes.DATE(3), defaultValue: sequelize.literal('CURRENT_TIMESTAMP(3)') },
+    updated_at: { type: DataTypes.DATE(3), defaultValue: sequelize.literal('CURRENT_TIMESTAMP(3)'), onUpdate: sequelize.literal('CURRENT_TIMESTAMP(3)') },
+}, {
+    tableName: 'course_progress',
+    timestamps: false,
+    indexes: [
+        { unique: true, fields: ['post_id', 'user_id'] }
+    ]
+});
+
 const ViewedPosts = sequelize.define('viewed_posts', {
     post_id: { type: STRING(36), primaryKey: true, references: { model: Posts, key: 'post_id' }},
     viewer_id: { type: STRING(36), allowNull: false, references: { model: Feeds, key: 'feed_id' }},
@@ -117,6 +136,7 @@ const ViewedPosts = sequelize.define('viewed_posts', {
 }, { tableName: 'viewed_posts', timestamps: false });
 
 export {
+    CourseProgress,
     Posts,
     PostDrafts,
     PostVotes,

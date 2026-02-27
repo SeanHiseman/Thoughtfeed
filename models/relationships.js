@@ -1,4 +1,4 @@
-import { Posts, PostDrafts, PostVotes, Prompts, Reposts, ViewedPosts } from "./content.js";
+import { CourseProgress, Posts, PostDrafts, PostVotes, Prompts, Reposts, ViewedPosts } from "./content.js";
 import { DeepFeeds, DeepFeedContent, Feeds, FeedChannels, FeedChannelMessages, FeedChannelViews, Followers, FollowRequests, SavedPosts, SavedPostChannels } from "./feeds.js";
 import { Chats, ConnectRequests, Connections, FeedChats, Messages } from "./messages.js";
 import { Feedback, Users } from "./users.js";
@@ -98,10 +98,16 @@ FeedChannels.hasMany(PostDrafts, { as: 'drafts', foreignKey: 'channel_id' });
 PostDrafts.belongsTo(Feeds, { as: 'feed', foreignKey: 'feed_id' });
 Feeds.hasMany(PostDrafts, { as: 'drafts', foreignKey: 'feed_id' });
 
+Posts.hasMany(CourseProgress, { foreignKey: 'post_id', as: 'courseProgress', onDelete: 'CASCADE' });
+CourseProgress.belongsTo(Posts, { foreignKey: 'post_id' });
+Users.hasMany(CourseProgress, { foreignKey: 'user_id', as: 'courseProgress', onDelete: 'CASCADE' });
+CourseProgress.belongsTo(Users, { foreignKey: 'user_id' });
+
 export {
     Chats,
     ConnectRequests,
     Connections,
+    CourseProgress,
     DeepFeeds,
     DeepFeedContent,
     Feedback,

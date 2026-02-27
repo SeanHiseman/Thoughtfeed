@@ -541,9 +541,9 @@ const BaseLayout = () => {
                                 </Link>
                             </div>
                             <div className="post-button-container">
-                                <button className="main-button" onClick={() => setShowLessonModal(true)} title="Create Lesson">
+                                <button className="main-button" onClick={() => setShowLessonModal(true)} title="Create course">
                                     <FaGraduationCap />
-                                    <p className="icon-text">Create lesson</p>
+                                    <p className="icon-text">Create course</p>
                                 </button>
                             </div>
                             <DndContext sensors={sensors} collisionDetection={customCollisionDetection} onDragStart={dragStart} onDragEnd={dragEnd}>
@@ -676,7 +676,7 @@ const BaseLayout = () => {
                                     )}
                                 </div>
                                 <nav className="feed-list">
-                                    <p className="small-text faded-text">Drag and drop to combine subjects</p>
+                                    <p className="tiny-text faded-text">Drag and drop to combine subjects</p>
                                     <ul className="feeds-list">
                                         {feeds?.map(feed => (
                                             <FeedItem key={feed?.feed_id} dragged={true} feed={feed} isChat={false} />

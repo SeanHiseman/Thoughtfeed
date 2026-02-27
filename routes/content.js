@@ -589,7 +589,6 @@ router.delete('/remove_draft', standardLimiter, authenticateCheck, async (req, r
 		const foundDraft = await PostDrafts.findByPk(draft.draft_id);
 		if (foundDraft) {
 			await DeleteMedia(foundDraft.content);
-			if (!isPosting) await DeleteBuilds(foundDraft.content, { transaction }); //Prevents build removal when posting drafts
 			await PostDrafts.destroy({ where: { draft_id: draft.draft_id } });
 		}
         await transaction.commit();
@@ -609,7 +608,6 @@ router.delete('/remove_post', standardLimiter, authenticateCheck, async (req, re
 		const foundPost = await Posts.findByPk(post.post_id);
 		if (foundPost) {
 			await DeleteMedia(foundPost.content);
-			await DeleteBuilds(foundPost.content, { transaction });
 			if (post.parent_id) {
 				const parentPost = await Posts.findByPk(post.parent_id);
 				if (parentPost) {

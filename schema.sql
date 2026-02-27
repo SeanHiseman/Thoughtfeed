@@ -450,4 +450,25 @@ CREATE TABLE IF NOT EXISTS `saved_posts` (
     CONSTRAINT `fk_saved_posts_channel` FOREIGN KEY (`saved_channel_id`) REFERENCES `saved_post_channels` (`channel_id`) ON DELETE CASCADE ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- ============================================================
+-- COURSE PROGRESS
+-- ============================================================
+
+CREATE TABLE IF NOT EXISTS `course_progress` (
+    `progress_id` VARCHAR(36) NOT NULL,
+    `post_id` VARCHAR(36) NOT NULL,
+    `user_id` VARCHAR(36) NOT NULL,
+    `current_part` INT NOT NULL DEFAULT 1,
+    `completed_parts` JSON NOT NULL DEFAULT ('[]'),
+    `part_scores` JSON NOT NULL DEFAULT ('{}'),
+    `final_test_score` JSON DEFAULT NULL,
+    `is_completed` TINYINT(1) DEFAULT 0,
+    `created_at` DATETIME(3) DEFAULT CURRENT_TIMESTAMP(3),
+    `updated_at` DATETIME(3) DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (`progress_id`),
+    UNIQUE INDEX `idx_course_progress_post_user` (`post_id`, `user_id`),
+    CONSTRAINT `fk_course_progress_post` FOREIGN KEY (`post_id`) REFERENCES `posts` (`post_id`) ON DELETE CASCADE,
+    CONSTRAINT `fk_course_progress_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`user_id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 SET FOREIGN_KEY_CHECKS = 1;

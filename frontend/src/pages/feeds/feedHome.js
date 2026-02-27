@@ -877,9 +877,9 @@ const FeedHome = () => {
                         <button
                             className="main-button"
                             onClick={() => setShowLessonModal(true)}
-                            title="Create Lesson"
+                            title="Create course"
                         >
-                            <FaGraduationCap /><p className="icon-text">Create lesson</p>
+                            <FaGraduationCap /><p className="icon-text">Create course</p>
                         </button>
                     )}
                     {channelRender && channelRender.is_posts && channelRender.is_chat && (

@@ -96,6 +96,7 @@
   overflow-x: hidden;
   overflow-y: auto;
   margin-top: var(--header-height);
+  padding-top: var(--medium-margin);
   overscroll-behavior-y: contain;
   -webkit-overflow-scrolling: touch;
 }

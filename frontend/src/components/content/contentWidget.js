@@ -49,7 +49,7 @@ const ContentWidget = ({ canRemove = false, display = false, feed, isDraft = fal
 	const [showQuoteModal, setShowQuoteModal] = useState(false);
 	const [showOptionsDropdown, setShowOptionsDropdown] = useState(false);
 	const [showLessonFooter, setShowLessonFooter] = useState(false);
-	const [showFullLesson, setShowFullLesson] = useState(false);
+	const [showFullLesson, setShowFullLesson] = useState(true);
 	const dropdownRef = useRef(null);
 	const [upvotes, setUpvotes] = useState(post?.upvotes);
 	const [views, setViews] = useState(post?.views);
@@ -406,20 +406,23 @@ const ContentWidget = ({ canRemove = false, display = false, feed, isDraft = fal
 			)}
 			{isLesson ? (
 				<>
-					<div className={`lesson-clip ${showFullLesson ? 'lesson-clip-expanded' : ''}`}>
-						<LessonContent lessonContent={post.lesson_content} />
-						{!showFullLesson && <div className="lesson-clip-fade" />}
+					<div className="lesson-clip-wrapper">
+						<button
+							className="lesson-collapse-btn"
+							onClick={() => setShowFullLesson(prev => !prev)}
+							title={showFullLesson ? 'Show less' : 'Show more'}
+						>
+							{showFullLesson ? <FaChevronUp /> : <FaChevronDown />}
+							<span>{showFullLesson ? 'Show less' : 'Show more'}</span>
+						</button>
+						<div className={`lesson-clip ${showFullLesson ? 'lesson-clip-expanded' : ''}`}>
+							<LessonContent lessonContent={post.lesson_content} postId={post.post_id} />
+							{!showFullLesson && <div className="lesson-clip-fade" />}
+						</div>
 					</div>
 					<div className="lesson-bottom-bar">
 						<button className="lesson-info-btn" onClick={() => setShowLessonFooter(prev => !prev)} title={showLessonFooter ? 'Hide details' : 'Show details'}>
 							<FaInfoCircle />
-						</button>
-						<button
-							className="lesson-show-more-btn"
-							onClick={() => setShowFullLesson(prev => !prev)}
-						>
-							{showFullLesson ? <FaChevronUp /> : <FaChevronDown />}
-							<span>{showFullLesson ? 'Show less' : 'Show more'}</span>
 						</button>
 						<div className="lesson-bottom-right">
 							{!isDraft && (

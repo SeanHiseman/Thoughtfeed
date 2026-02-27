@@ -4,7 +4,7 @@ import dotenv from 'dotenv';
 import { fileURLToPath } from 'url';
 import fs from 'fs';
 import { GenerateFileName } from '../functions/media_handling/generateFileName.js';
-import { Feeds, FeedChannels, Posts, Users } from '../models/relationships.js';
+import { CourseProgress, Feeds, FeedChannels, Posts, Users } from '../models/relationships.js';
 import path from 'path';
 import OpenAI from 'openai';
 import { Router } from 'express';
@@ -26,6 +26,20 @@ const grok = new OpenAI({
 
 const LESSON_LENGTH_MAP = { Short: 3, Medium: 5, Long: 8 };
 const SECTION_LENGTH_MAP = { Short: '1-2 paragraphs', Medium: '2-3 paragraphs', Long: '3-5 paragraphs' };
+const COURSE_LENGTH_MAP = { Short: 3, Medium: 5, Long: 8 };
+
+const trackUsage = async (completion, session) => {
+    const inputTokens = completion.usage?.prompt_tokens || 0;
+    const outputTokens = completion.usage?.completion_tokens || 0;
+    const hasMembership = session.has_membership || false;
+    const inputMultiplier = hasMembership ? 3.0 : 0.25;
+    const outputMultiplier = hasMembership ? 15.0 : 1.25;
+    const totalTokens = (inputTokens * inputMultiplier) + (outputTokens * outputMultiplier);
+    await Users.increment('usage_count', {
+        by: totalTokens,
+        where: { user_id: session.user_id }
+    });
+};
 
 router.post('/generate_lesson', authenticateCheck, standardLimiter, async (req, res) => {
     const timeout = setTimeout(() => {
@@ -37,7 +51,7 @@ router.post('/generate_lesson', authenticateCheck, standardLimiter, async (req, 
         const startTime = Date.now();
         const log = (step) => console.log(`[generate_lesson] ${step} — ${Date.now() - startTime}ms`);
 
-        const { prompt, difficulty = 'Intermediate', lessonLength = 'Medium', sectionLength = 'Medium', feed_id, channel_id } = req.body;
+        const { prompt, difficulty = 'Intermediate', lessonLength = 'Medium', sectionLength = 'Medium', courseLength, feed_id, channel_id } = req.body;
         log(`START prompt="${prompt?.slice(0, 50)}" feed=${feed_id} channel=${channel_id}`);
 
         if (!prompt || !prompt.trim()) {
@@ -55,11 +69,97 @@ router.post('/generate_lesson', authenticateCheck, standardLimiter, async (req, 
         }
         const hasMembership = req.session.has_membership || false;
         const model = 'grok-3-fast';
-        const sectionCount = LESSON_LENGTH_MAP[lessonLength] || 5;
         const paragraphLength = SECTION_LENGTH_MAP[sectionLength] || '2-3 paragraphs';
-        log(`Using model: ${model}, sections: ${sectionCount}, detail: ${paragraphLength}`);
 
-        const systemPrompt = `You are a lesson generator for Deepfeed, an AI-powered learning platform. Generate structured lessons as JSON.
+        const isCourse = !!courseLength;
+        const partCount = isCourse ? (COURSE_LENGTH_MAP[courseLength] || 5) : 0;
+        const sectionCount = isCourse ? (LESSON_LENGTH_MAP[lessonLength] || 5) : (LESSON_LENGTH_MAP[lessonLength] || 5);
+
+        let lesson;
+        let completion;
+
+        if (isCourse) {
+            log(`Course mode: ${partCount} parts, ${sectionCount} sections/part, detail: ${paragraphLength}`);
+
+            const systemPrompt = `You are a course generator for Deepfeed, an AI-powered learning platform. Generate a structured multi-part course as JSON.
+
+You must generate:
+1. A course title
+2. An outline with titles for all ${partCount} parts
+3. The full content for Part 1 only
+
+Part 1 requirements:
+- ${sectionCount} content sections, each followed by either a multiple-choice quiz OR a written response question
+- Alternate between quiz types: use mostly multiple-choice (type "quiz"), but include 1-2 written response questions (type "written") spread throughout
+- Difficulty: ${difficulty} — adjust complexity and vocabulary accordingly
+- Each content section body should be ${paragraphLength} of educational content
+- Content should build progressively within the part
+- No markdown formatting inside body text — plain prose only
+
+Question types:
+1. Multiple choice (type "quiz"): 4 options, one correct answer index, and an explanation
+2. Written response (type "written"): An open-ended question with an expected_answer that describes what a good answer should cover`;
+
+            const userPrompt = `Generate a structured multi-part course for the topic: "${prompt}"`;
+
+            const jsonSchema = `Respond with JSON:
+{
+  "title": "<course title>",
+  "is_course": true,
+  "part_count": ${partCount},
+  "difficulty": "${difficulty}",
+  "section_length": "${paragraphLength}",
+  "outline": [
+    { "part_number": 1, "title": "<part 1 title>" },
+    { "part_number": 2, "title": "<part 2 title>" },
+    ...for all ${partCount} parts
+  ],
+  "parts": {
+    "1": {
+      "part_number": 1,
+      "title": "<part 1 title matching outline>",
+      "sections": [
+        { "type": "content", "title": "<title>", "body": "<${paragraphLength}>" },
+        { "type": "quiz", "question": "<question>", "options": ["A","B","C","D"], "correct": <0-3>, "explanation": "<why>" },
+        { "type": "written", "question": "<open-ended question>", "expected_answer": "<what a good answer should cover>" },
+        ...
+      ]
+    }
+  },
+  "final_test": null
+}`;
+
+            log('Calling Grok API (course mode)...');
+            completion = await grok.chat.completions.create({
+                model,
+                max_tokens: hasMembership ? 16384 : 8192,
+                response_format: { type: 'json_object' },
+                messages: [
+                    { role: 'system', content: systemPrompt },
+                    { role: 'user', content: userPrompt + '\n\n' + jsonSchema }
+                ]
+            });
+            log(`Grok API complete — input: ${completion.usage?.prompt_tokens}, output: ${completion.usage?.completion_tokens}`);
+
+            const aiReply = completion.choices[0].message.content.trim();
+            try {
+                lesson = JSON.parse(aiReply);
+            } catch (parseError) {
+                console.error('[generate_lesson] JSON parse failed. Raw reply (first 500 chars):', aiReply.slice(0, 500));
+                clearTimeout(timeout);
+                return res.status(500).json({ success: false, error: 'Failed to parse course content' });
+            }
+
+            lesson.is_course = true;
+            lesson.part_count = partCount;
+            lesson.difficulty = difficulty;
+            lesson.section_length = paragraphLength;
+            if (!lesson.final_test) lesson.final_test = null;
+            log(`Parsed course: "${lesson.title}", ${lesson.outline?.length} parts outlined, part 1 has ${lesson.parts?.["1"]?.sections?.length} sections`);
+        } else {
+            log(`Using model: ${model}, sections: ${sectionCount}, detail: ${paragraphLength}`);
+
+            const systemPrompt = `You are a lesson generator for Deepfeed, an AI-powered learning platform. Generate structured lessons as JSON.
 
 Requirements:
 - ${sectionCount} content sections, each followed by either a multiple-choice quiz OR a written response question
@@ -73,42 +173,44 @@ Question types:
 1. Multiple choice (type "quiz"): 4 options, one correct answer index, and an explanation
 2. Written response (type "written"): An open-ended question with an expected_answer that describes what a good answer should cover`;
 
-        const userPrompt = `Generate a structured lesson for the topic: "${prompt}"`;
+            const userPrompt = `Generate a structured lesson for the topic: "${prompt}"`;
 
-        const jsonSchema = `Respond with JSON: { "title": "<lesson title>", "sections": [
+            const jsonSchema = `Respond with JSON: { "title": "<lesson title>", "sections": [
 { "type": "content", "title": "<title>", "body": "<${paragraphLength}>" },
 { "type": "quiz", "question": "<question>", "options": ["A","B","C","D"], "correct": <0-3>, "explanation": "<why>" },
 { "type": "written", "question": "<open-ended question>", "expected_answer": "<what a good answer should cover>" },
 ...] }`;
 
-        log('Calling Grok API...');
-        const completion = await grok.chat.completions.create({
-            model,
-            max_tokens: hasMembership ? 16384 : 8192,
-            response_format: { type: 'json_object' },
-            messages: [
-                { role: 'system', content: systemPrompt },
-                { role: 'user', content: userPrompt + '\n\n' + jsonSchema }
-            ]
-        });
-        log(`Grok API complete — input: ${completion.usage?.prompt_tokens}, output: ${completion.usage?.completion_tokens}`);
+            log('Calling Grok API...');
+            completion = await grok.chat.completions.create({
+                model,
+                max_tokens: hasMembership ? 16384 : 8192,
+                response_format: { type: 'json_object' },
+                messages: [
+                    { role: 'system', content: systemPrompt },
+                    { role: 'user', content: userPrompt + '\n\n' + jsonSchema }
+                ]
+            });
+            log(`Grok API complete — input: ${completion.usage?.prompt_tokens}, output: ${completion.usage?.completion_tokens}`);
+
+            clearTimeout(timeout);
+
+            const aiReply = completion.choices[0].message.content.trim();
+            try {
+                lesson = JSON.parse(aiReply);
+            } catch (parseError) {
+                console.error('[generate_lesson] JSON parse failed. Raw reply (first 500 chars):', aiReply.slice(0, 500));
+                return res.status(500).json({ success: false, error: 'Failed to parse lesson content' });
+            }
+            log(`Parsed lesson: "${lesson.title}", ${lesson.sections?.length} sections`);
+        }
 
         clearTimeout(timeout);
 
-        const aiReply = completion.choices[0].message.content.trim();
-
-        let lesson;
-        try {
-            lesson = JSON.parse(aiReply);
-        } catch (parseError) {
-            console.error('[generate_lesson] JSON parse failed. Raw reply (first 500 chars):', aiReply.slice(0, 500));
-            return res.status(500).json({ success: false, error: 'Failed to parse lesson content' });
-        }
-        log(`Parsed lesson: "${lesson.title}", ${lesson.sections?.length} sections`);
-
-        // Build an HTML summary from lesson sections
-        const htmlParts = [`<h1>${lesson.title || 'Lesson'}</h1>`];
-        for (const section of (lesson.sections || [])) {
+        // Build an HTML summary from lesson content (part 1 for courses, all sections for lessons)
+        const sectionsForHtml = isCourse ? (lesson.parts?.["1"]?.sections || []) : (lesson.sections || []);
+        const htmlParts = [`<h1>${lesson.title || (isCourse ? 'Course' : 'Lesson')}</h1>`];
+        for (const section of sectionsForHtml) {
             if (section.type === 'content') {
                 htmlParts.push(`<h2>${section.title}</h2>`);
                 const paragraphs = section.body.split('\n\n');
@@ -152,7 +254,7 @@ Question types:
             feed_id,
             channel_id,
             poster_id: viewerId,
-            title: lesson.title || 'Untitled Lesson',
+            title: lesson.title || (isCourse ? 'Untitled Course' : 'Untitled Lesson'),
             content: contentUrl,
             text_body: textBody,
             text_length: textBody.length,
@@ -179,15 +281,7 @@ Question types:
         log('Post counts incremented');
 
         // Track usage
-        const inputTokens = completion.usage?.prompt_tokens || 0;
-        const outputTokens = completion.usage?.completion_tokens || 0;
-        const inputMultiplier = hasMembership ? 3.0 : 0.25;
-        const outputMultiplier = hasMembership ? 15.0 : 1.25;
-        const totalTokens = (inputTokens * inputMultiplier) + (outputTokens * outputMultiplier);
-        await Users.increment('usage_count', {
-            by: totalTokens,
-            where: { user_id: req.session.user_id }
-        });
+        await trackUsage(completion, req.session);
 
         // Get feed_name and channel_name for navigation
         const feedRecord = await Feeds.findByPk(feed_id, { attributes: ['feed_name'] });
@@ -206,6 +300,304 @@ Question types:
         if (!res.headersSent) {
             res.status(500).json({ success: false, error: error.message });
         }
+    }
+});
+
+router.get('/course_progress/:postId', authenticateCheck, async (req, res) => {
+    try {
+        const { postId } = req.params;
+        const userId = req.session.user_id;
+        console.log(`[course_progress GET] postId=${postId} userId=${userId}`);
+        if (!userId) return res.status(401).json({ success: false, error: 'Not authenticated' });
+
+        let progress = await CourseProgress.findOne({ where: { post_id: postId, user_id: userId } });
+        console.log(`[course_progress GET] found existing progress:`, progress ? `current_part=${progress.current_part} completed_parts=${JSON.stringify(progress.completed_parts)}` : 'null (creating new)');
+
+        if (!progress) {
+            progress = await CourseProgress.create({
+                progress_id: v4(),
+                post_id: postId,
+                user_id: userId,
+                current_part: 1,
+                completed_parts: [],
+                part_scores: {},
+                final_test_score: null,
+                is_completed: false
+            });
+            console.log(`[course_progress GET] created new progress row, progress_id=${progress.progress_id}`);
+        }
+
+        res.json({ success: true, progress });
+    } catch (error) {
+        console.error(new Date().toISOString(), '/course_progress error:', error);
+        res.status(500).json({ success: false, error: error.message });
+    }
+});
+
+router.post('/update_course_progress', authenticateCheck, async (req, res) => {
+    try {
+        const { postId, currentPart, completedPart, partScore } = req.body;
+        const userId = req.session.user_id;
+        console.log(`[update_course_progress] postId=${postId} userId=${userId} currentPart=${currentPart} completedPart=${completedPart} partScore=${JSON.stringify(partScore)}`);
+        if (!userId) return res.status(401).json({ success: false, error: 'Not authenticated' });
+
+        let progress = await CourseProgress.findOne({ where: { post_id: postId, user_id: userId } });
+        if (!progress) {
+            console.log(`[update_course_progress] ERROR: no progress row found`);
+            return res.status(404).json({ success: false, error: 'Progress not found' });
+        }
+        console.log(`[update_course_progress] before update: current_part=${progress.current_part} completed_parts=${JSON.stringify(progress.completed_parts)}`);
+
+        const updates = {};
+        if (currentPart !== undefined) updates.current_part = currentPart;
+
+        if (completedPart !== undefined) {
+            const completedParts = Array.isArray(progress.completed_parts) ? [...progress.completed_parts] : [];
+            if (!completedParts.includes(completedPart)) {
+                completedParts.push(completedPart);
+            }
+            updates.completed_parts = completedParts;
+        }
+
+        if (partScore !== undefined && completedPart !== undefined) {
+            const partScores = typeof progress.part_scores === 'object' && progress.part_scores !== null ? { ...progress.part_scores } : {};
+            partScores[String(completedPart)] = partScore;
+            updates.part_scores = partScores;
+        }
+
+        console.log(`[update_course_progress] applying updates:`, JSON.stringify(updates));
+        await progress.update(updates);
+
+        // Verify it was saved
+        await progress.reload();
+        console.log(`[update_course_progress] after save: current_part=${progress.current_part} completed_parts=${JSON.stringify(progress.completed_parts)}`);
+
+        res.json({ success: true, progress });
+    } catch (error) {
+        console.error(new Date().toISOString(), '/update_course_progress error:', error);
+        res.status(500).json({ success: false, error: error.message });
+    }
+});
+
+router.post('/generate_course_part', authenticateCheck, standardLimiter, async (req, res) => {
+    const timeout = setTimeout(() => {
+        if (!res.headersSent) {
+            res.status(408).json({ success: false, error: 'Request timeout' });
+        }
+    }, 120000);
+    try {
+        const { postId, partNumber } = req.body;
+        const viewerId = req.session.viewer_id;
+        if (!viewerId) {
+            clearTimeout(timeout);
+            return res.status(401).json({ success: false, error: 'Not authenticated' });
+        }
+
+        const post = await Posts.findByPk(postId);
+        if (!post || !post.lesson_content?.is_course) {
+            clearTimeout(timeout);
+            return res.status(404).json({ success: false, error: 'Course not found' });
+        }
+
+        // Deep copy to avoid Sequelize reference issues
+        const lessonContent = JSON.parse(JSON.stringify(post.lesson_content));
+        const hasMembership = req.session.has_membership || false;
+        const model = 'grok-3-fast';
+
+        console.log(`[generate_course_part] postId=${postId} partNumber=${partNumber} existingParts=${Object.keys(lessonContent.parts || {})} hasFinalTest=${!!lessonContent.final_test}`);
+
+        // Handle final test generation
+        if (partNumber === 'final_test') {
+            if (lessonContent.final_test) {
+                console.log(`[generate_course_part] returning CACHED final test`);
+                clearTimeout(timeout);
+                return res.json({ success: true, part: lessonContent.final_test });
+            }
+
+            const allPartSummaries = Object.keys(lessonContent.parts || {}).sort((a, b) => Number(a) - Number(b)).map(key => {
+                const part = lessonContent.parts[key];
+                return `Part ${part.part_number}: ${part.title}`;
+            }).join('\n');
+
+            const systemPrompt = `You are generating a final test for a course on Deepfeed. The test should cover material from all parts of the course. Generate a mix of multiple-choice and written response questions.
+
+Course: "${lessonContent.title}"
+Parts covered:
+${allPartSummaries}
+
+Requirements:
+- Generate ${lessonContent.part_count + 2} questions total
+- Use mostly multiple-choice (type "quiz"), but include 2-3 written response questions (type "written")
+- Questions should span all parts of the course
+- Difficulty: ${lessonContent.difficulty || 'Intermediate'}
+- No markdown formatting — plain prose only`;
+
+            const jsonSchema = `Respond with JSON:
+{
+  "title": "Final Test",
+  "sections": [
+    { "type": "quiz", "question": "<question>", "options": ["A","B","C","D"], "correct": <0-3>, "explanation": "<why>" },
+    { "type": "written", "question": "<open-ended question>", "expected_answer": "<what a good answer should cover>" },
+    ...
+  ]
+}`;
+
+            const completion = await grok.chat.completions.create({
+                model,
+                max_tokens: hasMembership ? 16384 : 8192,
+                response_format: { type: 'json_object' },
+                messages: [
+                    { role: 'system', content: systemPrompt },
+                    { role: 'user', content: 'Generate the final test.\n\n' + jsonSchema }
+                ]
+            });
+
+            clearTimeout(timeout);
+
+            const aiReply = completion.choices[0].message.content.trim();
+            let finalTest;
+            try {
+                finalTest = JSON.parse(aiReply);
+            } catch {
+                return res.status(500).json({ success: false, error: 'Failed to parse final test' });
+            }
+
+            // Re-fetch post to get latest lesson_content (other parts may have been saved concurrently)
+            await post.reload();
+            const updatedContent = JSON.parse(JSON.stringify(post.lesson_content));
+            updatedContent.final_test = finalTest;
+            post.lesson_content = updatedContent;
+            post.changed('lesson_content', true);
+            await post.save();
+            await trackUsage(completion, req.session);
+
+            return res.json({ success: true, part: finalTest });
+        }
+
+        // Handle regular part generation
+        const partKey = String(partNumber);
+        if (lessonContent.parts?.[partKey]) {
+            console.log(`[generate_course_part] returning CACHED part ${partKey}`);
+            clearTimeout(timeout);
+            return res.json({ success: true, part: lessonContent.parts[partKey] });
+        }
+
+        console.log(`[generate_course_part] GENERATING new part ${partKey}`);
+        const outlineEntry = lessonContent.outline?.find(o => o.part_number === Number(partNumber));
+        if (!outlineEntry) {
+            clearTimeout(timeout);
+            return res.status(400).json({ success: false, error: 'Invalid part number' });
+        }
+
+        // Build context from previous parts
+        const previousPartSummaries = Object.keys(lessonContent.parts || {}).sort((a, b) => Number(a) - Number(b)).map(key => {
+            const part = lessonContent.parts[key];
+            const contentSections = part.sections?.filter(s => s.type === 'content') || [];
+            return `Part ${part.part_number} — "${part.title}": ${contentSections.map(s => s.title).join(', ')}`;
+        }).join('\n');
+
+        const outlineSummary = lessonContent.outline.map(o => `Part ${o.part_number}: ${o.title}`).join('\n');
+        const sectionCount = LESSON_LENGTH_MAP[lessonContent.section_length] || 5;
+        const paragraphLength = lessonContent.section_length || '2-3 paragraphs';
+
+        const systemPrompt = `You are generating Part ${partNumber} of a multi-part course on Deepfeed.
+
+Course: "${lessonContent.title}"
+Full outline:
+${outlineSummary}
+
+Previously generated parts:
+${previousPartSummaries || 'None yet'}
+
+You are now generating Part ${partNumber}: "${outlineEntry.title}"
+
+Requirements:
+- ${sectionCount} content sections, each followed by either a multiple-choice quiz OR a written response question
+- Alternate between quiz types: use mostly multiple-choice (type "quiz"), but include 1-2 written response questions (type "written")
+- Difficulty: ${lessonContent.difficulty || 'Intermediate'}
+- Each content section body should be ${paragraphLength} of educational content
+- Content should build on what was covered in previous parts
+- No markdown formatting inside body text — plain prose only
+
+Question types:
+1. Multiple choice (type "quiz"): 4 options, one correct answer index, and an explanation
+2. Written response (type "written"): An open-ended question with an expected_answer that describes what a good answer should cover`;
+
+        const jsonSchema = `Respond with JSON:
+{
+  "part_number": ${partNumber},
+  "title": "${outlineEntry.title}",
+  "sections": [
+    { "type": "content", "title": "<title>", "body": "<${paragraphLength}>" },
+    { "type": "quiz", "question": "<question>", "options": ["A","B","C","D"], "correct": <0-3>, "explanation": "<why>" },
+    { "type": "written", "question": "<open-ended question>", "expected_answer": "<what a good answer should cover>" },
+    ...
+  ]
+}`;
+
+        const completion = await grok.chat.completions.create({
+            model,
+            max_tokens: hasMembership ? 16384 : 8192,
+            response_format: { type: 'json_object' },
+            messages: [
+                { role: 'system', content: systemPrompt },
+                { role: 'user', content: `Generate Part ${partNumber}: "${outlineEntry.title}"\n\n${jsonSchema}` }
+            ]
+        });
+
+        clearTimeout(timeout);
+
+        const aiReply = completion.choices[0].message.content.trim();
+        let newPart;
+        try {
+            newPart = JSON.parse(aiReply);
+        } catch {
+            return res.status(500).json({ success: false, error: 'Failed to parse course part' });
+        }
+
+        newPart.part_number = Number(partNumber);
+        newPart.title = outlineEntry.title;
+
+        // Re-fetch post to get latest lesson_content (other parts may have been saved concurrently)
+        await post.reload();
+        const updatedContent = JSON.parse(JSON.stringify(post.lesson_content));
+        if (!updatedContent.parts) updatedContent.parts = {};
+        updatedContent.parts[partKey] = newPart;
+        post.lesson_content = updatedContent;
+        post.changed('lesson_content', true);
+        await post.save();
+        await trackUsage(completion, req.session);
+
+        res.json({ success: true, part: newPart });
+    } catch (error) {
+        clearTimeout(timeout);
+        console.error(new Date().toISOString(), '/generate_course_part error:', error);
+        if (!res.headersSent) {
+            res.status(500).json({ success: false, error: error.message });
+        }
+    }
+});
+
+router.post('/submit_final_test', authenticateCheck, async (req, res) => {
+    try {
+        const { postId, score, total } = req.body;
+        const userId = req.session.user_id;
+        if (!userId) return res.status(401).json({ success: false, error: 'Not authenticated' });
+
+        let progress = await CourseProgress.findOne({ where: { post_id: postId, user_id: userId } });
+        if (!progress) {
+            return res.status(404).json({ success: false, error: 'Progress not found' });
+        }
+
+        await progress.update({
+            final_test_score: { score, total },
+            is_completed: true
+        });
+
+        res.json({ success: true, progress });
+    } catch (error) {
+        console.error(new Date().toISOString(), '/submit_final_test error:', error);
+        res.status(500).json({ success: false, error: error.message });
     }
 });
 
@@ -240,17 +632,7 @@ router.post('/assess_answer', authenticateCheck, higherLimiter, async (req, res)
             return res.status(500).json({ success: false, error: 'Failed to parse assessment' });
         }
 
-        // Track usage
-        const inputTokens = completion.usage?.prompt_tokens || 0;
-        const outputTokens = completion.usage?.completion_tokens || 0;
-        const hasMembership = req.session.has_membership || false;
-        const inputMultiplier = hasMembership ? 3.0 : 0.25;
-        const outputMultiplier = hasMembership ? 15.0 : 1.25;
-        const totalTokens = (inputTokens * inputMultiplier) + (outputTokens * outputMultiplier);
-        await Users.increment('usage_count', {
-            by: totalTokens,
-            where: { user_id: req.session.user_id }
-        });
+        await trackUsage(completion, req.session);
 
         res.json({ success: true, assessment });
     } catch (error) {

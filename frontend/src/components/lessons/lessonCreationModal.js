@@ -9,6 +9,7 @@ const LessonCreationModal = ({ isOpen, onClose, feedId, channelId, feedName, cha
     const [difficulty, setDifficulty] = useState('Intermediate');
     const [lessonLength, setLessonLength] = useState('Medium');
     const [sectionLength, setSectionLength] = useState('Medium');
+    const [courseLength, setCourseLength] = useState('Medium');
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
     const navigate = useNavigate();
@@ -26,6 +27,7 @@ const LessonCreationModal = ({ isOpen, onClose, feedId, channelId, feedName, cha
                 difficulty,
                 lessonLength,
                 sectionLength,
+                courseLength,
                 feed_id: feedId,
                 channel_id: channelId
             });
@@ -49,7 +51,7 @@ const LessonCreationModal = ({ isOpen, onClose, feedId, channelId, feedName, cha
     return ReactDOM.createPortal(
         <div className="confirm-modal-overlay" onClick={onClose}>
             <div className="confirm-modal-content" onClick={(e) => e.stopPropagation()}>
-                <h3 className="confirm-modal-title">Create a lesson</h3>
+                <h3 className="confirm-modal-title">Create a course</h3>
                 <form onSubmit={handleSubmit}>
                     <textarea
                         className="name-modal-input"
@@ -109,6 +111,20 @@ const LessonCreationModal = ({ isOpen, onClose, feedId, channelId, feedName, cha
                                 <option value="Long">Long (3-5 paragraphs)</option>
                             </select>
                         </div>
+                        <div style={{ flex: '1 1 45%', minWidth: '120px' }}>
+                            <label className="small-text faded-text" style={{ display: 'block', marginBottom: '4px' }}>Course parts</label>
+                            <select
+                                className="name-modal-input"
+                                value={courseLength}
+                                onChange={(e) => setCourseLength(e.target.value)}
+                                disabled={loading}
+                                style={{ width: '100%', padding: '8px' }}
+                            >
+                                <option value="Short">Short (3 parts)</option>
+                                <option value="Medium">Medium (5 parts)</option>
+                                <option value="Long">Long (8 parts)</option>
+                            </select>
+                        </div>
                     </div>
                     {error && <p className="name-modal-error">{error}</p>}
                     <div className="confirm-modal-buttons">
@@ -116,7 +132,7 @@ const LessonCreationModal = ({ isOpen, onClose, feedId, channelId, feedName, cha
                             Cancel
                         </button>
                         <button type="submit" className="confirm-modal-confirm" disabled={loading || !prompt.trim()}>
-                            {loading ? 'Generating...' : 'Generate lesson'}
+                            {loading ? 'Generating...' : 'Generate course'}
                         </button>
                     </div>
                 </form>

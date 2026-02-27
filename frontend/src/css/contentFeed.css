@@ -87,6 +87,9 @@
     margin-bottom: 0;
     border-bottom: none;
 }
+.content-item.lesson:last-child {
+    border-bottom: 1px solid var(--light);
+}
 .content-item.lesson + .content-item.lesson {
     border-top: 1px solid var(--border);
 }
