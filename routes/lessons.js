@@ -24,6 +24,39 @@ const grok = new OpenAI({
     baseURL: 'https://api.x.ai/v1'
 });
 
+// ============================================================
+// Shared prompt fragments
+// ============================================================
+
+const SECTION_TYPES_DOC = `Section types:
+1. Content (type "content"): Educational reading with a title and body
+2. Multiple choice (type "quiz"): 4 options, one correct answer index, and an explanation
+3. Written response (type "written"): An open-ended question with an expected_answer that describes what a good answer should cover
+4. Chart (type "chart"): chart_type is "bar", "line", or "pie". Include title, data array with 4-8 objects, xKey, and dataKeys array.
+5. Image (type "image"): Include search_query (2-4 specific keywords for finding an educational image), title, and alt text. Set url to null.
+6. Diagram (type "diagram"): Include title and mermaid string using simple "graph TD" or "graph LR" syntax with 4-8 nodes. No special characters in node labels.
+7. Interactive visualization (type "interactive"): Where possible to help with explanations of complex subjects, generate a complete self-contained HTML document string with inline CSS and JS, using the HTML5 Canvas API if needed. No external libraries or CDN imports. Use dark background (#0f1117), light axes (#444), bright curves (#5cb832 primary, #6a9eff secondary). Canvas size 760x360px. At most ONE per lesson/part. Do not use for simple data (use chart) or flowcharts (use diagram).`;
+
+const VISUAL_MIX_DOC = `Visual mix guidance:
+- "chart" for simple data comparisons (bar/line/pie with discrete data points)
+- "image" for photographs and real-world visuals
+- "diagram" for flowcharts, processes, and relationships
+- "interactive" for continuous math functions, derivatives, integrals, waveforms, or physics plots (at most ONE, only when the topic involves math/physics/engineering)`;
+
+const STRUCTURE_RULES = `- IMPORTANT: Vary the structure — do NOT follow a rigid "content then quiz" pattern. Sometimes place two content sections back-to-back, sometimes put a visual between content and a quiz, sometimes follow a visual with a question. Each lesson should feel unique in its ordering. Never start with a quiz or written question — always begin with content or a visual.`;
+
+const sectionSchemaExamples = (paragraphLength) => `{ "type": "content", "title": "<title>", "body": "<${paragraphLength}>" },
+    { "type": "quiz", "question": "<question>", "options": ["A","B","C","D"], "correct": <0-3>, "explanation": "<why>" },
+    { "type": "written", "question": "<open-ended question>", "expected_answer": "<what a good answer should cover>" },
+    { "type": "chart", "chart_type": "bar", "title": "<chart title>", "data": [{"name": "Label", "value": 42}], "xKey": "name", "dataKeys": ["value"] },
+    { "type": "image", "search_query": "<2-4 keywords>", "title": "<image title>", "alt": "<description>", "url": null },
+    { "type": "diagram", "title": "<diagram title>", "mermaid": "graph TD\\n  A[Node A]-->B[Node B]\\n  B-->C[Node C]" },
+    { "type": "interactive", "title": "<visualization title>", "html": "<!DOCTYPE html><html><head><style>body{margin:0;background:#0f1117}</style></head><body><canvas id='c' width='760' height='360'></canvas><script>...</script></body></html>" }`;
+
+// ============================================================
+// Shared helpers
+// ============================================================
+
 const fetchWikimediaImage = async (query) => {
     try {
         const params = new URLSearchParams({
@@ -98,6 +131,46 @@ const trackUsage = async (completion, session) => {
     });
 };
 
+/** Call Grok, parse JSON response, resolve image sections if present. */
+const callGrok = async (systemPrompt, userPrompt, hasMembership) => {
+    const completion = await grok.chat.completions.create({
+        model: 'grok-3-fast',
+        max_tokens: hasMembership ? 16384 : 8192,
+        response_format: { type: 'json_object' },
+        messages: [
+            { role: 'system', content: systemPrompt },
+            { role: 'user', content: userPrompt }
+        ]
+    });
+    const parsed = JSON.parse(completion.choices[0].message.content.trim());
+    // Resolve images in any sections array found at top level or inside parts
+    if (parsed.sections) {
+        parsed.sections = await resolveImageSections(parsed.sections);
+    }
+    if (parsed.parts) {
+        for (const key of Object.keys(parsed.parts)) {
+            if (parsed.parts[key]?.sections) {
+                parsed.parts[key].sections = await resolveImageSections(parsed.parts[key].sections);
+            }
+        }
+    }
+    return { parsed, completion };
+};
+
+/** Reload post, deep-copy lesson_content, apply updater, save. */
+const saveCoursePart = async (post, updater) => {
+    await post.reload();
+    const content = JSON.parse(JSON.stringify(post.lesson_content));
+    updater(content);
+    post.lesson_content = content;
+    post.changed('lesson_content', true);
+    await post.save();
+};
+
+// ============================================================
+// Routes
+// ============================================================
+
 router.post('/generate_lesson', authenticateCheck, standardLimiter, async (req, res) => {
     const timeout = setTimeout(() => {
         if (!res.headersSent) {
@@ -125,7 +198,6 @@ router.post('/generate_lesson', authenticateCheck, standardLimiter, async (req, 
             return res.status(401).json({ success: false, error: 'Not authenticated' });
         }
         const hasMembership = req.session.has_membership || false;
-        const model = 'grok-3-fast';
         const paragraphLength = SECTION_LENGTH_MAP[sectionLength] || '2-3 paragraphs';
 
         const isCourse = !!courseLength;
@@ -146,26 +218,21 @@ You must generate:
 3. The full content for Part 1 only
 
 Part 1 requirements:
-- ${sectionCount} content sections, each followed by either a multiple-choice quiz OR a written response question
-- Alternate between quiz types: use mostly multiple-choice (type "quiz"), but include 1-2 written response questions (type "written") spread throughout
-- Include 1-2 visual sections (chart, image, or diagram) interspersed among content sections
+- Approximately ${sectionCount} content sections total
+- Include a mix of quizzes, written questions, and 1-2 visual sections (chart, image, diagram, or interactive)
+${STRUCTURE_RULES}
 - Difficulty: ${difficulty} — adjust complexity and vocabulary accordingly
 - Each content section body should be ${paragraphLength} of educational content
 - Content should build progressively within the part
 - No markdown formatting inside body text — plain prose only
 
-Question types:
-1. Multiple choice (type "quiz"): 4 options, one correct answer index, and an explanation
-2. Written response (type "written"): An open-ended question with an expected_answer that describes what a good answer should cover
+${VISUAL_MIX_DOC}
 
-Visual section types:
-3. Chart (type "chart"): chart_type is "bar", "line", or "pie". Include title, data array with 4-8 objects, xKey, and dataKeys array.
-4. Image (type "image"): Include search_query (2-4 specific keywords for finding an educational image), title, and alt text. Set url to null.
-5. Diagram (type "diagram"): Include title and mermaid string using simple "graph TD" or "graph LR" syntax with 4-8 nodes. No special characters in node labels.`;
+${SECTION_TYPES_DOC}`;
 
-            const userPrompt = `Generate a structured multi-part course for the topic: "${prompt}"`;
+            const userPrompt = `Generate a structured multi-part course for the topic: "${prompt}"
 
-            const jsonSchema = `Respond with JSON:
+Respond with JSON:
 {
   "title": "<course title>",
   "is_course": true,
@@ -182,12 +249,7 @@ Visual section types:
       "part_number": 1,
       "title": "<part 1 title matching outline>",
       "sections": [
-        { "type": "content", "title": "<title>", "body": "<${paragraphLength}>" },
-        { "type": "quiz", "question": "<question>", "options": ["A","B","C","D"], "correct": <0-3>, "explanation": "<why>" },
-        { "type": "written", "question": "<open-ended question>", "expected_answer": "<what a good answer should cover>" },
-        { "type": "chart", "chart_type": "bar", "title": "<chart title>", "data": [{"name": "Label", "value": 42}], "xKey": "name", "dataKeys": ["value"] },
-        { "type": "image", "search_query": "<2-4 keywords>", "title": "<image title>", "alt": "<description>", "url": null },
-        { "type": "diagram", "title": "<diagram title>", "mermaid": "graph TD\\n  A[Node A]-->B[Node B]\\n  B-->C[Node C]" },
+        ${sectionSchemaExamples(paragraphLength)},
         ...
       ]
     }
@@ -196,93 +258,42 @@ Visual section types:
 }`;
 
             log('Calling Grok API (course mode)...');
-            completion = await grok.chat.completions.create({
-                model,
-                max_tokens: hasMembership ? 16384 : 8192,
-                response_format: { type: 'json_object' },
-                messages: [
-                    { role: 'system', content: systemPrompt },
-                    { role: 'user', content: userPrompt + '\n\n' + jsonSchema }
-                ]
-            });
+            ({ parsed: lesson, completion } = await callGrok(systemPrompt, userPrompt, hasMembership));
             log(`Grok API complete — input: ${completion.usage?.prompt_tokens}, output: ${completion.usage?.completion_tokens}`);
-
-            const aiReply = completion.choices[0].message.content.trim();
-            try {
-                lesson = JSON.parse(aiReply);
-            } catch (parseError) {
-                console.error('[generate_lesson] JSON parse failed. Raw reply (first 500 chars):', aiReply.slice(0, 500));
-                clearTimeout(timeout);
-                return res.status(500).json({ success: false, error: 'Failed to parse course content' });
-            }
 
             lesson.is_course = true;
             lesson.part_count = partCount;
             lesson.difficulty = difficulty;
             lesson.section_length = paragraphLength;
             if (!lesson.final_test) lesson.final_test = null;
-            if (lesson.parts?.["1"]?.sections) {
-                lesson.parts["1"].sections = await resolveImageSections(lesson.parts["1"].sections);
-            }
             log(`Parsed course: "${lesson.title}", ${lesson.outline?.length} parts outlined, part 1 has ${lesson.parts?.["1"]?.sections?.length} sections`);
         } else {
-            log(`Using model: ${model}, sections: ${sectionCount}, detail: ${paragraphLength}`);
+            log(`Using model: grok-3-fast, sections: ${sectionCount}, detail: ${paragraphLength}`);
 
             const systemPrompt = `You are a lesson generator for Deepfeed, an AI-powered learning platform. Generate structured lessons as JSON.
 
 Requirements:
-- ${sectionCount} content sections, each followed by either a multiple-choice quiz OR a written response question
-- Alternate between quiz types: use mostly multiple-choice (type "quiz"), but include 1-2 written response questions (type "written") spread throughout the lesson
-- Include 1-2 visual sections (chart, image, or diagram) interspersed among content sections
+- Approximately ${sectionCount} content sections total
+- Include a mix of quizzes, written questions, and 1-2 visual sections (chart, image, diagram, or interactive)
+${STRUCTURE_RULES}
 - Difficulty: ${difficulty} — adjust complexity and vocabulary accordingly
 - Each content section body should be ${paragraphLength} of educational content
 - Content should build progressively
 - No markdown formatting inside body text — plain prose only
 
-Question types:
-1. Multiple choice (type "quiz"): 4 options, one correct answer index, and an explanation
-2. Written response (type "written"): An open-ended question with an expected_answer that describes what a good answer should cover
+${VISUAL_MIX_DOC}
 
-Visual section types:
-3. Chart (type "chart"): chart_type is "bar", "line", or "pie". Include title, data array with 4-8 objects, xKey, and dataKeys array.
-4. Image (type "image"): Include search_query (2-4 specific keywords for finding an educational image), title, and alt text. Set url to null.
-5. Diagram (type "diagram"): Include title and mermaid string using simple "graph TD" or "graph LR" syntax with 4-8 nodes. No special characters in node labels.`;
+${SECTION_TYPES_DOC}`;
 
-            const userPrompt = `Generate a structured lesson for the topic: "${prompt}"`;
+            const userPrompt = `Generate a structured lesson for the topic: "${prompt}"
 
-            const jsonSchema = `Respond with JSON: { "title": "<lesson title>", "sections": [
-{ "type": "content", "title": "<title>", "body": "<${paragraphLength}>" },
-{ "type": "quiz", "question": "<question>", "options": ["A","B","C","D"], "correct": <0-3>, "explanation": "<why>" },
-{ "type": "written", "question": "<open-ended question>", "expected_answer": "<what a good answer should cover>" },
-{ "type": "chart", "chart_type": "bar", "title": "<chart title>", "data": [{"name": "Label", "value": 42}], "xKey": "name", "dataKeys": ["value"] },
-{ "type": "image", "search_query": "<2-4 keywords>", "title": "<image title>", "alt": "<description>", "url": null },
-{ "type": "diagram", "title": "<diagram title>", "mermaid": "graph TD\\n  A[Node A]-->B[Node B]\\n  B-->C[Node C]" },
+Respond with JSON: { "title": "<lesson title>", "sections": [
+${sectionSchemaExamples(paragraphLength)},
 ...] }`;
 
             log('Calling Grok API...');
-            completion = await grok.chat.completions.create({
-                model,
-                max_tokens: hasMembership ? 16384 : 8192,
-                response_format: { type: 'json_object' },
-                messages: [
-                    { role: 'system', content: systemPrompt },
-                    { role: 'user', content: userPrompt + '\n\n' + jsonSchema }
-                ]
-            });
+            ({ parsed: lesson, completion } = await callGrok(systemPrompt, userPrompt, hasMembership));
             log(`Grok API complete — input: ${completion.usage?.prompt_tokens}, output: ${completion.usage?.completion_tokens}`);
-
-            clearTimeout(timeout);
-
-            const aiReply = completion.choices[0].message.content.trim();
-            try {
-                lesson = JSON.parse(aiReply);
-            } catch (parseError) {
-                console.error('[generate_lesson] JSON parse failed. Raw reply (first 500 chars):', aiReply.slice(0, 500));
-                return res.status(500).json({ success: false, error: 'Failed to parse lesson content' });
-            }
-            if (lesson.sections) {
-                lesson.sections = await resolveImageSections(lesson.sections);
-            }
             log(`Parsed lesson: "${lesson.title}", ${lesson.sections?.length} sections`);
         }
 
@@ -308,6 +319,8 @@ Visual section types:
                 }
             } else if (section.type === 'diagram') {
                 htmlParts.push(`<p><strong>[Diagram: ${section.title || 'Untitled'}]</strong></p>`);
+            } else if (section.type === 'interactive') {
+                htmlParts.push(`<p><strong>[Interactive: ${section.title || 'Untitled'}]</strong></p>`);
             }
         }
         const finalHtml = htmlParts.join('\n');
@@ -493,7 +506,6 @@ router.post('/generate_course_part', authenticateCheck, standardLimiter, async (
         // Deep copy to avoid Sequelize reference issues
         const lessonContent = JSON.parse(JSON.stringify(post.lesson_content));
         const hasMembership = req.session.has_membership || false;
-        const model = 'grok-3-fast';
 
         console.log(`[generate_course_part] postId=${postId} partNumber=${partNumber} existingParts=${Object.keys(lessonContent.parts || {})} hasFinalTest=${!!lessonContent.final_test}`);
 
@@ -523,7 +535,9 @@ Requirements:
 - Difficulty: ${lessonContent.difficulty || 'Intermediate'}
 - No markdown formatting — plain prose only`;
 
-            const jsonSchema = `Respond with JSON:
+            const userPrompt = `Generate the final test.
+
+Respond with JSON:
 {
   "title": "Final Test",
   "sections": [
@@ -533,33 +547,10 @@ Requirements:
   ]
 }`;
 
-            const completion = await grok.chat.completions.create({
-                model,
-                max_tokens: hasMembership ? 16384 : 8192,
-                response_format: { type: 'json_object' },
-                messages: [
-                    { role: 'system', content: systemPrompt },
-                    { role: 'user', content: 'Generate the final test.\n\n' + jsonSchema }
-                ]
-            });
-
+            const { parsed: finalTest, completion } = await callGrok(systemPrompt, userPrompt, hasMembership);
             clearTimeout(timeout);
 
-            const aiReply = completion.choices[0].message.content.trim();
-            let finalTest;
-            try {
-                finalTest = JSON.parse(aiReply);
-            } catch {
-                return res.status(500).json({ success: false, error: 'Failed to parse final test' });
-            }
-
-            // Re-fetch post to get latest lesson_content (other parts may have been saved concurrently)
-            await post.reload();
-            const updatedContent = JSON.parse(JSON.stringify(post.lesson_content));
-            updatedContent.final_test = finalTest;
-            post.lesson_content = updatedContent;
-            post.changed('lesson_content', true);
-            await post.save();
+            await saveCoursePart(post, (content) => { content.final_test = finalTest; });
             await trackUsage(completion, req.session);
 
             return res.json({ success: true, part: finalTest });
@@ -603,72 +594,40 @@ ${previousPartSummaries || 'None yet'}
 You are now generating Part ${partNumber}: "${outlineEntry.title}"
 
 Requirements:
-- ${sectionCount} content sections, each followed by either a multiple-choice quiz OR a written response question
-- Alternate between quiz types: use mostly multiple-choice (type "quiz"), but include 1-2 written response questions (type "written")
-- Include 1-2 visual sections (chart, image, or diagram) interspersed among content sections
+- Approximately ${sectionCount} content sections total
+- Include a mix of quizzes, written questions, and 1-2 visual sections (chart, image, diagram, or interactive)
+${STRUCTURE_RULES}
 - Difficulty: ${lessonContent.difficulty || 'Intermediate'}
 - Each content section body should be ${paragraphLength} of educational content
 - Content should build on what was covered in previous parts
 - No markdown formatting inside body text — plain prose only
 
-Question types:
-1. Multiple choice (type "quiz"): 4 options, one correct answer index, and an explanation
-2. Written response (type "written"): An open-ended question with an expected_answer that describes what a good answer should cover
+${VISUAL_MIX_DOC}
 
-Visual section types:
-3. Chart (type "chart"): chart_type is "bar", "line", or "pie". Include title, data array with 4-8 objects, xKey, and dataKeys array.
-4. Image (type "image"): Include search_query (2-4 specific keywords for finding an educational image), title, and alt text. Set url to null.
-5. Diagram (type "diagram"): Include title and mermaid string using simple "graph TD" or "graph LR" syntax with 4-8 nodes. No special characters in node labels.`;
+${SECTION_TYPES_DOC}`;
 
-        const jsonSchema = `Respond with JSON:
+        const userPrompt = `Generate Part ${partNumber}: "${outlineEntry.title}"
+
+Respond with JSON:
 {
   "part_number": ${partNumber},
   "title": "${outlineEntry.title}",
   "sections": [
-    { "type": "content", "title": "<title>", "body": "<${paragraphLength}>" },
-    { "type": "quiz", "question": "<question>", "options": ["A","B","C","D"], "correct": <0-3>, "explanation": "<why>" },
-    { "type": "written", "question": "<open-ended question>", "expected_answer": "<what a good answer should cover>" },
-    { "type": "chart", "chart_type": "bar", "title": "<chart title>", "data": [{"name": "Label", "value": 42}], "xKey": "name", "dataKeys": ["value"] },
-    { "type": "image", "search_query": "<2-4 keywords>", "title": "<image title>", "alt": "<description>", "url": null },
-    { "type": "diagram", "title": "<diagram title>", "mermaid": "graph TD\\n  A[Node A]-->B[Node B]\\n  B-->C[Node C]" },
+    ${sectionSchemaExamples(paragraphLength)},
     ...
   ]
 }`;
 
-        const completion = await grok.chat.completions.create({
-            model,
-            max_tokens: hasMembership ? 16384 : 8192,
-            response_format: { type: 'json_object' },
-            messages: [
-                { role: 'system', content: systemPrompt },
-                { role: 'user', content: `Generate Part ${partNumber}: "${outlineEntry.title}"\n\n${jsonSchema}` }
-            ]
-        });
-
+        const { parsed: newPart, completion } = await callGrok(systemPrompt, userPrompt, hasMembership);
         clearTimeout(timeout);
 
-        const aiReply = completion.choices[0].message.content.trim();
-        let newPart;
-        try {
-            newPart = JSON.parse(aiReply);
-        } catch {
-            return res.status(500).json({ success: false, error: 'Failed to parse course part' });
-        }
-
-        if (newPart.sections) {
-            newPart.sections = await resolveImageSections(newPart.sections);
-        }
         newPart.part_number = Number(partNumber);
         newPart.title = outlineEntry.title;
 
-        // Re-fetch post to get latest lesson_content (other parts may have been saved concurrently)
-        await post.reload();
-        const updatedContent = JSON.parse(JSON.stringify(post.lesson_content));
-        if (!updatedContent.parts) updatedContent.parts = {};
-        updatedContent.parts[partKey] = newPart;
-        post.lesson_content = updatedContent;
-        post.changed('lesson_content', true);
-        await post.save();
+        await saveCoursePart(post, (content) => {
+            if (!content.parts) content.parts = {};
+            content.parts[partKey] = newPart;
+        });
         await trackUsage(completion, req.session);
 
         res.json({ success: true, part: newPart });

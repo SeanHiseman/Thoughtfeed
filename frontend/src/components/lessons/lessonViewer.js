@@ -280,6 +280,20 @@ const SectionRenderer = ({ sections, lessonTitle, answers, setAnswers, writtenAn
                             <MermaidDiagram chart={section.mermaid} />
                         </div>
                     )}
+
+                    {section.type === 'interactive' && (
+                        <div className="lesson-content-section">
+                            <h2 className="lesson-section-title">{section.title}</h2>
+                            <div className="lesson-interactive-container">
+                                <iframe
+                                    sandbox="allow-scripts"
+                                    srcDoc={section.html}
+                                    style={{ border: 'none', width: '100%', height: '380px' }}
+                                    title={section.title}
+                                />
+                            </div>
+                        </div>
+                    )}
                 </div>
             ))}
         </div>
