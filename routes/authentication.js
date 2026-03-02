@@ -242,7 +242,8 @@ router.get('/auth/google/callback', passport.authenticate('google', { failureRed
                 follow_requests: feed.follow_requests,
                 connections: feed.connections,
                 connect_requests: feed.connect_requests,
-                is_new_user: isNewUser
+                is_new_user: isNewUser,
+                lesson_settings: user.lesson_settings || { difficulty: 'Intermediate', lessonLength: 'Medium', sectionLength: 'Medium', courseLength: 'Medium', includeQuiz: true, includeWritten: true }
             },
             deepFeeds,
             feedChannels: feedChannelsMap,
@@ -632,7 +633,8 @@ router.post('/login', loginLimiter, async (req, res) => {
                     feed_photo: feed.feed_photo,
                     follow_requests: feed.follow_requests,
                     connections: feed.connections,
-                    connect_requests: feed.connect_requests //Connect request count
+                    connect_requests: feed.connect_requests, //Connect request count
+                    lesson_settings: user.lesson_settings || { difficulty: 'Intermediate', lessonLength: 'Medium', sectionLength: 'Medium', courseLength: 'Medium', includeQuiz: true, includeWritten: true }
                 },
                 connections: connectionFeeds, //Users that have been connected with
                 connectionChats: connectionChatsMap, //Chats with other users

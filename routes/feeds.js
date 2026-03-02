@@ -435,10 +435,10 @@ router.post('/deep_feed_posts', standardLimiter, authenticateCheck, async (req, 
         const userId = req.session.user_id;
         const viewerId = req.session.viewer_id;
         let deepFeed = null;
-        if (deepFeedId === 'following') {
+        if (deepFeedId === 'following' || deepFeedId === 'lessons') {
             deepFeed = {
-                deep_feed_id: 'following',
-                name: 'Following',
+                deep_feed_id: 'lessons',
+                name: 'Lessons',
                 owner_id: 'system',
                 parent_id: null,
             };
@@ -489,7 +489,7 @@ router.post('/deep_feed_posts', standardLimiter, authenticateCheck, async (req, 
             model: PostVotes,
             required: false
         }];
-        const normalizedLocationId = deepFeedId === 'following' ? 'following'
+        const normalizedLocationId = (deepFeedId === 'following' || deepFeedId === 'lessons') ? 'lessons'
             : (deepFeedId.startsWith('deep_') ? deepFeedId : `deep_${deepFeedId}`);
         const algorithmResult = await ApplyAlgorithm({
             locationId: normalizedLocationId,

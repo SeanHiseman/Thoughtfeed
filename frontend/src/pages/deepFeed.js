@@ -19,11 +19,11 @@ const DeepFeed = () => {
     const [contents, setContents] = useState([]);
     const { deep_feed_id: urlParam } = useParams();
     const location = useLocation();
-    const deep_feed_id = location.pathname === '/following' ? 'following' : urlParam;
-    const isFollowing = deep_feed_id === 'following' ? true : false;
+    const deep_feed_id = location.pathname === '/lessons' ? 'lessons' : urlParam;
+    const isLessons = deep_feed_id === 'lessons' ? true : false;
     const [deepFeed, setDeepFeed] = useState(() => {
-        if (isFollowing) {
-            return { deep_feed_id: 'following', name: 'Following', owner_id: 'system', parent_id: null };
+        if (isLessons) {
+            return { deep_feed_id: 'lessons', name: 'Lessons', owner_id: 'system', parent_id: null };
         }
         const stored = JSON.parse(localStorage.getItem("deepFeeds") || "[]");
         const match = stored.find(df => df.deep_feed_id === deep_feed_id);
@@ -50,7 +50,7 @@ const DeepFeed = () => {
     ].filter(Boolean).join(" ");
 
     useEffect(() => {
-        if (!deep_feed_id || isFollowing) return;
+        if (!deep_feed_id || isLessons) return;
         const fetchContents = async () => {
             try {
                 const { data } = await api.get(`/deep_feed_contents/${deep_feed_id}`);
@@ -82,15 +82,15 @@ const DeepFeed = () => {
     const confirmDelete = async () => {
         setShowDeleteConfirm(false);
         try {
-            if (deepFeed?.name === 'Following') {
-                setErrorMessage("Following cannot be deleted.");
+            if (deepFeed?.name === 'Lessons') {
+                setErrorMessage("Lessons cannot be deleted.");
                 setTimeout(() => { setErrorMessage(''); }, 5000);
                 return;
             }
             const response = await api.delete('/delete_deep_feed', { data: { deepFeedId: deep_feed_id } });
             if (response.data?.success) {
                 setDeepFeed((prev) => {
-                    const updated = { name: 'Following' };
+                    const updated = { name: 'Lessons' };
                     for (const key in prev) {
                         if (key !== 'name') {
                             updated[key] = null;
@@ -115,7 +115,7 @@ const DeepFeed = () => {
 
     const changeDeepFeedName = async (event) => {
         event.preventDefault();
-        if (isFollowing) return;
+        if (isLessons) return;
         try {
             const response = await api.post('/change_deep_feed_name', {
                 deepFeedId: deep_feed_id,
@@ -144,10 +144,10 @@ const DeepFeed = () => {
         try {
             let followedFeedIds;
             let normalisedDeepFeedId = deep_feed_id;
-            if (deep_feed_id !== 'following' && !deep_feed_id.startsWith('deep_')) {
+            if (deep_feed_id !== 'lessons' && !deep_feed_id.startsWith('deep_')) {
                 normalisedDeepFeedId = `deep_${deep_feed_id}`;
             }
-            if (deep_feed_id === 'following') {
+            if (deep_feed_id === 'lessons') {
                 const followedFeeds = JSON.parse(localStorage.getItem("followedFeeds") || "[]");
                 followedFeedIds = followedFeeds.map(f => f.feed_id);
             } else {
@@ -164,14 +164,14 @@ const DeepFeed = () => {
             if (pageParam === 0 && response.data?.deepFeed) {
                 setDeepFeed(response.data?.deepFeed);
                 document.title = response.data?.deepFeed?.name;
-            } else if (deep_feed_id === 'following') {
+            } else if (deep_feed_id === 'lessons') {
                 setDeepFeed({
-                    deep_feed_id: 'following',
-                    name: 'Following',
+                    deep_feed_id: 'lessons',
+                    name: 'Lessons',
                     owner_id: 'system',
                     parent_id: null,
                 });
-                document.title = 'Following';
+                document.title = 'Lessons';
             }
             const posts = Array.isArray(response.data?.posts) ? response.data.posts : [];
             const message = response.data?.message;
@@ -347,8 +347,8 @@ const DeepFeed = () => {
                                     const input = e.target.value;
                                     setNewName(input);
                                     if (input) {
-                                        if (input.trim() === 'following') {
-                                            setErrorMessage("Cannot be named 'Following'");
+                                        if (input.trim().toLowerCase() === 'lessons') {
+                                            setErrorMessage("Cannot be named 'Lessons'");
                                         } else {
                                             const result = ValidateTextInput(input, 1, 30);
                                             if (result.valid) {
@@ -379,7 +379,7 @@ const DeepFeed = () => {
                         <div className="channel-name">
                             <p className="large-text bold">{deepFeed?.name}</p>
                             <div className="button-group">
-                                {deepFeed?.name !== "Following" && (
+                                {deepFeed?.name !== "Lessons" && (
                                     <>
                                         <button
                                             className="small-icon"

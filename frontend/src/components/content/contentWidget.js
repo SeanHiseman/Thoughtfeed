@@ -3,7 +3,7 @@ import { AuthContext } from '../authContext';
 import ContentDisplay from './contentDisplay';
 import ConfirmModal from '../modals/confirmModal';
 import LessonContent from '../lessons/lessonViewer';
-import { FaArrowDown, FaArrowUp, FaBookmark, FaChevronDown, FaChevronUp, FaComments, FaCommentSlash, FaEdit, FaEllipsisV, FaCompress, FaExpand, FaInfoCircle, FaQuoteRight, FaRegBookmark, FaReply, FaRetweet, FaShare, FaTrash } from 'react-icons/fa';
+import { FaArrowDown, FaArrowUp, FaBookmark, FaChevronDown, FaChevronUp, FaComments, FaCommentSlash, FaEdit, FaEllipsisV, FaCompress, FaExpand, FaQuoteRight, FaRegBookmark, FaReply, FaRetweet, FaShare, FaTrash } from 'react-icons/fa';
 import { FormatNumber } from '../../functions/formatNumber';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import LoginModal from '../modals/loginModal';
@@ -48,7 +48,6 @@ const ContentWidget = ({ canRemove = false, display = false, feed, isDraft = fal
 	const [showShareModal, setShowShareModal] = useState(false);
 	const [showQuoteModal, setShowQuoteModal] = useState(false);
 	const [showOptionsDropdown, setShowOptionsDropdown] = useState(false);
-	const [showLessonFooter, setShowLessonFooter] = useState(false);
 	const [showFullLesson, setShowFullLesson] = useState(true);
 	const dropdownRef = useRef(null);
 	const [upvotes, setUpvotes] = useState(post?.upvotes);
@@ -405,60 +404,20 @@ const ContentWidget = ({ canRemove = false, display = false, feed, isDraft = fal
 				</div>
 			)}
 			{isLesson ? (
-				<>
-					<div className="lesson-clip-wrapper">
-						<button
-							className="lesson-collapse-btn"
-							onClick={() => setShowFullLesson(prev => !prev)}
-							title={showFullLesson ? 'Show less' : 'Show more'}
-						>
-							{showFullLesson ? <FaChevronUp /> : <FaChevronDown />}
-							<span>{showFullLesson ? 'Show less' : 'Show more'}</span>
-						</button>
-						<div className={`lesson-clip ${showFullLesson ? 'lesson-clip-expanded' : ''}`}>
-							<LessonContent lessonContent={post.lesson_content} postId={post.post_id} />
-							{!showFullLesson && <div className="lesson-clip-fade" />}
-						</div>
+				<div className="lesson-clip-wrapper">
+					<button
+						className="lesson-collapse-btn"
+						onClick={() => setShowFullLesson(prev => !prev)}
+						title={showFullLesson ? 'Show less' : 'Show more'}
+					>
+						{showFullLesson ? <FaChevronUp /> : <FaChevronDown />}
+						<span>{showFullLesson ? 'Show less' : 'Show more'}</span>
+					</button>
+					<div className={`lesson-clip ${showFullLesson ? 'lesson-clip-expanded' : ''}`}>
+						<LessonContent lessonContent={post.lesson_content} postId={post.post_id} />
+						{!showFullLesson && <div className="lesson-clip-fade" />}
 					</div>
-					<div className="lesson-bottom-bar">
-						<button className="lesson-info-btn" onClick={() => setShowLessonFooter(prev => !prev)} title={showLessonFooter ? 'Hide details' : 'Show details'}>
-							<FaInfoCircle />
-						</button>
-						<div className="lesson-bottom-right">
-							{!isDraft && (
-								<div className="lesson-vote-group">
-									{sharedPost ? (
-										<p className="lesson-vote-count">{FormatNumber(upvotes - downvotes)}</p>
-									) : (isAuthenticated || display) ? (
-										!isViewingOwnPost ? (
-											<>
-												<button className={`lesson-vote-btn ${hasUpvoted ? 'vote-active' : ''}`} onClick={() => postVote(post?.post_id, 'upvote')} title={hasUpvoted ? 'Remove upvote' : 'Upvote'}>
-													<FaArrowUp />
-												</button>
-												<p className="lesson-vote-count">{FormatNumber(upvotes - downvotes)}</p>
-												<button className={`lesson-vote-btn ${hasDownvoted ? 'vote-active' : ''}`} onClick={() => postVote(post?.post_id, 'downvote')} title={hasDownvoted ? 'Remove downvote' : 'Downvote'}>
-													<FaArrowDown />
-												</button>
-											</>
-										) : (
-											<p className="lesson-vote-count">{FormatNumber(upvotes - downvotes)}</p>
-										)
-									) : (
-										<>
-											<button className="lesson-vote-btn" onClick={handleLoginRedirect} title="Login to vote">
-												<FaArrowUp />
-											</button>
-											<p className="lesson-vote-count">{FormatNumber(upvotes - downvotes)}</p>
-											<button className="lesson-vote-btn" onClick={handleLoginRedirect} title="Login to vote">
-												<FaArrowDown />
-											</button>
-										</>
-									)}
-								</div>
-							)}
-						</div>
-					</div>
-				</>
+				</div>
 			) : (
 			<div ref={fullscreenRef}
 				onClick={() => incrementViews(post?.post_id)}
@@ -522,7 +481,6 @@ const ContentWidget = ({ canRemove = false, display = false, feed, isDraft = fal
 				</div>
 			</div>
 			)}
-			{(!isLesson || showLessonFooter) && (
 			<div className="content-metadata">
 				{!isDraft && (
 					<div className="feed-info">
@@ -537,7 +495,7 @@ const ContentWidget = ({ canRemove = false, display = false, feed, isDraft = fal
 						<p className="small-text feed-channel-link faded-text">{feedName}/{channelName}</p>
 					</Link>
 				)}
-				{!isDraft && !isLesson && (
+				{!isDraft && (
 					<div className="vote-container" style={{ marginRight: `${display && 0}` }}>
 						{sharedPost ? (
 							<p className="small-text">{FormatNumber(upvotes - downvotes)} {Math.abs(upvotes - downvotes) === 1 ? 'vote' : 'votes'}</p>
@@ -693,7 +651,6 @@ const ContentWidget = ({ canRemove = false, display = false, feed, isDraft = fal
 					</div>
 				)}
 			</div>
-			)}
 			{!isReplyMode && showReplies && (
 				<div className="reply-section">
 					{isAuthenticated && !feed?.is_locked && (

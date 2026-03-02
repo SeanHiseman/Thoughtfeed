@@ -4,10 +4,9 @@ import Cropper from "react-easy-crop";
 import { Crown } from 'lucide-react';
 import DeepFeedItem from "../../components/channels/deepFeedItem";
 import { DndContext, PointerSensor, pointerWithin, rectIntersection, TouchSensor, useSensor, useSensors } from "@dnd-kit/core";
-import { FaArrowRight, FaCog, FaFileUpload, FaGraduationCap, FaMinus, FaPlus, FaPlusCircle, FaSignInAlt } from "react-icons/fa";
+import { FaArrowRight, FaCog, FaFileUpload, FaMinus, FaPaperclip, FaPlus, FaPlusCircle, FaSignInAlt, FaTimes } from "react-icons/fa";
 import { FcGoogle } from 'react-icons/fc';
 import FeedItem from "../../components/channels/feedItem";
-import LessonCreationModal from "../../components/lessons/lessonCreationModal";
 import GetCroppedImg from "../../functions/getCroppedImg";
 import InputModal from "../../components/modals/inputModal";
 import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
@@ -27,11 +26,19 @@ import "../../css/membership.css";
 import "../../css/messages.css";
 import "../../css/output.css";
 
+const DEFAULT_LESSON_SETTINGS = { difficulty: 'Intermediate', lessonLength: 'Medium', sectionLength: 'Medium', courseLength: 'Medium', includeQuiz: true, includeWritten: true };
+
+const getLessonSettings = () => {
+	try {
+		const user = JSON.parse(localStorage.getItem("user"));
+		return user?.lesson_settings || DEFAULT_LESSON_SETTINGS;
+	} catch { return DEFAULT_LESSON_SETTINGS; }
+};
+
 const BaseLayout = () => {
 	const [activeDragItem, setActiveDragItem] = useState(null);
 	const [activeId, setActiveId] = useState(null);
 	const [asideErrorMessage, setAsideErrorMessage] = useState("");
-	const [showLessonModal, setShowLessonModal] = useState(false);
 	const [crop, setCrop] = useState({ x: 0, y: 0 });
 	const [croppedAreaPixels, setCroppedAreaPixels] = useState(null);
 	const [currentQuery, setCurrentQuery] = useState("");
@@ -48,8 +55,8 @@ const BaseLayout = () => {
 	const [feedType, setFeedType] = useState("public");
 	const [feeds, setFeeds] = useState([]);
 	const [headerErrorMessage, setHeaderErrorMessage] = useState("");
-	const [imageSrc, setImageSrc] = useState(null);   
-    const [isFeedNameValid, setIsFeedNameValid] = useState(true); 
+	const [imageSrc, setImageSrc] = useState(null);
+    const [isFeedNameValid, setIsFeedNameValid] = useState(true);
     const [isLinkedInInApp, setIsLinkedInInApp] = useState(false);
     const location = useLocation();
 	const [mobileOpen, setMobileOpen] = useState(null);
@@ -62,18 +69,31 @@ const BaseLayout = () => {
 	const { setTheme } = useContext(ThemeContext);
 	const { state } = useContext(UnreadContext);
 	const hasMembership = user?.has_membership;
-	const MAX_FILE_SIZE = hasMembership ? 500 * 1024 * 1024 : 5 * 1024 * 1024; //500MB for members, 5MB for non-members
+	const MAX_FILE_SIZE = hasMembership ? 500 * 1024 * 1024 : 5 * 1024 * 1024;
     const sensors = useSensors(
-        useSensor(PointerSensor, { 
-            activationConstraint: { distance: 8 } 
+        useSensor(PointerSensor, {
+            activationConstraint: { distance: 8 }
         }),
-        useSensor(TouchSensor, { 
-            activationConstraint: { 
-                delay: 250,    //Wait 250ms before starting drag (prevents scroll conflicts)
-                tolerance: 5   //Allow 5px movement during the delay period
-            } 
+        useSensor(TouchSensor, {
+            activationConstraint: {
+                delay: 250,
+                tolerance: 5
+            }
         })
     );
+
+	// Learn input state
+	const [learnPrompt, setLearnPrompt] = useState('');
+	const [learnLoading, setLearnLoading] = useState(false);
+	const [learnError, setLearnError] = useState('');
+	const [learnFile, setLearnFile] = useState(null);
+	const learnRef = useRef(null);
+	const learnFileRef = useRef(null);
+
+	// Lesson settings state
+	const [lessonSettings, setLessonSettings] = useState(getLessonSettings);
+	const [showSettings, setShowSettings] = useState(false);
+	const settingsRef = useRef(null);
 
     useEffect(() => {
 		const userAgent = navigator.userAgent || '';
@@ -82,37 +102,138 @@ const BaseLayout = () => {
 		}
 	}, []);
 
+	// Close settings dropdown when clicking outside
+	useEffect(() => {
+		const handleClickOutside = (e) => {
+			if (settingsRef.current && !settingsRef.current.contains(e.target)) {
+				setShowSettings(false);
+			}
+		};
+		if (showSettings) document.addEventListener('mousedown', handleClickOutside);
+		return () => document.removeEventListener('mousedown', handleClickOutside);
+	}, [showSettings]);
+
+	// Auto-resize learn textarea
+	useEffect(() => {
+		if (learnRef.current) {
+			learnRef.current.style.height = 'auto';
+			learnRef.current.style.height = learnRef.current.scrollHeight + 'px';
+		}
+	}, [learnPrompt]);
+
+	// Sync lesson settings from localStorage when user changes
+	useEffect(() => {
+		setLessonSettings(getLessonSettings());
+	}, [user]);
+
+	const updateLessonSetting = (key, value) => {
+		const updated = { ...lessonSettings, [key]: value };
+		setLessonSettings(updated);
+		// Update localStorage
+		try {
+			const stored = JSON.parse(localStorage.getItem("user")) || {};
+			stored.lesson_settings = updated;
+			localStorage.setItem("user", JSON.stringify(stored));
+		} catch {}
+		// Persist to DB (fire and forget)
+		api.post('/change_lesson_settings', { lessonSettings: updated }).catch(() => {});
+	};
+
+	const handleLearnSubmit = async (e) => {
+		e.preventDefault();
+		if (!learnPrompt.trim() || learnLoading) return;
+		if (!isAuthenticated) {
+			navigate('/login', { state: { from: location.pathname } });
+			return;
+		}
+		setLearnLoading(true);
+		setLearnError('');
+		try {
+			const feedId = viewer?.feed_id;
+			let channelId = null;
+			try {
+				const channels = JSON.parse(localStorage.getItem(`feedChannels_${feedId}`) || '[]');
+				const main = channels.find(c => c?.channel_name === 'Main');
+				channelId = main?.channel_id || null;
+			} catch {}
+
+			let data;
+			if (learnFile) {
+				const form = new FormData();
+				form.append('prompt', learnPrompt.trim());
+				form.append('difficulty', lessonSettings.difficulty);
+				form.append('lessonLength', lessonSettings.lessonLength);
+				form.append('sectionLength', lessonSettings.sectionLength);
+				form.append('courseLength', lessonSettings.courseLength);
+				form.append('includeQuiz', lessonSettings.includeQuiz);
+				form.append('includeWritten', lessonSettings.includeWritten);
+				form.append('feed_id', feedId);
+				form.append('channel_id', channelId);
+				form.append('pdf', learnFile);
+				({ data } = await api.post('/generate_lesson', form, {
+					headers: { 'Content-Type': 'multipart/form-data' },
+					timeout: 180000
+				}));
+			} else {
+				({ data } = await api.post('/generate_lesson', {
+					prompt: learnPrompt.trim(),
+					difficulty: lessonSettings.difficulty,
+					lessonLength: lessonSettings.lessonLength,
+					sectionLength: lessonSettings.sectionLength,
+					courseLength: lessonSettings.courseLength,
+					includeQuiz: lessonSettings.includeQuiz,
+					includeWritten: lessonSettings.includeWritten,
+					feed_id: feedId,
+					channel_id: channelId
+				}));
+			}
+
+			if (data.success) {
+				setLearnPrompt('');
+				setLearnFile(null);
+				const fName = data.feed_name || feed?.feed_name;
+				const cName = data.channel_name || 'Main';
+				navigate(`/u/${fName}/${cName}/${data.post_id}`);
+			} else {
+				setLearnError(data.error || 'Failed to generate lesson');
+			}
+		} catch (err) {
+			setLearnError(err.response?.data?.error || 'Failed to generate. Please try again.');
+		} finally {
+			setLearnLoading(false);
+		}
+	};
+
     const isMobile = () => window.matchMedia("(max-width:768px)").matches;
-    
-    const toggleLeft = () => { 
-        if (isMobile()) setMobileOpen(mobileOpen === "left" ? null : "left"); 
-        else setDesk(d => ({ ...d, left: !d.left })); 
+
+    const toggleLeft = () => {
+        if (isMobile()) setMobileOpen(mobileOpen === "left" ? null : "left");
+        else setDesk(d => ({ ...d, left: !d.left }));
     };
-    
-    const toggleRight = () => { 
-        if (isMobile()) setMobileOpen(mobileOpen === "right" ? null : "right"); 
-        else setDesk(d => ({ ...d, right: !d.right })); 
+
+    const toggleRight = () => {
+        if (isMobile()) setMobileOpen(mobileOpen === "right" ? null : "right");
+        else setDesk(d => ({ ...d, right: !d.right }));
     };
-    
+
     const closeDrawers = () => setMobileOpen(null);
 
-    //Classes without the swipe-related classes (SwipeableAside handles those)
     const contentClasses = [
-        "content", 
-        desk.left ? "hide-left" : "", 
-        desk.right ? "hide-right" : "", 
+        "content",
+        desk.left ? "hide-left" : "",
+        desk.right ? "hide-right" : "",
         isMobile() && mobileOpen === "left" ? "shift-right" : ""
     ].filter(Boolean).join(" ");
 
     const leftClasses = [
-        "left-aside", 
-        desk.left ? "collapsed" : "", 
+        "left-aside",
+        desk.left ? "collapsed" : "",
         isMobile() && mobileOpen === "left" ? "open" : ""
     ].filter(Boolean).join(" ");
 
     const rightClasses = [
-        "right-aside", 
-        desk.right ? "collapsed" : "", 
+        "right-aside",
+        desk.right ? "collapsed" : "",
         isMobile() && mobileOpen === "right" ? "open" : ""
     ].filter(Boolean).join(" ");
 
@@ -181,7 +302,6 @@ const BaseLayout = () => {
             const parts = overId.toString().split('-');
             targetMastodonDid = parts[parts.length - 1];
         }
-        //Check if the overId is a deep feed (not a feed within a deep feed)
         const isOverDeepFeed = (overId.toString().startsWith('df-') && !overId.toString().includes('-feed-') && !overId.toString().includes('-bluesky-') && !overId.toString().includes('-mastodon-'))
             || overData?.type === 'deepFeed';
         let targetDeepFeedId;
@@ -192,21 +312,17 @@ const BaseLayout = () => {
                 targetDeepFeedId = overId.toString().replace('df-', '');
             }
         }
-        //Don't do anything if dropping on self
         if (activeId === overId) {
             resetDragState();
             return;
         }
         try {
-            //Case 1: Regular feed from sidebar dropped on deep feed
             if (dragType === "feed" && isOverDeepFeed && targetDeepFeedId) {
                 const sourceFeed = activeDragItem;
                 if (sourceFeed) {
-                    //Get cached contents
                     let cachedContents = JSON.parse(
                         localStorage.getItem(`deepFeedContents_${targetDeepFeedId}`)
                     ) || [];
-                    //If cache is empty, fetch from API first
                     if (cachedContents.length === 0) {
                         try {
                             const { data } = await api.get(`/deep_feed_contents/${targetDeepFeedId}`);
@@ -219,7 +335,6 @@ const BaseLayout = () => {
                             console.error("Error fetching deep feed contents:", fetchError);
                         }
                     }
-                    //Check for duplicate
                     const alreadyExists = cachedContents.some(
                         item => item?.feed?.feed_id === sourceFeed?.feed_id
                     );
@@ -242,10 +357,9 @@ const BaseLayout = () => {
                     }));
                 }
             }
-            //Case 2: Two regular feeds from sidebar combine to create new deep feed
             else if (dragType === "feed" && !isOverDeepFeed && targetFeedId) {
                 const storedDeepFeeds = JSON.parse(localStorage.getItem("deepFeeds") || "[]");
-                if (storedDeepFeeds.length === (hasMembership ? 500 : 5)) { //Members get more combined feeds
+                if (storedDeepFeeds.length === (hasMembership ? 500 : 5)) {
                     setFeedLimitReached(true);
                     setTimeout(() => setFeedLimitReached(false), 20000);
                 } else {
@@ -281,7 +395,6 @@ const BaseLayout = () => {
         if (!pendingDeepFeed) return;
         const { sourceFeed, targetFeed } = pendingDeepFeed;
         try {
-            //Build arrays for feeds
             const feedsToInclude = [];
             if (sourceFeed) feedsToInclude.push(sourceFeed.feed_id);
             if (targetFeed) feedsToInclude.push(targetFeed.feed_id);
@@ -292,7 +405,6 @@ const BaseLayout = () => {
             };
             const { data } = await api.post("/create_deep_feed", payload);
             if (data.success && data?.deepFeed) {
-                //Build the feeds array for local state
                 const feedsArray = [];
                 if (data.feedsToInclude) {
                     data.feedsToInclude.forEach(id => {
@@ -341,7 +453,6 @@ const BaseLayout = () => {
         }
         (async () => {
             try {
-                //Feed info of logged in user
                 const userFeed = JSON.parse(localStorage.getItem("user")) || [];
                 setFeed(userFeed);
                 const storedFeeds = JSON.parse(localStorage.getItem("followedFeeds")) || [];
@@ -540,11 +651,22 @@ const BaseLayout = () => {
                                     <p className="small-text faded-text underline">Give feedback</p>
                                 </Link>
                             </div>
-                            <div className="post-button-container">
-                                <button className="main-button" onClick={() => setShowLessonModal(true)} title="Create course">
-                                    <FaGraduationCap />
-                                    <p className="icon-text">Create course</p>
-                                </button>
+                            <div className="sidebar-search-container">
+                                <form className="sidebar-search-form" onSubmit={searchClick}>
+                                    <MagnifyingGlassIcon className="sidebar-search-icon" />
+                                    <input
+                                        className="sidebar-search-input"
+                                        type="text"
+                                        placeholder="Search..."
+                                        value={currentQuery}
+                                        onChange={e => {
+                                            if (e.target.value.length <= 1000) {
+                                                setCurrentQuery(e.target.value);
+                                                setHeaderErrorMessage("");
+                                            }
+                                        }}
+                                    />
+                                </form>
                             </div>
                             <DndContext sensors={sensors} collisionDetection={customCollisionDetection} onDragStart={dragStart} onDragEnd={dragEnd}>
                                 <nav id="personal-feeds">
@@ -555,8 +677,8 @@ const BaseLayout = () => {
                                                 {state.total > 0 && <span className="unread-count">{state.total}</span>}
                                             </div>
                                         </Link>
-                                        <Link to="/following" className={`channel-link ${location.pathname.startsWith('/following') ? 'selected' : ''}`}>
-                                            Following
+                                        <Link to="/lessons" className={`channel-link ${location.pathname.startsWith('/lessons') ? 'selected' : ''}`}>
+                                            Lessons
                                         </Link>
                                         <Link to="/explore" className={`channel-link ${location.pathname.startsWith('/explore') ? 'selected' : ''}`}>
                                             Explore
@@ -688,7 +810,7 @@ const BaseLayout = () => {
                     ) : (
                         <div style={{ alignItems: "center", display: "flex", flexDirection: "column", justifyContent: "space-between", height: "80%" }}>
                             <Link to="/welcome">
-                                <p className="large-text faded-text" style={{ fontWeight: '700' }}>Deepfeed</p>
+                                <p className="large-text faded-text" style={{ fontWeight: '700' }}>Thoughtfeed</p>
                             </Link>
                             <p className="small-text faded-text" style={{ fontWeight: '500', textAlign: 'center' }}>AI-powered social learning</p>
                             <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "10px" }}>
@@ -750,28 +872,140 @@ const BaseLayout = () => {
                                 </>
                             )}
                         </button>
-                        <form className="search-form" onSubmit={searchClick}>
-                            <div className="search-container">
+                        <form className="learn-form" onSubmit={handleLearnSubmit}>
+                            <div className="learn-input-wrapper">
                                 <input
-                                    className="search-bar"
-                                    type="text"
-                                    name="keyword"
-                                    placeholder="Search..."
-                                    value={currentQuery}
+                                    ref={learnFileRef}
+                                    type="file"
+                                    accept="application/pdf"
+                                    hidden
                                     onChange={e => {
-                                        const input = e.target.value;
-                                        if (input.length <= 1000) {
-                                            setCurrentQuery(input);
-                                            setHeaderErrorMessage("");
-                                        } else {
-                                            setHeaderErrorMessage("Query too long");
+                                        const file = e.target.files[0];
+                                        if (file) {
+                                            if (file.type !== 'application/pdf') {
+                                                setLearnError('Only PDF files are supported');
+                                                e.target.value = '';
+                                                return;
+                                            }
+                                            if (file.size > 10 * 1024 * 1024) {
+                                                setLearnError('PDF must be under 10MB');
+                                                e.target.value = '';
+                                                return;
+                                            }
+                                            setLearnFile(file);
+                                            setLearnError('');
                                         }
                                     }}
                                 />
-                                <button className="icon-button search" data-tooltip="Search" title="Search" type="submit">
-                                    <MagnifyingGlassIcon className="standard-icon" style={{ transform: "scale(1.3)" }}/>
+                                <button
+                                    type="button"
+                                    className={`learn-attach-btn${learnFile ? ' has-file' : ''}`}
+                                    onClick={() => learnFileRef.current?.click()}
+                                    disabled={learnLoading || !isAuthenticated}
+                                    title={learnFile ? learnFile.name : 'Attach PDF'}
+                                >
+                                    <FaPaperclip />
                                 </button>
+                                <textarea
+                                    ref={learnRef}
+                                    className="learn-input"
+                                    placeholder={isAuthenticated ? "What do you want to learn?" : "Log in to generate lessons"}
+                                    value={learnPrompt}
+                                    onChange={e => {
+                                        if (isAuthenticated && e.target.value.length <= 500) {
+                                            setLearnPrompt(e.target.value);
+                                            setLearnError('');
+                                        }
+                                    }}
+                                    onKeyDown={e => {
+                                        if (e.key === 'Enter' && !e.shiftKey) {
+                                            e.preventDefault();
+                                            handleLearnSubmit(e);
+                                        }
+                                    }}
+                                    rows={1}
+                                    disabled={learnLoading || !isAuthenticated}
+                                />
+                                <div className="learn-actions">
+                                    <div className="learn-settings-wrapper" ref={settingsRef}>
+                                        <button type="button" className="learn-settings-btn" onClick={() => setShowSettings(!showSettings)} title="Lesson settings">
+                                            <FaCog />
+                                        </button>
+                                        {showSettings && (
+                                            <div className="learn-settings-dropdown">
+                                                <div className="learn-setting-row">
+                                                    <label>Difficulty</label>
+                                                    <select value={lessonSettings.difficulty} onChange={e => updateLessonSetting('difficulty', e.target.value)}>
+                                                        <option value="Beginner">Beginner</option>
+                                                        <option value="Intermediate">Intermediate</option>
+                                                        <option value="Advanced">Advanced</option>
+                                                    </select>
+                                                </div>
+                                                <div className="learn-setting-row">
+                                                    <label>Lesson length</label>
+                                                    <select value={lessonSettings.lessonLength} onChange={e => updateLessonSetting('lessonLength', e.target.value)}>
+                                                        <option value="Short">Short (3)</option>
+                                                        <option value="Medium">Medium (5)</option>
+                                                        <option value="Long">Long (8)</option>
+                                                    </select>
+                                                </div>
+                                                <div className="learn-setting-row">
+                                                    <label>Section detail</label>
+                                                    <select value={lessonSettings.sectionLength} onChange={e => updateLessonSetting('sectionLength', e.target.value)}>
+                                                        <option value="Short">Short</option>
+                                                        <option value="Medium">Medium</option>
+                                                        <option value="Long">Long</option>
+                                                    </select>
+                                                </div>
+                                                <div className="learn-setting-row">
+                                                    <label>Course parts</label>
+                                                    <select value={lessonSettings.courseLength} onChange={e => updateLessonSetting('courseLength', e.target.value)}>
+                                                        <option value="Short">Short (3)</option>
+                                                        <option value="Medium">Medium (5)</option>
+                                                        <option value="Long">Long (8)</option>
+                                                    </select>
+                                                </div>
+                                                <div className="learn-setting-row">
+                                                    <label>Quiz questions</label>
+                                                    <button
+                                                        type="button"
+                                                        className={`learn-toggle ${lessonSettings.includeQuiz ? 'active' : ''}`}
+                                                        onClick={() => updateLessonSetting('includeQuiz', !lessonSettings.includeQuiz)}
+                                                    >
+                                                        {lessonSettings.includeQuiz ? 'On' : 'Off'}
+                                                    </button>
+                                                </div>
+                                                <div className="learn-setting-row">
+                                                    <label>Written answers</label>
+                                                    <button
+                                                        type="button"
+                                                        className={`learn-toggle ${lessonSettings.includeWritten ? 'active' : ''}`}
+                                                        onClick={() => updateLessonSetting('includeWritten', !lessonSettings.includeWritten)}
+                                                    >
+                                                        {lessonSettings.includeWritten ? 'On' : 'Off'}
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        )}
+                                    </div>
+                                    <button type="submit" className="learn-submit-btn" disabled={learnLoading || !learnPrompt.trim() || !isAuthenticated} title="Generate">
+                                        {learnLoading ? (
+                                            <div className="learn-spinner" />
+                                        ) : (
+                                            <FaArrowRight />
+                                        )}
+                                    </button>
+                                </div>
                             </div>
+                            {learnFile && (
+                                <div className="learn-file-chip">
+                                    <span className="learn-file-name">{learnFile.name}</span>
+                                    <button type="button" className="learn-file-remove" onClick={() => { setLearnFile(null); if (learnFileRef.current) learnFileRef.current.value = ''; }}>
+                                        <FaTimes />
+                                    </button>
+                                </div>
+                            )}
+                            {learnError && <p className="learn-error">{learnError}</p>}
                         </form>
                         {headerErrorMessage && (
                             <p className="error-message">{headerErrorMessage}</p>
@@ -807,21 +1041,6 @@ const BaseLayout = () => {
                     'Name your combined feed'
                 }
                 placeholder="Enter combined feed name..."
-            />
-            <LessonCreationModal
-                isOpen={showLessonModal}
-                onClose={() => setShowLessonModal(false)}
-                feedId={viewer?.feed_id}
-                channelId={(() => {
-                    try {
-                        const channels = JSON.parse(localStorage.getItem(`feedChannels_${viewer?.feed_id}`) || '[]');
-                        const main = channels.find(c => c?.channel_name === 'Main');
-                        return main?.channel_id || null;
-                    } catch { return null; }
-                })()}
-                feedName={feed?.feed_name}
-                channelName="Main"
-                urlPrefix="u"
             />
             {!isAuthenticated && mobileOpen !== "left" && (
                 <footer className="mobile-auth-footer">

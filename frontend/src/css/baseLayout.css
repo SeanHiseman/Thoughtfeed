@@ -165,7 +165,7 @@
   display: flex;
   flex-direction: row;
 }
-.chat-message-bar::placeholder, .name-input::placeholder, #search-bar::placeholder, textarea::placeholder, .title-input::placeholder {
+.chat-message-bar::placeholder, .name-input::placeholder, textarea::placeholder, .title-input::placeholder {
   color: var(--light);
 }
 #confirmation-message {
@@ -267,31 +267,6 @@
 }
 .file-name {
   margin: var(--medium-margin);
-}
-.icon-button {
-  align-items: center;
-  border: none;
-  background-color: var(--darkest);
-  cursor: pointer;
-  display: flex;
-  height: 100%;
-  justify-content: center;
-  position: relative;
-  padding: 0 calc(0.4 * var(--header-height));
-}
-.icon-button.ask {
-  border-top-right-radius: calc(clamp(4px, 1vw, 10px) + var(--medium-margin));
-  border-bottom-right-radius: calc(clamp(4px, 1vw, 10px) + var(--medium-margin));
-}
-.icon-button.search {
-  border-top-right-radius: calc(clamp(4px, 1vw, 10px) + var(--medium-margin));
-  border-bottom-right-radius: calc(clamp(4px, 1vw, 10px) + var(--medium-margin));
-}
-.icon-button.search:hover {
-  background-color: var(--border);
-}
-.icon-button.search:active {
-  background-color: var(--border);
 }
 .large-feed-photo {
   border-radius: calc(0.6 * var(--xl-margin));
@@ -398,37 +373,261 @@ main {
   list-style-type: none;
   padding: 0;
 }
-.search-form {
-  border: 1px solid var(--light);
-  border-radius: calc(clamp(4px, 1vw, 10px) + var(--medium-margin));
-  height: 90%;
-  overflow: hidden;
+/* ============================================================
+   SIDEBAR SEARCH (replaces old create course button)
+   ============================================================ */
+.sidebar-search-container {
+  width: 90%;
+  margin-top: var(--medium-margin);
 }
-.search-container {
-  align-items: center;
+.sidebar-search-form {
   display: flex;
-  height: 100%;
-  width: 40vw;
+  align-items: center;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--dark);
+  padding: 0 var(--small-margin);
+  height: 34px;
 }
-.search-bar {
-  background-color: transparent;
-  border: none;
-  border-top-left-radius: calc(clamp(4px, 1vw, 10px) + var(--medium-margin));
-  border-bottom-left-radius: calc(clamp(4px, 1vw, 10px) + var(--medium-margin));
-  color: inherit;
-  flex: 1;
-  height: 100%;
-  outline: none;;
-  font-size: var(--small-text);
-  padding: 0 var(--medium-margin);
-  padding-right: 0;
-}
-.search-bar::placeholder {
+.sidebar-search-icon {
   color: var(--light);
-  opacity: 1;
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  margin-right: var(--small-margin);
 }
-.search-bar:focus {
-  background-color: var(--border);
+.sidebar-search-input {
+  background: none;
+  border: none;
+  color: var(--lightest);
+  font-size: var(--small-text);
+  outline: none;
+  width: 100%;
+  padding: 0;
+}
+.sidebar-search-input::placeholder {
+  color: var(--light);
+}
+
+/* ============================================================
+   LEARN INPUT (header bar)
+   ============================================================ */
+.learn-form {
+  flex: 1;
+  max-width: 600px;
+  margin: 0 var(--medium-margin);
+}
+.learn-input-wrapper {
+  display: flex;
+  align-items: flex-start;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--dark);
+  padding: 4px 4px 4px 4px;
+  transition: border-color 0.2s;
+}
+.learn-attach-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border: none;
+  border-radius: 8px;
+  background: none;
+  color: var(--light);
+  cursor: pointer;
+  flex-shrink: 0;
+  margin-top: 2px;
+  transition: color 0.15s, background 0.15s;
+}
+.learn-attach-btn:hover {
+  color: var(--lightest);
+  background: rgba(255,255,255,0.05);
+}
+.learn-attach-btn.has-file {
+  color: var(--accent, #5cb832);
+}
+.learn-attach-btn:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+.learn-file-chip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  padding: 2px 8px 2px 10px;
+  background: rgba(255,255,255,0.06);
+  border-radius: 8px;
+  max-width: fit-content;
+}
+.learn-file-name {
+  font-size: 11px;
+  color: var(--light);
+  max-width: 200px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.learn-file-remove {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border: none;
+  border-radius: 50%;
+  background: none;
+  color: var(--light);
+  cursor: pointer;
+  font-size: 10px;
+  transition: color 0.15s, background 0.15s;
+}
+.learn-file-remove:hover {
+  color: var(--lightest);
+  background: rgba(255,255,255,0.1);
+}
+.learn-input-wrapper:focus-within {
+  border-color: var(--light);
+}
+.learn-input {
+  flex: 1;
+  background: none;
+  border: none;
+  color: var(--lightest);
+  font-size: var(--small-text);
+  font-family: inherit;
+  line-height: 1.4;
+  outline: none;
+  resize: none;
+  overflow: hidden;
+  padding: 6px 0;
+  max-height: 120px;
+}
+.learn-input::placeholder {
+  color: var(--light);
+}
+.learn-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+  padding-top: 4px;
+}
+.learn-settings-wrapper {
+  position: relative;
+}
+.learn-settings-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border: none;
+  border-radius: 8px;
+  background: none;
+  color: var(--light);
+  cursor: pointer;
+  transition: color 0.15s, background 0.15s;
+}
+.learn-settings-btn:hover {
+  color: var(--lightest);
+  background: rgba(255,255,255,0.05);
+}
+.learn-submit-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border: none;
+  border-radius: 8px;
+  background: var(--lightest);
+  color: var(--darkest);
+  cursor: pointer;
+  transition: opacity 0.15s;
+}
+.learn-submit-btn:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+.learn-submit-btn:hover:not(:disabled) {
+  opacity: 0.85;
+}
+.learn-spinner {
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--dark);
+  border-top-color: transparent;
+  border-radius: 50%;
+  animation: learn-spin 0.6s linear infinite;
+}
+@keyframes learn-spin {
+  to { transform: rotate(360deg); }
+}
+.learn-error {
+  color: var(--color-error, #ef4444);
+  font-size: 11px;
+  margin-top: 4px;
+  padding-left: var(--medium-margin);
+}
+
+/* ============================================================
+   LESSON SETTINGS DROPDOWN
+   ============================================================ */
+.learn-settings-dropdown {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  background: var(--darkest);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: var(--medium-margin);
+  min-width: 220px;
+  z-index: 3000;
+  box-shadow: 0 8px 24px rgba(0,0,0,0.4);
+}
+.learn-setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 0;
+}
+.learn-setting-row + .learn-setting-row {
+  border-top: 1px solid var(--border);
+}
+.learn-setting-row label {
+  font-size: var(--small-text);
+  color: var(--lightest);
+  white-space: nowrap;
+  margin-right: var(--medium-margin);
+}
+.learn-setting-row select {
+  background: var(--dark);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--lightest);
+  font-size: 12px;
+  padding: 4px 8px;
+  outline: none;
+  cursor: pointer;
+}
+.learn-toggle {
+  padding: 4px 14px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--dark);
+  color: var(--light);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+.learn-toggle.active {
+  background: rgba(92, 184, 50, 0.15);
+  border-color: rgba(92, 184, 50, 0.3);
+  color: #5cb832;
 }
 .selected {
   background-color: var(--dark);
@@ -583,15 +782,14 @@ ul {
     margin-top: 0; /* cancel the desktop 16-px margin  */
     transition: transform 0.2s ease-out;
   }
-  .icon-button.search {
-    padding: 0 var(--medium-margin);
-    position: absolute;
-    right: 0;
-    top: 50%;
-    transform: translateY(-50%);
+  .learn-form {
+    max-width: none;
+    flex: 1;
+    margin: 0 var(--small-margin);
   }
-  .search-container {
-    position: relative;
+  .learn-settings-dropdown {
+    right: -40px;
+    min-width: 200px;
   }
   .mobile-auth-footer {
     align-items: center;
@@ -605,17 +803,6 @@ ul {
     position: fixed;
     right: 0;
     z-index: 999;
-  }
-  .search-bar {
-    flex: 1;
-    padding-right: calc(var(--medium-text) + var(--medium-margin));
-  }
-  .search-container {
-    width: 68vw;
-  }
-  .search-form {
-    max-width: 100%;
-    width: auto;
   }
   /* B) keep them off-screen until .open is added                     */
   .left-aside {

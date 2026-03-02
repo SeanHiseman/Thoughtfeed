@@ -441,51 +441,46 @@
         display: grid;
         gap: var(--small-margin) var(--tiny-margin);
         grid-template-areas:
-            "user user replies views"
-            "votes actions save save"
-            "channel channel date date";
-        grid-template-columns: 1fr auto auto auto;
-        grid-template-rows: auto auto auto;
+            "user user votes replies"
+            "actions actions save save"
+            "channel views views date";
+        grid-template-columns: minmax(0, auto) auto auto auto;
         margin-bottom: 0;
     }
-    /* Row 1: User info */
+    /* Row 1: user, votes, replies */
     .content-metadata .feed-info {
         grid-area: user;
         min-width: 0;
     }
-    /* Row 1: Replies */
+    .content-metadata .vote-container {
+        grid-area: votes;
+        justify-self: end;
+        margin-right: 0;
+    }
     .content-metadata .post-button-group.reply-buttons {
         grid-area: replies;
         justify-self: end;
     }
-    /* Row 1: Views */
-    .content-metadata .views-container {
-        grid-area: views;
-        justify-self: end;
-    }
-    /* Row 2: Votes */
-    .content-metadata .vote-container {
-        grid-area: votes;
-        justify-self: start;
-        margin-right: 0;
-    }
-    /* Row 2: Options dropdown */
+    /* Row 2: options, save/repost/quote/share */
     .content-metadata .post-button-group.options-buttons {
         grid-area: actions;
+        justify-self: start;
     }
-    /* Row 2: Save/Quote/Share */
     .content-metadata .post-button-group.save-share-buttons {
         grid-area: save;
         justify-self: end;
     }
-    /* Row 3: Channel link */
+    /* Row 3: channel, views, date */
     .content-metadata > a:not(.feed-link) {
         grid-area: channel;
         justify-self: start;
         min-width: 0;
         overflow: hidden;
     }
-    /* Row 3: Date */
+    .content-metadata .views-container {
+        grid-area: views;
+        justify-self: end;
+    }
     .content-metadata .date-container {
         grid-area: date;
         justify-self: end;

@@ -77,6 +77,21 @@ router.post('/change_theme', standardLimiter, authenticateCheck, async (req, res
     }
 });
 
+router.post('/change_lesson_settings', standardLimiter, authenticateCheck, async (req, res) => {
+    try {
+        const userId = req.session?.user_id;
+        const { lessonSettings } = req.body;
+        if (!lessonSettings || typeof lessonSettings !== 'object') {
+            return res.status(400).json({ success: false, message: 'Invalid settings' });
+        }
+        await Users.update({ lesson_settings: lessonSettings }, { where: { user_id: userId } });
+        res.status(200).json({ success: true });
+    } catch (error) {
+        console.error(new Date().toISOString(), '/change_lesson_settings error:', error);
+        res.status(500).json({ success: false, message: 'Error saving lesson settings' });
+    }
+});
+
 router.post('/change_username', standardLimiter, authenticateCheck, async (req, res) => {
     try {
         const { feed_id, newName, user_id } = req.body;

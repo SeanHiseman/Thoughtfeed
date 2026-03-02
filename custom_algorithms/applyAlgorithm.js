@@ -71,7 +71,7 @@ async function ApplyAlgorithm({ locationId, feedId, followedFeedIds, includeOpti
 		if (locationId === "search" && keyword) {
 			posts = await fetchSearchPosts({ keyword, offset, limit, includeOptions });
 			if (posts.status) return posts;
-		} else if (locationId === "following") {
+		} else if (locationId === "following" || locationId === "lessons") {
 			posts = await fetchDeepFeedPosts({ feedIds: followedFeedIdsSafe, offset, limit, includeOptions });
 			if (posts.status) return posts;
 		} else if (locationId === "explore") {
