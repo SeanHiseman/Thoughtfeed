@@ -6,7 +6,6 @@ const Posts = sequelize.define('posts', {
     post_id: { type: STRING(36), primaryKey: true },
     parent_id: { type: STRING(36), allowNull: true },
     quoted_post_id: { type: STRING(36), allowNull: true },
-    quoted_external_post_id: { type: STRING(255), allowNull: true },
     feed_id: { type: STRING(36), allowNull: false },
     channel_id: { type: STRING(36), allowNull: false },
     title: { type: STRING(120), allowNull: true },

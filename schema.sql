@@ -197,7 +197,6 @@ CREATE TABLE IF NOT EXISTS `posts` (
     `post_id` VARCHAR(36) NOT NULL,
     `parent_id` VARCHAR(36) DEFAULT NULL,
     `quoted_post_id` VARCHAR(36) DEFAULT NULL,
-    `quoted_external_post_id` VARCHAR(255) DEFAULT NULL,
     `feed_id` VARCHAR(36) NOT NULL,
     `channel_id` VARCHAR(36) NOT NULL,
     `title` VARCHAR(120) DEFAULT NULL,

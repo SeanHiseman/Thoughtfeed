@@ -4,7 +4,7 @@ import Cropper from "react-easy-crop";
 import { Crown } from 'lucide-react';
 import DeepFeedItem from "../../components/channels/deepFeedItem";
 import { DndContext, PointerSensor, pointerWithin, rectIntersection, TouchSensor, useSensor, useSensors } from "@dnd-kit/core";
-import { FaArrowRight, FaCog, FaFileUpload, FaMinus, FaPaperclip, FaPlus, FaPlusCircle, FaSignInAlt, FaTimes } from "react-icons/fa";
+import { FaArrowRight, FaCog, FaFileUpload, FaMicrophone, FaMinus, FaPaperclip, FaPlus, FaPlusCircle, FaSignInAlt, FaStop, FaTimes } from "react-icons/fa";
 import { FcGoogle } from 'react-icons/fc';
 import FeedItem from "../../components/channels/feedItem";
 import GetCroppedImg from "../../functions/getCroppedImg";
@@ -87,8 +87,11 @@ const BaseLayout = () => {
 	const [learnLoading, setLearnLoading] = useState(false);
 	const [learnError, setLearnError] = useState('');
 	const [learnFile, setLearnFile] = useState(null);
+	const [isRecording, setIsRecording] = useState(false);
 	const learnRef = useRef(null);
 	const learnFileRef = useRef(null);
+	const mediaRecorderRef = useRef(null);
+	const audioChunksRef = useRef([]);
 
 	// Lesson settings state
 	const [lessonSettings, setLessonSettings] = useState(getLessonSettings);
@@ -158,6 +161,8 @@ const BaseLayout = () => {
 			} catch {}
 
 			let data;
+			const isCourse = !!lessonSettings.courseLength;
+			const reqTimeout = isCourse ? 310000 : 180000;
 			if (learnFile) {
 				const form = new FormData();
 				form.append('prompt', learnPrompt.trim());
@@ -169,10 +174,10 @@ const BaseLayout = () => {
 				form.append('includeWritten', lessonSettings.includeWritten);
 				form.append('feed_id', feedId);
 				form.append('channel_id', channelId);
-				form.append('pdf', learnFile);
+				form.append('attachment', learnFile);
 				({ data } = await api.post('/generate_lesson', form, {
 					headers: { 'Content-Type': 'multipart/form-data' },
-					timeout: 180000
+					timeout: reqTimeout
 				}));
 			} else {
 				({ data } = await api.post('/generate_lesson', {
@@ -185,7 +190,7 @@ const BaseLayout = () => {
 					includeWritten: lessonSettings.includeWritten,
 					feed_id: feedId,
 					channel_id: channelId
-				}));
+				}, { timeout: reqTimeout }));
 			}
 
 			if (data.success) {
@@ -201,6 +206,58 @@ const BaseLayout = () => {
 			setLearnError(err.response?.data?.error || 'Failed to generate. Please try again.');
 		} finally {
 			setLearnLoading(false);
+		}
+	};
+
+	const [isTranscribing, setIsTranscribing] = useState(false);
+
+	const toggleVoiceRecording = async () => {
+		if (isRecording) {
+			mediaRecorderRef.current?.stop();
+			return;
+		}
+		setLearnError('');
+		try {
+			const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+			const mediaRecorder = new MediaRecorder(stream);
+			mediaRecorderRef.current = mediaRecorder;
+			audioChunksRef.current = [];
+			mediaRecorder.ondataavailable = (e) => {
+				if (e.data.size > 0) audioChunksRef.current.push(e.data);
+			};
+			mediaRecorder.onstop = async () => {
+				stream.getTracks().forEach(t => t.stop());
+				setIsRecording(false);
+				const blob = new Blob(audioChunksRef.current, { type: 'audio/webm' });
+				if (blob.size < 1000) return;
+				setIsTranscribing(true);
+				const form = new FormData();
+				form.append('audio', blob, 'recording.webm');
+				try {
+					const { data } = await api.post('/transcribe_voice', form, {
+						headers: { 'Content-Type': 'multipart/form-data' }
+					});
+					if (data.success && data.transcription) {
+						setLearnPrompt(prev => {
+							const trimmed = prev.trim();
+							return trimmed ? `${trimmed} ${data.transcription}` : data.transcription;
+						});
+					} else {
+						setLearnError('Could not transcribe audio');
+						setTimeout(() => setLearnError(''), 3000);
+					}
+				} catch {
+					setLearnError('Failed to transcribe audio');
+					setTimeout(() => setLearnError(''), 3000);
+				} finally {
+					setIsTranscribing(false);
+				}
+			};
+			mediaRecorder.start();
+			setIsRecording(true);
+		} catch {
+			setLearnError('Microphone access denied');
+			setTimeout(() => setLearnError(''), 3000);
 		}
 	};
 
@@ -812,7 +869,7 @@ const BaseLayout = () => {
                             <Link to="/welcome">
                                 <p className="large-text faded-text" style={{ fontWeight: '700' }}>Thoughtfeed</p>
                             </Link>
-                            <p className="small-text faded-text" style={{ fontWeight: '500', textAlign: 'center' }}>AI-powered social learning</p>
+                            <p className="small-text faded-text" style={{ fontWeight: '500', textAlign: 'center' }}>Personalised social learning</p>
                             <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "10px" }}>
                                 {isLinkedInInApp ? (
                                     <div className="tiny-text">
@@ -877,18 +934,19 @@ const BaseLayout = () => {
                                 <input
                                     ref={learnFileRef}
                                     type="file"
-                                    accept="application/pdf"
+                                    accept="application/pdf,image/png,image/jpeg,image/jpg,image/webp"
                                     hidden
                                     onChange={e => {
                                         const file = e.target.files[0];
                                         if (file) {
-                                            if (file.type !== 'application/pdf') {
-                                                setLearnError('Only PDF files are supported');
+                                            const allowed = ['application/pdf', 'image/png', 'image/jpeg', 'image/webp'];
+                                            if (!allowed.includes(file.type)) {
+                                                setLearnError('Supported: PDF, PNG, JPG, WebP');
                                                 e.target.value = '';
                                                 return;
                                             }
                                             if (file.size > 10 * 1024 * 1024) {
-                                                setLearnError('PDF must be under 10MB');
+                                                setLearnError('File must be under 10MB');
                                                 e.target.value = '';
                                                 return;
                                             }
@@ -902,14 +960,14 @@ const BaseLayout = () => {
                                     className={`learn-attach-btn${learnFile ? ' has-file' : ''}`}
                                     onClick={() => learnFileRef.current?.click()}
                                     disabled={learnLoading || !isAuthenticated}
-                                    title={learnFile ? learnFile.name : 'Attach PDF'}
+                                    title={learnFile ? learnFile.name : 'Attach file (PDF or image)'}
                                 >
                                     <FaPaperclip />
                                 </button>
                                 <textarea
                                     ref={learnRef}
                                     className="learn-input"
-                                    placeholder={isAuthenticated ? "What do you want to learn?" : "Log in to generate lessons"}
+                                    placeholder={isTranscribing ? "Transcribing..." : isRecording ? "Listening..." : isAuthenticated ? "What do you want to learn?" : "Log in to generate lessons"}
                                     value={learnPrompt}
                                     onChange={e => {
                                         if (isAuthenticated && e.target.value.length <= 500) {
@@ -988,6 +1046,15 @@ const BaseLayout = () => {
                                             </div>
                                         )}
                                     </div>
+                                    <button
+                                        type="button"
+                                        className={`learn-voice-btn${isRecording ? ' recording' : ''}`}
+                                        onClick={toggleVoiceRecording}
+                                        disabled={learnLoading || !isAuthenticated}
+                                        title={isRecording ? 'Stop recording' : 'Voice input'}
+                                    >
+                                        {isRecording ? <FaStop /> : <FaMicrophone />}
+                                    </button>
                                     <button type="submit" className="learn-submit-btn" disabled={learnLoading || !learnPrompt.trim() || !isAuthenticated} title="Generate">
                                         {learnLoading ? (
                                             <div className="learn-spinner" />

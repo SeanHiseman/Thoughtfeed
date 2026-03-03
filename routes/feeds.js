@@ -1,7 +1,7 @@
 import { ApplyAlgorithm } from '../custom_algorithms/applyAlgorithm.js';
 import authenticateCheck from '../functions/checks/authenticateCheck.js';
 import ConnectCheck from '../functions/checks/connectCheck.js';
-import { ConnectRequests, DeepFeeds, DeepFeedContent, Feeds, FeedChannels, FeedChannelMessages, FeedChannelViews, Followers, FollowRequests, Posts, PostVotes, Reposts, SavedPosts, SavedPostChannels, Users } from '../models/relationships.js';
+import { ConnectRequests, CourseProgress, DeepFeeds, DeepFeedContent, Feeds, FeedChannels, FeedChannelMessages, FeedChannelViews, Followers, FollowRequests, Posts, PostVotes, Reposts, SavedPosts, SavedPostChannels, Users } from '../models/relationships.js';
 import DeleteMedia from '../functions/media_handling/deleteMedia.js';
 import { DeleteFromS3, UploadToS3 } from '../functions/media_handling/s3Handling.js';
 import dotenv from 'dotenv';
@@ -503,10 +503,45 @@ router.post('/deep_feed_posts', standardLimiter, authenticateCheck, async (req, 
             userId,
             excludePostIds
         });
-        const posts = algorithmResult.posts;
+        let posts = algorithmResult.posts;
         const status = algorithmResult.status;
         const message = algorithmResult.message;
-        return res.status(200).json({ deepFeed, posts: posts, status: status, message: message, success: true });
+
+        // For the lessons feed, attach course progress and re-sort so in-progress courses appear first
+        if ((deepFeedId === 'following' || deepFeedId === 'lessons') && userId && posts.length) {
+            const lessonPostIds = posts.filter(p => p.is_lesson).map(p => p.post_id);
+            if (lessonPostIds.length) {
+                const progressRows = await CourseProgress.findAll({
+                    where: { user_id: userId, post_id: { [Op.in]: lessonPostIds } },
+                    raw: true
+                });
+                const progressMap = new Map(progressRows.map(p => [p.post_id, p]));
+                posts = posts.map(p => {
+                    const progress = progressMap.get(p.post_id);
+                    if (progress) {
+                        return { ...p, course_progress: progress };
+                    }
+                    return p;
+                });
+                // Sort: in-progress courses first (have progress, not completed), then new lessons, then completed
+                posts.sort((a, b) => {
+                    const aProgress = a.course_progress;
+                    const bProgress = b.course_progress;
+                    const aInProgress = aProgress && !aProgress.is_completed ? 1 : 0;
+                    const bInProgress = bProgress && !bProgress.is_completed ? 1 : 0;
+                    const aCompleted = aProgress?.is_completed ? 1 : 0;
+                    const bCompleted = bProgress?.is_completed ? 1 : 0;
+                    // In-progress first
+                    if (aInProgress !== bInProgress) return bInProgress - aInProgress;
+                    // Completed last
+                    if (aCompleted !== bCompleted) return aCompleted - bCompleted;
+                    // Otherwise keep original order (by created_at DESC)
+                    return 0;
+                });
+            }
+        }
+
+        return res.status(200).json({ deepFeed, posts, status, message, success: true });
     } catch (error) {
         console.error(new Date().toISOString(), '/deep_feed_posts error:', error);
         res.status(500).json({ success: false, error: error.message });

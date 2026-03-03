@@ -535,6 +535,35 @@ main {
   color: var(--lightest);
   background: rgba(255,255,255,0.05);
 }
+.learn-voice-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border: none;
+  border-radius: 8px;
+  background: none;
+  color: var(--light);
+  cursor: pointer;
+  transition: color 0.15s, background 0.15s;
+}
+.learn-voice-btn:hover {
+  color: var(--lightest);
+  background: rgba(255,255,255,0.05);
+}
+.learn-voice-btn.recording {
+  color: #ef4444;
+  animation: learn-pulse 1s ease-in-out infinite;
+}
+.learn-voice-btn:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+@keyframes learn-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.4; }
+}
 .learn-submit-btn {
   display: flex;
   align-items: center;

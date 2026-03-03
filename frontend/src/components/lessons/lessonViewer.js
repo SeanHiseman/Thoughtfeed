@@ -274,6 +274,27 @@ const SectionRenderer = ({ sections, lessonTitle, answers, setAnswers, writtenAn
                         </div>
                     )}
 
+                    {section.type === 'video' && section.videoId && (
+                        <div className="lesson-content-section">
+                            <h2 className="lesson-section-title">{section.title}</h2>
+                            <div className="lesson-video-container" style={{ position: 'relative', width: '100%', paddingBottom: '56.25%' }}>
+                                <iframe
+                                    src={`https://www.youtube.com/embed/${section.videoId}`}
+                                    title={section.title || 'Video'}
+                                    style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', border: 'none', borderRadius: '8px' }}
+                                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                                    allowFullScreen
+                                />
+                            </div>
+                            {section.channelTitle && (
+                                <p className="lesson-image-credit">
+                                    <span>{section.channelTitle}</span>
+                                    <span> · YouTube</span>
+                                </p>
+                            )}
+                        </div>
+                    )}
+
                     {section.type === 'diagram' && (
                         <div className="lesson-content-section">
                             <h2 className="lesson-section-title">{section.title}</h2>
@@ -345,26 +366,7 @@ const LessonContent = ({ lessonContent, postId }) => {
                     setFinalTestScore(data.progress.final_test_score || null);
                     setIsCompleted(data.progress.is_completed || false);
 
-                    // Check if the saved part's data is available from the lessonContent prop
-                    const availableParts = lessonContent?.parts || {};
-                    const hasPart = !!availableParts[String(savedPart)];
-                    console.log('[LessonContent] savedPart:', savedPart, 'hasPart in lessonContent:', hasPart, 'lessonContent parts keys:', Object.keys(availableParts));
-
-                    if (savedPart > 1 && !hasPart) {
-                        console.log('[LessonContent] fetching missing part', savedPart);
-                        setLoadingPart(true);
-                        try {
-                            const partRes = await api.post('/generate_course_part', { postId, partNumber: savedPart });
-                            console.log('[LessonContent] fetched part', savedPart, 'success:', partRes.data.success);
-                            if (partRes.data.success) {
-                                setParts(prev => ({ ...prev, [String(savedPart)]: partRes.data.part }));
-                            }
-                        } catch (err) {
-                            console.error('Failed to load current part:', err);
-                        } finally {
-                            setLoadingPart(false);
-                        }
-                    }
+                    console.log('[LessonContent] savedPart:', savedPart, 'lessonContent parts keys:', Object.keys(lessonContent?.parts || {}));
                 }
             } catch (err) {
                 console.error('Failed to load course progress:', err);
@@ -382,40 +384,7 @@ const LessonContent = ({ lessonContent, postId }) => {
         if (lessonContent?.final_test) setFinalTest(lessonContent.final_test);
     }, [lessonContent]);
 
-    // Background generation: once progress loads, pre-generate all remaining parts sequentially
-    const bgGeneratingRef = useRef(false);
-    useEffect(() => {
-        if (!isCourse || !postId || !progressLoaded || bgGeneratingRef.current) return;
-        const partCount = lessonContent?.part_count || 0;
-        if (partCount <= 1) return;
-
-        bgGeneratingRef.current = true;
-        const generateRemaining = async () => {
-            for (let i = 2; i <= partCount; i++) {
-                if (parts[String(i)]) continue;
-                try {
-                    const { data } = await api.post('/generate_course_part', { postId, partNumber: i });
-                    if (data.success) {
-                        setParts(prev => ({ ...prev, [String(i)]: data.part }));
-                    }
-                } catch (err) {
-                    console.error(`Background generation failed for part ${i}:`, err);
-                }
-            }
-            // Generate final test after all parts
-            if (!finalTest) {
-                try {
-                    const { data } = await api.post('/generate_course_part', { postId, partNumber: 'final_test' });
-                    if (data.success) {
-                        setFinalTest(data.part);
-                    }
-                } catch (err) {
-                    console.error('Background generation failed for final test:', err);
-                }
-            }
-        };
-        generateRemaining();
-    }, [isCourse, postId, progressLoaded, lessonContent?.part_count]);
+    // All parts and final test are generated upfront — no background generation needed
 
     // For flat lessons
     const sections = lessonContent?.sections || [];
@@ -432,24 +401,11 @@ const LessonContent = ({ lessonContent, postId }) => {
     };
 
     // Course functions
-    const loadPart = async (partNumber) => {
-        if (parts[String(partNumber)]) return parts[String(partNumber)];
-        setLoadingPart(true);
-        try {
-            const { data } = await api.post('/generate_course_part', { postId, partNumber });
-            if (data.success) {
-                setParts(prev => ({ ...prev, [String(partNumber)]: data.part }));
-                return data.part;
-            }
-        } catch (err) {
-            console.error('Failed to generate course part:', err);
-        } finally {
-            setLoadingPart(false);
-        }
-        return null;
+    const loadPart = (partNumber) => {
+        return parts[String(partNumber)] || null;
     };
 
-    const navigateToPart = async (partNumber) => {
+    const navigateToPart = (partNumber) => {
         console.log('[LessonContent] navigateToPart:', partNumber, 'hasPart:', !!parts[String(partNumber)]);
         setViewingFinalTest(false);
         setAnswers({});
@@ -457,28 +413,15 @@ const LessonContent = ({ lessonContent, postId }) => {
         setAssessments({});
         setScore(0);
         setCurrentPart(partNumber);
-        await loadPart(partNumber);
         partTopRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     };
 
-    const navigateToFinalTest = async () => {
+    const navigateToFinalTest = () => {
         setAnswers({});
         setWrittenAnswers({});
         setAssessments({});
         setScore(0);
         setViewingFinalTest(true);
-        // Final test should already be pre-generated in the background; fallback if not
-        if (!finalTest) {
-            setLoadingPart(true);
-            try {
-                const { data } = await api.post('/generate_course_part', { postId, partNumber: 'final_test' });
-                if (data.success) setFinalTest(data.part);
-            } catch (err) {
-                console.error('Failed to generate final test:', err);
-            } finally {
-                setLoadingPart(false);
-            }
-        }
         partTopRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     };
 

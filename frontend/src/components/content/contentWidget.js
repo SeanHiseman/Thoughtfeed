@@ -3,7 +3,7 @@ import { AuthContext } from '../authContext';
 import ContentDisplay from './contentDisplay';
 import ConfirmModal from '../modals/confirmModal';
 import LessonContent from '../lessons/lessonViewer';
-import { FaArrowDown, FaArrowUp, FaBookmark, FaChevronDown, FaChevronUp, FaComments, FaCommentSlash, FaEdit, FaEllipsisV, FaCompress, FaExpand, FaQuoteRight, FaRegBookmark, FaReply, FaRetweet, FaShare, FaTrash } from 'react-icons/fa';
+import { FaArrowDown, FaArrowUp, FaBookmark, FaChevronDown, FaChevronUp, FaComments, FaCommentSlash, FaEdit, FaEllipsisV, FaCompress, FaExpand, FaGlobe, FaLock, FaQuoteRight, FaRegBookmark, FaReply, FaRetweet, FaShare, FaTrash } from 'react-icons/fa';
 import { FormatNumber } from '../../functions/formatNumber';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import LoginModal from '../modals/loginModal';
@@ -31,6 +31,7 @@ const ContentWidget = ({ canRemove = false, display = false, feed, isDraft = fal
 	const [repostCount, setRepostCount] = useState(post?.repost_count || 0);
 	const [hasViewed, setHasViewed] = useState(false);
 	const [isFullscreenMode, setIsFullscreenMode] = useState(false);
+	const [isLessonPrivate, setIsLessonPrivate] = useState(post?.is_private || false);
 	const [isLoaded, setIsLoaded] = useState(false);
 	const [isOverflowing, setIsOverflowing] = useState(false);
 	const [isSaved, setIsSaved] = useState(post?.is_saved);
@@ -222,6 +223,18 @@ const ContentWidget = ({ canRemove = false, display = false, feed, isDraft = fal
 			setTimeout(() => setPostErrorMessage(""), 3000);
         }
     };
+
+	const toggleLessonVisibility = async () => {
+		try {
+			const { data } = await api.post('/publish_lesson', { post_id: post?.post_id });
+			if (data.success) {
+				setIsLessonPrivate(data.is_private);
+			}
+		} catch {
+			setPostErrorMessage('Failed to update visibility');
+			setTimeout(() => setPostErrorMessage(''), 3000);
+		}
+	};
 
 	const toggleRepost = async () => {
 		if (!isAuthenticated) {
@@ -612,7 +625,7 @@ const ContentWidget = ({ canRemove = false, display = false, feed, isDraft = fal
 						<button className="large-icon" title={isSaved ? 'Unsave post' : 'Save post'} onClick={handleBookmarkClick}>
 							{isSaved ? <FaBookmark /> : <FaRegBookmark />}
 						</button>
-						{!display && (
+						{!isLessonPrivate && (
 							<button
 								className="large-icon"
 								style={{
@@ -624,14 +637,19 @@ const ContentWidget = ({ canRemove = false, display = false, feed, isDraft = fal
 								<FaRetweet />
 							</button>
 						)}
-						{!post?.is_private && (
+						{!isLessonPrivate && (
 							<button className="large-icon" title="Quote post" onClick={async () => { await incrementViews(post?.post_id); setShowQuoteModal(true); }}>
 								<FaQuoteRight />
 							</button>
 						)}
-						{!post?.is_private && (
+						{!isLessonPrivate && (
 							<button className="large-icon" title="Share post" onClick={async () => { await incrementViews(post?.post_id); setShowShareModal(true); }}>
 								<FaShare />
+							</button>
+						)}
+						{post?.is_lesson && isViewingOwnPost && (
+							<button className="large-icon" title={isLessonPrivate ? 'Make public' : 'Make private'} onClick={toggleLessonVisibility}>
+								{isLessonPrivate ? <FaGlobe /> : <FaLock />}
 							</button>
 						)}
 					</div>

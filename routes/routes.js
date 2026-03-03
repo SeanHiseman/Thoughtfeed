@@ -2,13 +2,22 @@ import { ApplyAlgorithm } from '../custom_algorithms/applyAlgorithm.js';
 import authenticateCheck from '../functions/checks/authenticateCheck.js';
 import ConnectCheck from '../functions/checks/connectCheck.js';
 import { ConnectRequests, Feedback, Feeds, FeedChannels, FollowRequests, PostVotes } from '../models/relationships.js';
+import dotenv from 'dotenv';
 import FollowerCheck from '../functions/checks/followerCheck.js';
+import fs from 'fs';
 import multer from 'multer';
 import { Op } from 'sequelize';
+import OpenAI, { toFile } from 'openai';
+import os from 'os';
+import path from 'path';
 import { Router } from 'express';
 import Sequelize from 'sequelize';
 import { standardLimiter } from '../functions/checks/limiters.js';
+import { v4 } from 'uuid';
 import { ValidateTextInput } from '../functions/validateTextInput.js';
+
+dotenv.config();
+const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
 
 const router = Router();
 
