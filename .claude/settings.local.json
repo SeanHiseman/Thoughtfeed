@@ -13,7 +13,13 @@
       "Bash(grep:*)",
       "Bash(node -e:*)",
       "mcp__ide__getDiagnostics",
-      "Bash(npx react-scripts build:*)"
+      "Bash(npx react-scripts build:*)",
+      "WebFetch(domain:artificialanalysis.ai)",
+      "WebFetch(domain:docs.x.ai)",
+      "Bash(node test_speed.js:*)",
+      "Bash(node:*)",
+      "Bash(npx:*)",
+      "Bash(npx esbuild:*)"
     ]
   }
 }

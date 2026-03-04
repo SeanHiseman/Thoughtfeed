@@ -97,6 +97,7 @@
   overflow-y: auto;
   margin-top: var(--header-height);
   padding-top: var(--medium-margin);
+  padding-bottom: var(--large-margin);
   overscroll-behavior-y: contain;
   -webkit-overflow-scrolling: touch;
 }
@@ -568,14 +569,21 @@ main {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 30px;
+  gap: 6px;
+  min-width: 30px;
   height: 30px;
+  padding: 0 8px;
   border: none;
   border-radius: 8px;
   background: var(--lightest);
   color: var(--darkest);
   cursor: pointer;
-  transition: opacity 0.15s;
+  transition: opacity 0.15s, min-width 0.2s;
+}
+.learn-loading-text {
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
 }
 .learn-submit-btn:disabled {
   opacity: 0.3;
@@ -625,6 +633,33 @@ main {
 }
 .learn-setting-row + .learn-setting-row {
   border-top: 1px solid var(--border);
+}
+.learn-content-types-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 6px 0;
+  border: none;
+  border-top: 1px solid var(--border);
+  background: none;
+  color: var(--light);
+  font-size: var(--small-text);
+  font-weight: 600;
+  cursor: pointer;
+  transition: color 0.15s;
+}
+.learn-content-types-toggle:hover {
+  color: var(--lightest);
+}
+.learn-chevron {
+  transition: transform 0.2s ease;
+}
+.learn-content-types-toggle.open .learn-chevron {
+  transform: rotate(180deg);
+}
+.learn-content-types {
+  padding-top: 2px;
 }
 .learn-setting-row label {
   font-size: var(--small-text);

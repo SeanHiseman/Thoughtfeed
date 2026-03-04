@@ -21,19 +21,7 @@ const Posts = sequelize.define('posts', {
     poster_id: { type: STRING(36), allowNull: false },
     text_body: { type: DataTypes.TEXT('long'), allowNull: false },
     text_length: { type: INTEGER, defaultValue: 0 }, //Character count
-    word_count: { type: INTEGER, defaultValue: 0 }, 
-    video_length: { type: DataTypes.FLOAT, defaultValue: 0 },
-    sentence_count: { type: INTEGER, defaultValue: 0 },
-    has_images: { type: BOOLEAN, defaultValue: false },
-    has_videos: { type: BOOLEAN, defaultValue: false },
-    has_interactive: { type: BOOLEAN, defaultValue: false },
-    has_text: { type: BOOLEAN, defaultValue: false },
-    image_count: { type: INTEGER, defaultValue: 0 },
-    video_count: { type: INTEGER, defaultValue: 0 },
-    sentiment_score: { type: FLOAT, defaultValue: 0.0 }, 
     language: { type: STRING(20), defaultValue: 'en' },
-    tokens: { type: DataTypes.JSON, allowNull: false },
-    embeddings: { type: DataTypes.JSON, allowNull: true },
     is_private: { type: BOOLEAN, defaultValue: false },
     boost_amount: { type: FLOAT, defaultValue: 1.0 },
     repost_count: { type: INTEGER, defaultValue: 0 },
@@ -54,10 +42,6 @@ const Posts = sequelize.define('posts', {
         { name: 'idx_rank_hotness_desc', fields: [{ attribute: 'rank_hotness', order: 'DESC' }, 'post_id'] },
         { name: 'idx_created_desc', fields: [{ attribute: 'created_at', order: 'DESC' }, 'post_id'] },
         { name: 'idx_fulltext_posts', type: 'FULLTEXT', fields: ['title', 'text_body'] },
-        { name: 'idx_feed_videos', fields: ['feed_id', 'has_videos'] },
-        { name: 'idx_sentiment', fields: ['sentiment_score'] },
-        { name: 'idx_posts_word_count', fields: ['word_count'] },
-        { name: 'idx_posts_video_length', fields: ['video_length'] },
     ]
 });
 

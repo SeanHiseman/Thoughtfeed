@@ -16,11 +16,13 @@ const MermaidDiagram = ({ chart }) => {
         if (!chart) return;
         let cancelled = false;
         const renderDiagram = async () => {
+            const id = `mermaid-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
             try {
-                const id = `mermaid-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
                 const { svg: renderedSvg } = await mermaid.render(id, chart);
                 if (!cancelled) setSvg(renderedSvg);
             } catch (err) {
+                // Mermaid injects error elements into the DOM on failure — clean them up
+                document.querySelectorAll(`[id*="${id}"]`).forEach(el => el.remove());
                 if (!cancelled) setError('Failed to render diagram');
             }
         };
@@ -31,6 +33,48 @@ const MermaidDiagram = ({ chart }) => {
     if (error) return <p className="small-text faded-text">{error}</p>;
     if (!svg) return <p className="small-text faded-text">Rendering diagram...</p>;
     return <div ref={containerRef} className="lesson-diagram-render" dangerouslySetInnerHTML={{ __html: svg }} />;
+};
+
+const RESIZE_SCRIPT = `<script>
+(function(){
+  var send = function(){
+    var h = Math.max(document.body.scrollHeight, document.documentElement.scrollHeight);
+    parent.postMessage({type:'iframe-resize', height: h}, '*');
+  };
+  window.addEventListener('load', function(){ setTimeout(send, 50); });
+  new MutationObserver(send).observe(document.body, {childList:true, subtree:true, attributes:true});
+  window.addEventListener('resize', send);
+  setTimeout(send, 200);
+  setTimeout(send, 1000);
+})();
+</script>`;
+
+const AutoResizeIframe = ({ html, title }) => {
+    const iframeRef = useRef(null);
+    const [height, setHeight] = useState(380);
+
+    useEffect(() => {
+        const handleMessage = (e) => {
+            if (e.data?.type === 'iframe-resize' && e.source === iframeRef.current?.contentWindow) {
+                const h = Math.max(200, Math.min(e.data.height, 2000));
+                setHeight(h);
+            }
+        };
+        window.addEventListener('message', handleMessage);
+        return () => window.removeEventListener('message', handleMessage);
+    }, []);
+
+    const injectedHtml = html ? html.replace('</body>', RESIZE_SCRIPT + '</body>') : html;
+
+    return (
+        <iframe
+            ref={iframeRef}
+            sandbox="allow-scripts"
+            srcDoc={injectedHtml}
+            style={{ border: 'none', width: '100%', height: `${height}px`, transition: 'height 0.2s ease' }}
+            title={title}
+        />
+    );
 };
 
 const SectionRenderer = ({ sections, lessonTitle, answers, setAnswers, writtenAnswers, setWrittenAnswers, assessments, setAssessments, assessing, setAssessing, score, setScore }) => {
@@ -306,12 +350,7 @@ const SectionRenderer = ({ sections, lessonTitle, answers, setAnswers, writtenAn
                         <div className="lesson-content-section">
                             <h2 className="lesson-section-title">{section.title}</h2>
                             <div className="lesson-interactive-container">
-                                <iframe
-                                    sandbox="allow-scripts"
-                                    srcDoc={section.html}
-                                    style={{ border: 'none', width: '100%', height: '380px' }}
-                                    title={section.title}
-                                />
+                                <AutoResizeIframe html={section.html} title={section.title} />
                             </div>
                         </div>
                     )}
@@ -384,7 +423,31 @@ const LessonContent = ({ lessonContent, postId }) => {
         if (lessonContent?.final_test) setFinalTest(lessonContent.final_test);
     }, [lessonContent]);
 
-    // All parts and final test are generated upfront — no background generation needed
+    // Track streaming state — poll for remaining parts when course is still generating
+    const [streaming, setStreaming] = useState(lessonContent?._streaming === true);
+
+    useEffect(() => {
+        if (!streaming || !postId) return;
+        console.log('[LessonContent] Streaming active — polling for remaining parts');
+        const interval = setInterval(async () => {
+            try {
+                const { data } = await api.get(`/lesson_content/${postId}`);
+                if (data.success && data.lesson_content) {
+                    const lc = data.lesson_content;
+                    if (lc.parts) setParts(lc.parts);
+                    if (lc.final_test) setFinalTest(lc.final_test);
+                    if (!lc._streaming) {
+                        console.log('[LessonContent] Streaming complete — all parts received');
+                        setStreaming(false);
+                        clearInterval(interval);
+                    }
+                }
+            } catch (err) {
+                console.error('[LessonContent] Polling error:', err);
+            }
+        }, 2000);
+        return () => clearInterval(interval);
+    }, [streaming, postId]);
 
     // For flat lessons
     const sections = lessonContent?.sections || [];
@@ -553,15 +616,18 @@ const LessonContent = ({ lessonContent, postId }) => {
                 {outline.map((item) => {
                     const isComplete = completedParts.includes(item.part_number);
                     const isCurrent = !viewingFinalTest && currentPart === item.part_number;
+                    const isAvailable = !!parts[String(item.part_number)];
                     let btnClass = 'course-part-btn';
                     if (isComplete) btnClass += ' completed';
                     if (isCurrent) btnClass += ' current';
+                    if (!isAvailable && streaming) btnClass += ' generating';
                     return (
                         <button
                             key={item.part_number}
                             className={btnClass}
-                            onClick={() => navigateToPart(item.part_number)}
-                            title={item.title}
+                            onClick={() => isAvailable && navigateToPart(item.part_number)}
+                            disabled={!isAvailable && streaming}
+                            title={!isAvailable && streaming ? `${item.title} (generating...)` : item.title}
                         >
                             {isComplete ? <FaCheck className="course-part-check" /> : null}
                             <span>{item.part_number}</span>
@@ -569,15 +635,23 @@ const LessonContent = ({ lessonContent, postId }) => {
                     );
                 })}
                 <button
-                    className={`course-part-btn final-test-btn ${viewingFinalTest ? 'current' : ''} ${isCompleted ? 'completed' : ''} ${!allPartsCompleted ? 'locked' : ''}`}
-                    onClick={() => allPartsCompleted && navigateToFinalTest()}
-                    disabled={!allPartsCompleted}
-                    title={allPartsCompleted ? 'Final Test' : 'Complete all parts to unlock'}
+                    className={`course-part-btn final-test-btn ${viewingFinalTest ? 'current' : ''} ${isCompleted ? 'completed' : ''} ${!allPartsCompleted || (streaming && !finalTest) ? 'locked' : ''}`}
+                    onClick={() => allPartsCompleted && finalTest && navigateToFinalTest()}
+                    disabled={!allPartsCompleted || (streaming && !finalTest)}
+                    title={streaming && !finalTest ? 'Final Test (generating...)' : allPartsCompleted ? 'Final Test' : 'Complete all parts to unlock'}
                 >
                     {isCompleted ? <FaTrophy className="course-part-check" /> : !allPartsCompleted ? <FaLock className="course-part-lock" /> : null}
                     <span>Final</span>
                 </button>
             </div>
+
+            {/* Streaming indicator */}
+            {streaming && (
+                <div className="course-streaming-banner">
+                    <div className="course-streaming-dot" />
+                    <span>Generating remaining parts...</span>
+                </div>
+            )}
 
             {/* Loading state */}
             {loadingPart && (

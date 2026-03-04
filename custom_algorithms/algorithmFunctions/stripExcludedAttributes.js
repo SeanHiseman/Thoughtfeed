@@ -2,12 +2,7 @@
 export const excludedAttrs = [
 	'rank_hotness',
 	'rank_updated_at',
-    'image_count',
-    'video_count',
-    'sentiment_score',
     'language',
-    'tokens',
-    'embeddings',
 	'boost_amount'
 ];
 

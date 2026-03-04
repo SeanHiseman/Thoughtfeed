@@ -26,7 +26,7 @@ import "../../css/membership.css";
 import "../../css/messages.css";
 import "../../css/output.css";
 
-const DEFAULT_LESSON_SETTINGS = { difficulty: 'Intermediate', lessonLength: 'Medium', sectionLength: 'Medium', courseLength: 'Medium', includeQuiz: true, includeWritten: true };
+const DEFAULT_LESSON_SETTINGS = { difficulty: 'Intermediate', lessonLength: 'Medium', sectionLength: 'Medium', courseLength: 'Medium', includeQuiz: true, includeWritten: true, includeImages: true, includeCharts: true, includeVideo: true, includeInteractive: true };
 
 const getLessonSettings = () => {
 	try {
@@ -96,6 +96,7 @@ const BaseLayout = () => {
 	// Lesson settings state
 	const [lessonSettings, setLessonSettings] = useState(getLessonSettings);
 	const [showSettings, setShowSettings] = useState(false);
+	const [showContentTypes, setShowContentTypes] = useState(false);
 	const settingsRef = useRef(null);
 
     useEffect(() => {
@@ -110,6 +111,7 @@ const BaseLayout = () => {
 		const handleClickOutside = (e) => {
 			if (settingsRef.current && !settingsRef.current.contains(e.target)) {
 				setShowSettings(false);
+				setShowContentTypes(false);
 			}
 		};
 		if (showSettings) document.addEventListener('mousedown', handleClickOutside);
@@ -172,6 +174,10 @@ const BaseLayout = () => {
 				form.append('courseLength', lessonSettings.courseLength);
 				form.append('includeQuiz', lessonSettings.includeQuiz);
 				form.append('includeWritten', lessonSettings.includeWritten);
+				form.append('includeImages', lessonSettings.includeImages ?? true);
+				form.append('includeCharts', lessonSettings.includeCharts ?? true);
+				form.append('includeVideo', lessonSettings.includeVideo ?? true);
+				form.append('includeInteractive', lessonSettings.includeInteractive ?? true);
 				form.append('feed_id', feedId);
 				form.append('channel_id', channelId);
 				form.append('attachment', learnFile);
@@ -188,6 +194,10 @@ const BaseLayout = () => {
 					courseLength: lessonSettings.courseLength,
 					includeQuiz: lessonSettings.includeQuiz,
 					includeWritten: lessonSettings.includeWritten,
+					includeImages: lessonSettings.includeImages ?? true,
+					includeCharts: lessonSettings.includeCharts ?? true,
+					includeVideo: lessonSettings.includeVideo ?? true,
+					includeInteractive: lessonSettings.includeInteractive ?? true,
 					feed_id: feedId,
 					channel_id: channelId
 				}, { timeout: reqTimeout }));
@@ -986,7 +996,7 @@ const BaseLayout = () => {
                                 />
                                 <div className="learn-actions">
                                     <div className="learn-settings-wrapper" ref={settingsRef}>
-                                        <button type="button" className="learn-settings-btn" onClick={() => setShowSettings(!showSettings)} title="Lesson settings">
+                                        <button type="button" className="learn-settings-btn" onClick={() => { setShowSettings(!showSettings); if (showSettings) setShowContentTypes(false); }} title="Lesson settings">
                                             <FaCog />
                                         </button>
                                         {showSettings && (
@@ -1023,6 +1033,12 @@ const BaseLayout = () => {
                                                         <option value="Long">Long (8)</option>
                                                     </select>
                                                 </div>
+                                                <button type="button" className={`learn-content-types-toggle ${showContentTypes ? 'open' : ''}`} onClick={() => setShowContentTypes(!showContentTypes)}>
+                                                    <label>Content types</label>
+                                                    <svg width="12" height="12" viewBox="0 0 12 12" className="learn-chevron"><polyline points="3 4.5 6 7.5 9 4.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
+                                                </button>
+                                                {showContentTypes && (
+                                                <div className="learn-content-types">
                                                 <div className="learn-setting-row">
                                                     <label>Quiz questions</label>
                                                     <button
@@ -1043,6 +1059,48 @@ const BaseLayout = () => {
                                                         {lessonSettings.includeWritten ? 'On' : 'Off'}
                                                     </button>
                                                 </div>
+                                                <div className="learn-setting-row">
+                                                    <label>Images</label>
+                                                    <button
+                                                        type="button"
+                                                        className={`learn-toggle ${(lessonSettings.includeImages ?? true) ? 'active' : ''}`}
+                                                        onClick={() => updateLessonSetting('includeImages', !(lessonSettings.includeImages ?? true))}
+                                                    >
+                                                        {(lessonSettings.includeImages ?? true) ? 'On' : 'Off'}
+                                                    </button>
+                                                </div>
+                                                <div className="learn-setting-row">
+                                                    <label>Charts</label>
+                                                    <button
+                                                        type="button"
+                                                        className={`learn-toggle ${(lessonSettings.includeCharts ?? true) ? 'active' : ''}`}
+                                                        onClick={() => updateLessonSetting('includeCharts', !(lessonSettings.includeCharts ?? true))}
+                                                    >
+                                                        {(lessonSettings.includeCharts ?? true) ? 'On' : 'Off'}
+                                                    </button>
+                                                </div>
+                                                <div className="learn-setting-row">
+                                                    <label>YouTube videos</label>
+                                                    <button
+                                                        type="button"
+                                                        className={`learn-toggle ${(lessonSettings.includeVideo ?? true) ? 'active' : ''}`}
+                                                        onClick={() => updateLessonSetting('includeVideo', !(lessonSettings.includeVideo ?? true))}
+                                                    >
+                                                        {(lessonSettings.includeVideo ?? true) ? 'On' : 'Off'}
+                                                    </button>
+                                                </div>
+                                                <div className="learn-setting-row">
+                                                    <label>Interactive apps</label>
+                                                    <button
+                                                        type="button"
+                                                        className={`learn-toggle ${(lessonSettings.includeInteractive ?? true) ? 'active' : ''}`}
+                                                        onClick={() => updateLessonSetting('includeInteractive', !(lessonSettings.includeInteractive ?? true))}
+                                                    >
+                                                        {(lessonSettings.includeInteractive ?? true) ? 'On' : 'Off'}
+                                                    </button>
+                                                </div>
+                                                </div>
+                                                )}
                                             </div>
                                         )}
                                     </div>
@@ -1057,7 +1115,10 @@ const BaseLayout = () => {
                                     </button>
                                     <button type="submit" className="learn-submit-btn" disabled={learnLoading || !learnPrompt.trim() || !isAuthenticated} title="Generate">
                                         {learnLoading ? (
-                                            <div className="learn-spinner" />
+                                            <>
+                                                <div className="learn-spinner" />
+                                                <span className="learn-loading-text">Building lesson</span>
+                                            </>
                                         ) : (
                                             <FaArrowRight />
                                         )}

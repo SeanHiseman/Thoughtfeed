@@ -598,6 +598,46 @@
 .course-part-lock {
     font-size: 10px;
 }
+.course-part-btn.generating {
+    opacity: 0.45;
+    cursor: default;
+    position: relative;
+    overflow: hidden;
+}
+.course-part-btn.generating::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.06), transparent);
+    animation: part-shimmer 1.5s ease-in-out infinite;
+}
+@keyframes part-shimmer {
+    0% { transform: translateX(-100%); }
+    100% { transform: translateX(100%); }
+}
+.course-streaming-banner {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    color: var(--light);
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    padding: 8px 16px;
+    border-radius: 8px;
+    margin-bottom: var(--large-margin);
+}
+.course-streaming-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #5cb832;
+    animation: streaming-pulse 1.2s ease-in-out infinite;
+}
+@keyframes streaming-pulse {
+    0%, 100% { opacity: 0.3; }
+    50% { opacity: 1; }
+}
 .final-test-btn {
     border-color: rgba(232, 155, 62, 0.3);
     color: #e89b3e;
