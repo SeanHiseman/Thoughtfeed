@@ -18,7 +18,7 @@ const Support = () => {
             <div className="team-content">
                 <div className="content-card">
                     <p className="welcome-box-header" style={{ marginBottom: 'clamp(16px, 3vw, 24px)' }}>Need help? Let us know</p>
-                    <a href="mailto:support@aethersocial.com" style={{
+                    <a href="mailto:support@thoughtfeed.net" style={{
                         fontSize: 'clamp(16px, 2.8vw, 22px)',
                         fontWeight: '600',
                         color: '#6a6aff',
@@ -28,7 +28,7 @@ const Support = () => {
                     }}
                     onMouseEnter={(e) => e.target.style.color = '#8a8aff'}
                     onMouseLeave={(e) => e.target.style.color = '#6a6aff'}>
-                        support@aethersocial.com
+                        support@thoughtfeed.net
                     </a>
                 </div>
             </div>

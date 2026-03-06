@@ -1,27 +1,14 @@
 import { Link } from 'react-router-dom';
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import '../../css/welcome.css';
-import ContentWidget from '../../components/content/contentWidget';
 import { FaArrowRight } from 'react-icons/fa';
 import { SiBluesky, SiMastodon, SiReddit } from 'react-icons/si';
-import { loadWelcomeContent } from './welcomeContent';
 
 const WelcomeHome = () => {
-    const [currentSlide, setCurrentSlide] = useState(0);
-    const [welcomePosts, setWelcomePosts] = useState([]);
     
 	useEffect(() => {
-		document.title = "Welcome to Aether Social";
-		loadWelcomeContent().then(setWelcomePosts);
+		document.title = "Welcome to Thoughtfeed";
 	}, []);
-
-    const nextSlide = () => {
-        setCurrentSlide((prev) => (prev + 1) % welcomePosts.length);
-    };
-
-    const prevSlide = () => {
-        setCurrentSlide((prev) => (prev - 1 + welcomePosts.length) % welcomePosts.length);
-    };
     
     return (
         <>
@@ -45,45 +32,10 @@ const WelcomeHome = () => {
                         <button className="button join welcome">Join</button>
                     </Link>
                 </div>
-                <div style={{
-                    maxWidth: 'clamp(600px, 80vw, 1200px)',
-                    width: '100%',
-                    marginTop: 'clamp(20px, 4vw, 32px)',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    alignItems: 'center'
-                }}>
-                    <p className="medium-text" style={{
-                        marginBottom: 'clamp(12px, 2.5vw, 20px)',
-                        fontSize: 'clamp(18px, 3.5vw, 28px)',
-                        fontWeight: '600',
-                        textAlign: 'center',
-                        letterSpacing: '-0.01em'
-                    }}>Generate your own lessons</p>
-                    <div className="welcome-posts-slideshow">
-                        {welcomePosts.length > 1 && (
-                            <div className="slideshow-controls">
-                                <button className="slideshow-btn prev" onClick={prevSlide}>
-                                    ‹
-                                </button>
-                                <button className="slideshow-btn next" onClick={nextSlide}>
-                                    ›
-                                </button>
-                            </div>
-                        )}
-                        <div className="slideshow-container">
-                            {welcomePosts.map((post, index) => (
-                                <div key={post?.post_id} className={`slide ${index === currentSlide ? 'active' : ''}`}>
-                                    <ContentWidget display={true} post={post} />
-                                </div>
-                            ))}
-                        </div>
-                    </div>
-                </div>
                 <Link to="/explore">
                     <button className="large-icon" style={{ margin: 'clamp(24px, 5vw, 40px) 0', transition: 'all 0.3s ease' }}>
                         <FaArrowRight/>
-                        <p className="icon-text">Explore posts</p>
+                        <p className="icon-text">Explore lessons</p>
                     </button>
                 </Link>
             </div>

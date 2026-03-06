@@ -1,7 +1,7 @@
 {
-  "name": "aether-social",
+  "name": "thoughtfeed",
   "version": "1.0.0",
-  "description": "Take control of your social media",
+  "description": "Scroll smarter",
   "main": "app.js",
   "type": "module",
   "scripts": {
@@ -12,10 +12,11 @@
     "batch-calc-hot": "node functions/calculation/batchCalcHotness.js"
   },
   "keywords": [
-    "aether",
-    "social",
-    "feeds",
-    ""
+    "thoughtfeed",
+    "thought",
+    "feed",
+    "learning",
+    "education"
   ],
   "author": "Sean Hiseman",
   "license": "ISC",

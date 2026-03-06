@@ -20,6 +20,7 @@ import FollowRequests from './pages/feeds/settings/followRequests';
 import ForgotPassword from './pages/site_entrance/forgotPassword';
 import GoogleAuthSuccess from './pages/site_entrance/googleAuthSuccess';
 import Help from './pages/base/help';
+import KnowledgeGraphPage from './pages/knowledgeGraph/knowledgeGraphPage';
 import Join from './pages/site_entrance/join';
 import Login from './pages/site_entrance/login';
 import MembershipSettings from './pages/feeds/settings/membershipSettings';
@@ -50,7 +51,7 @@ const App = () => {
 					<BaseLayout />
 				</UnreadProvider>
 			</PublicAuthProvider>
-		</QueryProvider>	
+		</QueryProvider>
 	);
 	return (
 		<QueryClientProvider client={queryClient}>
@@ -88,6 +89,17 @@ const App = () => {
 										<Route path=":post_id/edit" element={<FeedHome />} />
 									</Route>
 								</Route>
+								<Route path="s/:feed_name" element={<FeedWrapper />}>
+									<Route index element={<Navigate to="Main" replace />} />
+										<Route path=":channel_name" element={<FeedHome />}>
+										<Route path="chat" element={<FeedHome />} />
+										<Route path="drafts" element={<FeedHome />} />
+										<Route path="create" element={<FeedHome />} />
+										<Route path=":post_id" element={<ContentWidget />} />
+										<Route path=":post_id/reply" element={<FeedHome />} />
+										<Route path=":post_id/edit" element={<FeedHome />} />
+									</Route>
+								</Route>
 								<Route path="saved">
 									<Route index element={<Navigate to="Main" replace />} />
 									<Route path=":channel_name" element={<ProtectedRoute><SavedPosts /></ProtectedRoute>} />
@@ -106,6 +118,8 @@ const App = () => {
 								</Route>
 								<Route path="connections/:connection_name" element={<ProtectedRoute><ChatPage /></ProtectedRoute>} />
 								<Route path="connections/:connection_name/:chat_id" element={<ProtectedRoute><ChatPage /></ProtectedRoute>} />
+								<Route path="knowledge" element={<ProtectedRoute><KnowledgeGraphPage /></ProtectedRoute>} />
+								<Route path="knowledge/:graphId" element={<ProtectedRoute><KnowledgeGraphPage /></ProtectedRoute>} />
 								<Route path="lessons" element={<ProtectedRoute><DeepFeed /></ProtectedRoute>} />
 								<Route path="c/:deep_feed_id" element={<ProtectedRoute><DeepFeed/></ProtectedRoute>} />
 								<Route path="search" element={<SearchResults />} />

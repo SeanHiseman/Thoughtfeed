@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom';
 import '../../css/welcome.css';
 
 const Privacy = () => {
-    document.title = "Privacy Policy - Aether Social";
+    document.title = "Privacy Policy - Thoughtfeed";
 
     return (
         <div className="welcome-container">
@@ -21,7 +21,7 @@ const Privacy = () => {
                         Last Updated: January 25, 2026
                     </p>
                     <p style={{ fontSize: 'clamp(15px, 2.5vw, 18px)', lineHeight: '1.7', marginBottom: '20px' }}>
-                        Aether Social ("we," "us," or "our") respects your privacy and is committed to protecting your personal data. This Privacy Policy explains how we collect, use, share, and safeguard your information when you use our platform.
+                        Thoughtfeed ("we," "us," or "our") respects your privacy and is committed to protecting your personal data. This Privacy Policy explains how we collect, use, share, and safeguard your information when you use our platform.
                     </p>
                 </div>
                 <div className="content-card">
@@ -48,7 +48,6 @@ const Privacy = () => {
                     </p>
                     <ul style={{ fontSize: 'clamp(14px, 2.2vw, 16px)', lineHeight: '1.7', marginLeft: '20px', color: 'rgba(255, 255, 255, 0.85)' }}>
                         <li><strong>Google OAuth:</strong> When you sign in with Google, we receive your name, email, and profile picture</li>
-                        <li><strong>Bluesky:</strong> When you sign in with Bluesky, we receive your DID, handle, and authentication tokens</li>
                     </ul>
                 </div>
                 <div className="content-card">
@@ -100,20 +99,17 @@ const Privacy = () => {
                     <p style={{ fontSize: 'clamp(14px, 2.2vw, 16px)', lineHeight: '1.7', color: 'rgba(255, 255, 255, 0.85)' }}>
                         We retain your information for as long as your account is active or as needed to provide you services. When you delete your account, we will delete or anonymize your personal information, except where we are required to retain it for legal compliance, dispute resolution, or enforcement of our agreements.
                     </p>
-                    <p style={{ fontSize: 'clamp(14px, 2.2vw, 16px)', lineHeight: '1.7', marginTop: '15px', color: 'rgba(255, 255, 255, 0.85)' }}>
-                        External posts fetched from connected platforms (Reddit, Bluesky, Mastodon) are subject to expiration policies and may be automatically removed after a certain period.
-                    </p>
                 </div>
                 <div className="content-card">
                     <p className="welcome-box-header" style={{ marginBottom: '16px' }}>7. Children's Privacy</p>
                     <p style={{ fontSize: 'clamp(14px, 2.2vw, 16px)', lineHeight: '1.7', color: 'rgba(255, 255, 255, 0.85)' }}>
-                        Aether Social is not intended for children under the age of 13. We do not knowingly collect personal information from children under 13. If you are a parent or guardian and believe your child has provided us with personal information, please contact us, and we will delete such information.
+                        Thoughtfeed is not intended for children under the age of 13. We do not knowingly collect personal information from children under 13. If you are a parent or guardian and believe your child has provided us with personal information, please contact us, and we will delete such information.
                     </p>
                 </div>
                 <div className="content-card">
                     <p className="welcome-box-header" style={{ marginBottom: '16px' }}>8. Third-Party Links and Services</p>
                     <p style={{ fontSize: 'clamp(14px, 2.2vw, 16px)', lineHeight: '1.7', color: 'rgba(255, 255, 255, 0.85)' }}>
-                        Our platform may contain links to third-party websites and services (including Bluesky, Mastodon, and Reddit). We are not responsible for the privacy practices of these third parties. We encourage you to read their privacy policies before providing them with information.
+                        Our platform may contain links to third-party websites and services (including Youtube and Wikimedia). We are not responsible for the privacy practices of these third parties. We encourage you to read their privacy policies before providing them with information.
                     </p>
                 </div>
                 <div className="content-card">
@@ -128,13 +124,13 @@ const Privacy = () => {
                         If you have any questions, concerns, or requests regarding this Privacy Policy or your personal data, please contact us at:
                     </p>
                     <p style={{ fontSize: 'clamp(14px, 2.2vw, 16px)', lineHeight: '1.7', marginTop: '10px', color: 'rgba(255, 255, 255, 0.85)' }}>
-                        <strong>Email:</strong> contact@aethersocial.com
+                        <strong>Email:</strong> contact@thoughtfeed.net
                     </p>
                 </div>
                 <div className="content-card" style={{ backgroundColor: 'rgba(74, 158, 255, 0.1)', border: '1px solid rgba(74, 158, 255, 0.3)' }}>
                     <p className="welcome-box-header" style={{ marginBottom: '16px', color: '#4a9eff' }}>Your Data, Your Control</p>
                     <p style={{ fontSize: 'clamp(15px, 2.5vw, 17px)', lineHeight: '1.7', color: 'rgba(255, 255, 255, 0.9)', fontWeight: '500' }}>
-                        At Aether Social, your privacy matters. We believe in transparency, user control, and data protection. Your personal data stays with us and is never sold to third parties.
+                        At Thoughtfeed, your privacy matters. We believe in transparency, user control, and data protection. Your personal data stays with us and is never sold to third parties.
                     </p>
                 </div>
             </div>

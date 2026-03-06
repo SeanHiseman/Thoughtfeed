@@ -39,6 +39,12 @@ const GoogleAuthSuccess = () => {
                     //Store channel view history for unread indicators
                     const channelViews = response.data?.channelViews || {};
                     localStorage.setItem('feedChannelViews', JSON.stringify(channelViews));
+                    //Store followed subjects and their topics
+                    const followedSubjects = response.data?.followedSubjects || [];
+                    localStorage.setItem('followedSubjects', JSON.stringify(followedSubjects));
+                    followedSubjects.forEach(subject => {
+                        localStorage.setItem(`subjectTopics_${subject.subject_id}`, JSON.stringify(subject.topics || []));
+                    });
                     await refreshTheme();
                     const storedPath = localStorage.getItem('authRedirectPath');
                     localStorage.removeItem('authRedirectPath');

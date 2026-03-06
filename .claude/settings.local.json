@@ -19,7 +19,8 @@
       "Bash(node test_speed.js:*)",
       "Bash(node:*)",
       "Bash(npx:*)",
-      "Bash(npx esbuild:*)"
+      "Bash(npx esbuild:*)",
+      "Bash(python3:*)"
     ]
   }
 }

@@ -1,0 +1,418 @@
+/* Knowledge Graph - List View */
+.knowledge-page {
+    display: flex;
+    flex-direction: column;
+    gap: var(--large-margin);
+    padding: var(--large-margin);
+    width: 100%;
+    max-width: 900px;
+}
+
+.knowledge-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: var(--medium-margin);
+    flex-wrap: wrap;
+}
+
+.knowledge-header h1 {
+    font-size: var(--large-text);
+    color: var(--lightest);
+    font-weight: 700;
+    margin: 0;
+}
+
+.knowledge-create-btn {
+    padding: 8px 20px;
+    border: 1px solid var(--color-accent-blue);
+    border-radius: 8px;
+    background: rgba(59, 130, 246, 0.1);
+    color: var(--color-accent-blue);
+    font-size: var(--small-text);
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s;
+}
+
+.knowledge-create-btn:hover {
+    background: rgba(59, 130, 246, 0.2);
+}
+
+.knowledge-create-btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+/* Create Form */
+.knowledge-create-form {
+    display: flex;
+    flex-direction: column;
+    gap: var(--medium-margin);
+    padding: var(--large-margin);
+    background: var(--dark);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+}
+
+.knowledge-create-form input {
+    padding: 10px 14px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--darkest);
+    color: var(--lightest);
+    font-size: var(--small-text);
+    font-family: inherit;
+    outline: none;
+    transition: border-color 0.2s;
+}
+
+.knowledge-create-form input:focus {
+    border-color: var(--color-accent-blue);
+}
+
+.knowledge-create-form .form-actions {
+    display: flex;
+    gap: var(--medium-margin);
+    align-items: center;
+}
+
+/* Graph Cards Grid */
+.knowledge-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    gap: var(--large-margin);
+}
+
+.knowledge-card {
+    display: flex;
+    flex-direction: column;
+    gap: var(--small-margin);
+    padding: var(--large-margin);
+    background: var(--dark);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    cursor: pointer;
+    transition: all 0.2s;
+    text-decoration: none;
+    color: inherit;
+}
+
+.knowledge-card:hover {
+    border-color: var(--color-accent-blue);
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-lg);
+}
+
+.knowledge-card h3 {
+    font-size: var(--small-text);
+    color: var(--lightest);
+    font-weight: 600;
+    margin: 0;
+}
+
+.knowledge-card p {
+    font-size: var(--tiny-text);
+    color: var(--light);
+    margin: 0;
+    line-height: 1.4;
+}
+
+.knowledge-card .card-meta {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-top: auto;
+    padding-top: var(--small-margin);
+}
+
+.knowledge-card .card-meta span {
+    font-size: var(--tiny-text);
+    color: var(--light);
+}
+
+/* Graph Viewer */
+.graph-viewer-container {
+    display: flex;
+    flex-direction: column;
+    height: calc(100vh - var(--header-height) - 20px);
+    position: relative;
+}
+
+.graph-viewer-header {
+    display: flex;
+    align-items: center;
+    gap: var(--medium-margin);
+    padding: var(--medium-margin) var(--large-margin);
+    border-bottom: 1px solid var(--border);
+    background: var(--dark);
+    flex-shrink: 0;
+}
+
+.graph-viewer-header .back-btn {
+    padding: 6px 12px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--darkest);
+    color: var(--lightest);
+    font-size: var(--tiny-text);
+    cursor: pointer;
+    transition: all 0.15s;
+}
+
+.graph-viewer-header .back-btn:hover {
+    border-color: var(--lightest);
+}
+
+.graph-viewer-header h2 {
+    font-size: var(--small-text);
+    color: var(--lightest);
+    font-weight: 600;
+    margin: 0;
+}
+
+.graph-viewer-header .graph-subtitle {
+    font-size: var(--tiny-text);
+    color: var(--light);
+    margin: 0;
+}
+
+/* SVG Canvas */
+.graph-svg-container {
+    flex: 1;
+    overflow: auto;
+    background: var(--darkest);
+    position: relative;
+}
+
+.graph-svg {
+    min-width: 100%;
+    min-height: 100%;
+}
+
+/* Edges */
+.graph-edge {
+    stroke: var(--border);
+    stroke-width: 2;
+    fill: none;
+}
+
+.graph-edge-arrow {
+    fill: var(--border);
+}
+
+/* Nodes */
+.graph-node {
+    cursor: pointer;
+    transition: transform 0.15s;
+}
+
+.graph-node:hover {
+    filter: brightness(1.15);
+}
+
+.graph-node rect {
+    rx: 10;
+    ry: 10;
+    stroke-width: 2;
+    transition: all 0.2s;
+}
+
+.graph-node text {
+    font-size: 13px;
+    font-weight: 600;
+    text-anchor: middle;
+    dominant-baseline: central;
+    pointer-events: none;
+    fill: var(--lightest);
+}
+
+/* Node status colors */
+.graph-node.status-locked rect {
+    fill: rgba(115, 116, 132, 0.15);
+    stroke: rgba(115, 116, 132, 0.4);
+}
+
+.graph-node.status-locked text {
+    fill: var(--light);
+    opacity: 0.6;
+}
+
+.graph-node.status-available rect {
+    fill: rgba(59, 130, 246, 0.15);
+    stroke: rgba(59, 130, 246, 0.6);
+}
+
+.graph-node.status-in_progress rect {
+    fill: rgba(251, 191, 36, 0.15);
+    stroke: rgba(251, 191, 36, 0.6);
+}
+
+.graph-node.status-completed rect {
+    fill: rgba(16, 185, 129, 0.15);
+    stroke: rgba(16, 185, 129, 0.6);
+}
+
+.graph-node.selected rect {
+    stroke-width: 3;
+    filter: drop-shadow(0 0 8px rgba(59, 130, 246, 0.4));
+}
+
+/* Detail Panel */
+.node-detail-panel {
+    position: absolute;
+    bottom: var(--large-margin);
+    right: var(--large-margin);
+    width: 320px;
+    max-height: 400px;
+    overflow-y: auto;
+    background: var(--dark);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: var(--large-margin);
+    box-shadow: var(--shadow-xl);
+    z-index: 100;
+    display: flex;
+    flex-direction: column;
+    gap: var(--medium-margin);
+}
+
+.node-detail-panel h3 {
+    font-size: var(--small-text);
+    color: var(--lightest);
+    font-weight: 600;
+    margin: 0;
+}
+
+.node-detail-panel p {
+    font-size: var(--tiny-text);
+    color: var(--light);
+    margin: 0;
+    line-height: 1.5;
+}
+
+.node-detail-panel .status-badge {
+    display: inline-block;
+    padding: 3px 10px;
+    border-radius: 12px;
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+}
+
+.status-badge.locked {
+    background: rgba(115, 116, 132, 0.2);
+    color: var(--light);
+}
+
+.status-badge.available {
+    background: rgba(59, 130, 246, 0.2);
+    color: var(--color-accent-blue);
+}
+
+.status-badge.in_progress {
+    background: rgba(251, 191, 36, 0.2);
+    color: var(--color-accent-yellow);
+}
+
+.status-badge.completed {
+    background: rgba(16, 185, 129, 0.2);
+    color: var(--color-success);
+}
+
+.node-detail-panel .detail-actions {
+    display: flex;
+    gap: var(--medium-margin);
+    margin-top: var(--small-margin);
+}
+
+.node-detail-panel .action-btn {
+    flex: 1;
+    padding: 8px 16px;
+    border: none;
+    border-radius: 8px;
+    font-size: var(--tiny-text);
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s;
+}
+
+.node-detail-panel .action-btn.primary {
+    background: var(--color-accent-blue);
+    color: var(--color-white);
+}
+
+.node-detail-panel .action-btn.primary:hover {
+    opacity: 0.9;
+}
+
+.node-detail-panel .action-btn.success {
+    background: var(--color-success);
+    color: var(--color-white);
+}
+
+.node-detail-panel .action-btn.success:hover {
+    opacity: 0.9;
+}
+
+.node-detail-panel .action-btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.node-detail-panel .close-btn {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    background: none;
+    border: none;
+    color: var(--light);
+    font-size: 18px;
+    cursor: pointer;
+    padding: 4px;
+    line-height: 1;
+}
+
+.node-detail-panel .close-btn:hover {
+    color: var(--lightest);
+}
+
+/* Loading states */
+.knowledge-loading {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: var(--xl-margin);
+    color: var(--light);
+    font-size: var(--small-text);
+}
+
+.knowledge-empty {
+    text-align: center;
+    padding: var(--xl-margin);
+    color: var(--light);
+}
+
+.knowledge-empty p {
+    font-size: var(--small-text);
+    margin: 0;
+}
+
+/* Responsive */
+@media (max-width: 768px) {
+    .knowledge-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .node-detail-panel {
+        left: var(--medium-margin);
+        right: var(--medium-margin);
+        bottom: var(--medium-margin);
+        width: auto;
+    }
+
+    .graph-viewer-header {
+        flex-wrap: wrap;
+    }
+}

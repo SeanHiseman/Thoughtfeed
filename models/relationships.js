@@ -1,7 +1,9 @@
 import { CourseProgress, Posts, PostDrafts, PostVotes, Prompts, Reposts, ViewedPosts } from "./content.js";
 import { DeepFeeds, DeepFeedContent, Feeds, FeedChannels, FeedChannelMessages, FeedChannelViews, Followers, FollowRequests, SavedPosts, SavedPostChannels } from "./feeds.js";
+import { KnowledgeGraphs, KnowledgeNodes, UserNodeProgress } from "./knowledgeGraph.js";
 import { Chats, ConnectRequests, Connections, FeedChats, Messages } from "./messages.js";
 import { Feedback, Users } from "./users.js";
+import { Lessons } from "./lessons.js";
 
 Users.hasMany(Feeds, { foreignKey: 'feed_owner' });
 Feeds.belongsTo(Users, { foreignKey: 'feed_owner' });
@@ -103,6 +105,30 @@ CourseProgress.belongsTo(Posts, { foreignKey: 'post_id' });
 Users.hasMany(CourseProgress, { foreignKey: 'user_id', as: 'courseProgress', onDelete: 'CASCADE' });
 CourseProgress.belongsTo(Users, { foreignKey: 'user_id' });
 
+Users.hasMany(KnowledgeGraphs, { foreignKey: 'creator_id', as: 'knowledgeGraphs', onDelete: 'CASCADE' });
+KnowledgeGraphs.belongsTo(Users, { foreignKey: 'creator_id', as: 'creator' });
+
+KnowledgeGraphs.hasMany(KnowledgeNodes, { foreignKey: 'graph_id', as: 'nodes', onDelete: 'CASCADE' });
+KnowledgeNodes.belongsTo(KnowledgeGraphs, { foreignKey: 'graph_id' });
+
+KnowledgeNodes.belongsTo(Posts, { foreignKey: 'post_id', as: 'lesson' });
+Posts.hasMany(KnowledgeNodes, { foreignKey: 'post_id', as: 'knowledgeNodes' });
+
+Users.hasMany(UserNodeProgress, { foreignKey: 'user_id', as: 'nodeProgress', onDelete: 'CASCADE' });
+UserNodeProgress.belongsTo(Users, { foreignKey: 'user_id' });
+
+KnowledgeNodes.hasMany(UserNodeProgress, { foreignKey: 'node_id', as: 'progress', onDelete: 'CASCADE' });
+UserNodeProgress.belongsTo(KnowledgeNodes, { foreignKey: 'node_id' });
+
+KnowledgeGraphs.hasMany(UserNodeProgress, { foreignKey: 'graph_id', as: 'allProgress', onDelete: 'CASCADE' });
+UserNodeProgress.belongsTo(KnowledgeGraphs, { foreignKey: 'graph_id' });
+
+KnowledgeNodes.belongsTo(Lessons, { foreignKey: 'lesson_id', as: 'lessonRecord' });
+Lessons.hasMany(KnowledgeNodes, { foreignKey: 'lesson_id', as: 'nodes' });
+
+Lessons.hasMany(CourseProgress, { foreignKey: 'lesson_id', as: 'lessonProgress', onDelete: 'CASCADE' });
+CourseProgress.belongsTo(Lessons, { foreignKey: 'lesson_id', as: 'lesson' });
+
 export {
     Chats,
     ConnectRequests,
@@ -118,6 +144,9 @@ export {
     FeedChannelViews,
     Followers,
     FollowRequests,
+    KnowledgeGraphs,
+    KnowledgeNodes,
+    Lessons,
     Messages,
     Posts,
     PostDrafts,
@@ -126,6 +155,7 @@ export {
     Reposts,
     SavedPosts,
     SavedPostChannels,
+    UserNodeProgress,
     Users,
     ViewedPosts
 }

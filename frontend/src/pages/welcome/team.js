@@ -34,7 +34,7 @@ const Team = () => {
                         color: 'rgba(255, 255, 255, 0.85)',
                         fontSize: 'clamp(15px, 2.5vw, 18px)'
                     }}>
-                        Special thanks to Satwik Goyal, Esteban Russi, and Masood Entrepreneurship Centre
+                        Special thanks to Masood Entrepreneurship Centre
                     </p>
                 </div>
             </div>

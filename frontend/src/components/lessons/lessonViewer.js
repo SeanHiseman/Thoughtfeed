@@ -2,8 +2,45 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { FaCheck, FaLock, FaRedo, FaTimes, FaTrophy } from 'react-icons/fa';
 import { BarChart, Bar, LineChart, Line, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts';
 import mermaid from 'mermaid';
+import katex from 'katex';
+import 'katex/dist/katex.min.css';
 import api from '../../api';
 import '../../css/lessonViewer.css';
+
+// Renders a string that may contain LaTeX: \(...\) inline, \[...\] block, $...$ inline, $$...$$ block
+const MathText = ({ text }) => {
+    if (!text) return null;
+    // Split on all LaTeX delimiters — capture groups preserve the delimiters
+    const parts = text.split(/(\\\[[\s\S]*?\\\]|\\\([\s\S]*?\\\)|\$\$[\s\S]*?\$\$|\$[^$\n]+?\$)/g);
+    return (
+        <>
+            {parts.map((part, i) => {
+                let latex = null;
+                let block = false;
+                if (part.startsWith('\\[') && part.endsWith('\\]')) {
+                    latex = part.slice(2, -2);
+                    block = true;
+                } else if (part.startsWith('\\(') && part.endsWith('\\)')) {
+                    latex = part.slice(2, -2);
+                } else if (part.startsWith('$$') && part.endsWith('$$')) {
+                    latex = part.slice(2, -2);
+                    block = true;
+                } else if (part.startsWith('$') && part.endsWith('$')) {
+                    latex = part.slice(1, -1);
+                }
+                if (latex !== null) {
+                    try {
+                        const html = katex.renderToString(latex, { throwOnError: false, displayMode: block });
+                        return <span key={i} dangerouslySetInnerHTML={{ __html: html }} />;
+                    } catch {
+                        return <span key={i}>{part}</span>;
+                    }
+                }
+                return <span key={i}>{part}</span>;
+            })}
+        </>
+    );
+};
 
 const CHART_COLORS = ['#5cb832', '#6a9eff', '#e89b3e', '#a855f7', '#ef4444', '#06b6d4', '#f97316', '#ec4899'];
 
@@ -139,7 +176,7 @@ const SectionRenderer = ({ sections, lessonTitle, answers, setAnswers, writtenAn
                             <h2 className="lesson-section-title">{section.title}</h2>
                             <div className="lesson-body">
                                 {section.body.split('\n\n').map((para, i) => (
-                                    <p key={i}>{para}</p>
+                                    <p key={i}><MathText text={para} /></p>
                                 ))}
                             </div>
                         </div>
@@ -147,7 +184,7 @@ const SectionRenderer = ({ sections, lessonTitle, answers, setAnswers, writtenAn
 
                     {section.type === 'quiz' && (
                         <div className="lesson-quiz-section">
-                            <p className="lesson-question">{section.question}</p>
+                            <p className="lesson-question"><MathText text={section.question} /></p>
                             <div className="lesson-options">
                                 {section.options.map((option, i) => {
                                     const answered = answers[idx] !== undefined;
@@ -167,7 +204,7 @@ const SectionRenderer = ({ sections, lessonTitle, answers, setAnswers, writtenAn
                                             disabled={answered}
                                         >
                                             <span className="lesson-option-letter">{String.fromCharCode(65 + i)}</span>
-                                            <span>{option}</span>
+                                            <span><MathText text={option} /></span>
                                             {answered && isCorrect && <FaCheck className="lesson-option-icon correct-icon" />}
                                             {answered && isSelected && !isCorrect && <FaTimes className="lesson-option-icon incorrect-icon" />}
                                         </button>
@@ -179,7 +216,7 @@ const SectionRenderer = ({ sections, lessonTitle, answers, setAnswers, writtenAn
                                     <p className={answers[idx] === section.correct ? 'correct-text' : 'incorrect-text'}>
                                         {answers[idx] === section.correct ? 'Correct!' : 'Incorrect'}
                                     </p>
-                                    <p className="lesson-explanation-text">{section.explanation}</p>
+                                    <p className="lesson-explanation-text"><MathText text={section.explanation} /></p>
                                 </div>
                             )}
                         </div>
@@ -187,7 +224,7 @@ const SectionRenderer = ({ sections, lessonTitle, answers, setAnswers, writtenAn
 
                     {section.type === 'written' && (
                         <div className="lesson-quiz-section">
-                            <p className="lesson-question">{section.question}</p>
+                            <p className="lesson-question"><MathText text={section.question} /></p>
                             {answers[idx] === undefined ? (
                                 <div className="lesson-written-input">
                                     <textarea
@@ -244,7 +281,7 @@ const SectionRenderer = ({ sections, lessonTitle, answers, setAnswers, writtenAn
                                             {assessments[idx]?.score}/10
                                         </span>
                                     </div>
-                                    <p className="lesson-explanation-text">{assessments[idx]?.feedback}</p>
+                                    <p className="lesson-explanation-text"><MathText text={assessments[idx]?.feedback} /></p>
                                 </div>
                             )}
                         </div>
