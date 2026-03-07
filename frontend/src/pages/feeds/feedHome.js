@@ -983,7 +983,7 @@ const FeedHome = () => {
                             </button>
                         </div>
                     )}
-                    {feed?.is_group && channelRender && (
+                    {feed?.is_group && channelRender && channel_name !== 'Main' && (
                         topicGraph ? (
                             <button className="small-icon" onClick={toggleKnowledgeGraph} title={showKnowledgeGraph ? 'Hide Knowledge Graph' : 'Show Knowledge Graph'}>
                                 <FaSitemap /><p className="icon-text">{showKnowledgeGraph ? 'Hide Graph' : 'Knowledge Graph'}</p>
