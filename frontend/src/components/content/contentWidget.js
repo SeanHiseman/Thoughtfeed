@@ -495,7 +495,7 @@ const ContentWidget = ({ canRemove = false, display = false, feed, isDraft = fal
 			</div>
 			)}
 			<div className="content-metadata">
-				{!isDraft && (
+				{!isDraft && !!post?.poster_id && (
 					<div className="feed-info">
 						<Link className="feed-link" onClick={() => incrementViews(post?.post_id)} to={display ? '/welcome' : `/u/${post?.poster?.feed_name}`}>
 							<img className="medium-feed-photo" src={`${post?.poster?.feed_photo}`} onError={(e) => e.currentTarget.src = '/media/site_images/blank-profile.png'} loading="lazy" />

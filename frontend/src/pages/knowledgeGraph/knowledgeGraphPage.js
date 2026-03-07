@@ -26,7 +26,7 @@ const KnowledgeGraphPage = () => {
             </div>
             <SwipeableAside className={computedRightClasses} position="right" isOpen={mobileOpen === 'right'} onClose={closeDrawers}>
                 <p className="large-text bold">Knowledge Graphs</p>
-                <p className="small-text faded-text">Visual topic maps for structured learning</p>
+                <p className="small-text faded-text">Visual topic learning maps</p>
             </SwipeableAside>
         </div>
     );

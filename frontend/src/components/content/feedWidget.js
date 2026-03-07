@@ -16,7 +16,7 @@ const FeedWidget = ({ feed, updateFeeds }) => {
 					<img className="small-feed-photo" src={imageUrl} onError={(e) => (e.currentTarget.src = "/media/site_images/blank-profile.png")} loading="lazy" />
 					<p className="feed-list-text feed-widget-name">{feed?.feed_name || "(Unknown Feed)"}</p>
 				</Link>
-				<p className="small-text faded-text feed-widget-type">{feed?.is_group ? "Group" : "User"}</p>
+				<p className="small-text faded-text feed-widget-type">{feed?.is_group ? "Subject" : "User"}</p>
 			</div>
 			<p className="description">{feed?.description}</p>
 			{viewer && feed?.feed_id !== viewer?.feed_id ? (

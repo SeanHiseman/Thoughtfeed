@@ -209,7 +209,7 @@ CREATE TABLE IF NOT EXISTS `posts` (
     `downvotes` INT NOT NULL DEFAULT 0,
     `created_at` DATETIME(3) DEFAULT CURRENT_TIMESTAMP(3),
     `updated_at` DATETIME(3) DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
-    `poster_id` VARCHAR(36) NOT NULL,
+    `poster_id` VARCHAR(36) NULL,
     `text_body` LONGTEXT NOT NULL,
     `is_private` TINYINT(1) DEFAULT 0,
     `boost_amount` FLOAT DEFAULT 1.0,

@@ -51,7 +51,9 @@ const Login = () => {
                 localStorage.removeItem('authRedirectPath');
                 const excludedPaths = ['/login', '/join', '/register', '/welcome', '/auth', '/verify-email', '/forgot-password', '/reset-password'];
                 const isExcluded = excludedPaths.some(path => storedPath?.startsWith(path));
-                const from = (storedPath && !isExcluded) ? storedPath : (location.state?.from || '/explore');
+                const stateFrom = location.state?.from;
+                const isStateFromExcluded = excludedPaths.some(path => stateFrom?.startsWith(path));
+                const from = (storedPath && !isExcluded) ? storedPath : (!isStateFromExcluded && stateFrom) || '/explore';
                 navigate(from, { replace: true });
             }
         } catch (error) {

@@ -18,7 +18,7 @@ const Posts = sequelize.define('posts', {
     downvotes: { type: INTEGER, allowNull: false, defaultValue: 0 },
     created_at: { type: DataTypes.DATE(3), defaultValue: sequelize.literal('CURRENT_TIMESTAMP(3)') },
     updated_at: { type: DataTypes.DATE(3), defaultValue: sequelize.literal('CURRENT_TIMESTAMP(3)'), onUpdate: sequelize.literal('CURRENT_TIMESTAMP(3)') },
-    poster_id: { type: STRING(36), allowNull: false },
+    poster_id: { type: STRING(36), allowNull: true },
     text_body: { type: DataTypes.TEXT('long'), allowNull: false },
     text_length: { type: INTEGER, defaultValue: 0 }, //Character count
     language: { type: STRING(20), defaultValue: 'en' },

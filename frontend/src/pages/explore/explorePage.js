@@ -216,7 +216,7 @@ const ExplorePage = () => {
 										<ContentWidget post={item.data} parent={item.data?.parentPost || null} />
 									</div>
 								) : (
-									<div key={`feedtriplet-${idx}`} className="grid grid-cols-3 gap-3 w-full">
+									<div key={`feedtriplet-${idx}`} className="grid grid-cols-3 gap-3 w-full med-mar-bottom">
 										{item.data.map(feed => (
 											<FeedWidget key={feed?.feed_id} feed={feed} isAuthenticated={isAuthenticated} updateFeeds={updateFeeds} viewerId={viewer?.feed_id} />
 										))}
@@ -240,7 +240,7 @@ const ExplorePage = () => {
 						)}
 						{filter === "feeds" && (
 							<div className="flex flex-col gap-3 w-99">
-								<div className="grid grid-cols-3 gap-3 w-full">
+								<div className="grid grid-cols-3 gap-3 w-full med-mar-bottom">
 									{feeds.map(feed => (
 										<FeedWidget key={feed?.feed_id} feed={feed} isAuthenticated={isAuthenticated} updateFeeds={updateFeeds} viewerId={viewer?.feed_id} />
 									))}

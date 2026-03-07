@@ -1,14 +1,28 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api from '../../api';
 
 const NODE_WIDTH = 180;
 const NODE_HEIGHT = 50;
 
-const GraphViewer = ({ graph, progress, setProgress }) => {
+const GraphViewer = ({ graph, progress, setProgress, feedName: feedNameProp, channelName: channelNameProp, onNavigate }) => {
     const [selectedNode, setSelectedNode] = useState(null);
     const [generating, setGenerating] = useState(false);
+    const [lessonPreview, setLessonPreview] = useState(null);
+    const [previewLoading, setPreviewLoading] = useState(false);
     const navigate = useNavigate();
+
+    useEffect(() => {
+        if (!selectedNode?.post_id) {
+            setLessonPreview(null);
+            return;
+        }
+        setPreviewLoading(true);
+        api.get(`/knowledge/node/${selectedNode.node_id}/preview`)
+            .then(res => { if (res.data.success) setLessonPreview(res.data.lesson); })
+            .catch(() => setLessonPreview(null))
+            .finally(() => setPreviewLoading(false));
+    }, [selectedNode?.node_id, selectedNode?.post_id]);
 
     // Compute SVG dimensions from node positions
     const { viewBox, nodes, edges } = useMemo(() => {
@@ -40,10 +54,10 @@ const GraphViewer = ({ graph, progress, setProgress }) => {
                 if (from) {
                     edgeList.push({
                         key: `${prereqId}-${node.node_id}`,
-                        x1: from.position_x + NODE_WIDTH,
-                        y1: from.position_y + NODE_HEIGHT / 2,
-                        x2: node.position_x,
-                        y2: node.position_y + NODE_HEIGHT / 2
+                        x1: from.position_x + NODE_WIDTH / 2,
+                        y1: from.position_y + NODE_HEIGHT,
+                        x2: node.position_x + NODE_WIDTH / 2,
+                        y2: node.position_y
                     });
                 }
             }
@@ -64,24 +78,26 @@ const GraphViewer = ({ graph, progress, setProgress }) => {
         setSelectedNode(prev => prev?.node_id === node.node_id ? null : node);
     }, []);
 
+    const lessonUrl = (lessonId, postId) => {
+        const fn = graph.feed_name || feedNameProp;
+        const cn = graph.channel_name || channelNameProp;
+        if (!fn || !cn) return null;
+        const id = lessonId || postId;
+        return id ? `/g/${fn}/${cn}/${id}` : null;
+    };
+
     const handleStartLesson = useCallback(async (node) => {
         if (generating) return;
         setGenerating(true);
         try {
             const res = await api.post(`/knowledge/${graph.graph_id}/generate_lesson/${node.node_id}`);
             if (res.data.success) {
-                // Update progress locally
                 setProgress(prev => ({
                     ...prev,
                     [node.node_id]: { ...prev[node.node_id], status: 'in_progress' }
                 }));
-                // Navigate to the lesson
-                if (res.data.lesson_id) {
-                    navigate(`/lessons/${res.data.lesson_id}`);
-                } else if (res.data.post_id) {
-                    const feed = JSON.parse(localStorage.getItem('followedFeeds') || '[]')[0];
-                    if (feed) navigate(`/g/${feed.feed_name}/Main/${res.data.post_id}`);
-                }
+                const url = lessonUrl(res.data.lesson_id, res.data.post_id);
+                if (url) { onNavigate?.(); navigate(url); }
             }
         } catch (err) {
             if (err.response?.status === 409) {
@@ -93,16 +109,12 @@ const GraphViewer = ({ graph, progress, setProgress }) => {
         } finally {
             setGenerating(false);
         }
-    }, [generating, graph?.graph_id, navigate, setProgress]);
+    }, [generating, graph, navigate, setProgress]);
 
     const handleViewLesson = useCallback((node) => {
-        if (node.lesson_id) {
-            navigate(`/lessons/${node.lesson_id}`);
-        } else if (node.post_id) {
-            const feed = JSON.parse(localStorage.getItem('followedFeeds') || '[]')[0];
-            if (feed) navigate(`/g/${feed.feed_name}/Main/${node.post_id}`);
-        }
-    }, [navigate]);
+        const url = lessonUrl(node.lesson_id, node.post_id);
+        if (url) { onNavigate?.(); navigate(url); }
+    }, [graph, navigate, onNavigate]);
 
     const handleComplete = useCallback(async (node) => {
         try {
@@ -177,29 +189,24 @@ const GraphViewer = ({ graph, progress, setProgress }) => {
                     <button className="close-btn" onClick={() => setSelectedNode(null)}>&times;</button>
                     <h3>{selectedNode.title}</h3>
                     <p>{selectedNode.description}</p>
-                    <span className={`status-badge ${getStatus(selectedNode.node_id)}`}>
-                        {getStatus(selectedNode.node_id).replace('_', ' ')}
-                    </span>
+                    {selectedNode.post_id && (
+                        previewLoading
+                            ? <p style={{ fontSize: '11px', color: 'var(--light)' }}>Loading preview...</p>
+                            : lessonPreview?.preview && (
+                                <p style={{ fontSize: '12px', color: 'var(--light)', borderTop: '1px solid var(--border)', paddingTop: '8px', lineHeight: 1.5 }}>
+                                    {lessonPreview.preview}
+                                </p>
+                            )
+                    )}
                     <div className="detail-actions">
-                        {getStatus(selectedNode.node_id) === 'available' && (
-                            <button
-                                className="action-btn primary"
-                                onClick={() => handleStartLesson(selectedNode)}
-                                disabled={generating}
-                            >
-                                {generating ? 'Generating...' : 'Start Lesson'}
-                            </button>
-                        )}
-                        {getStatus(selectedNode.node_id) === 'in_progress' && (
+                        {selectedNode.post_id ? (
                             <>
-                                {(selectedNode.lesson_id || selectedNode.post_id) && (
-                                    <button
-                                        className="action-btn primary"
-                                        onClick={() => handleViewLesson(selectedNode)}
-                                    >
-                                        Review Lesson
-                                    </button>
-                                )}
+                                <button
+                                    className="action-btn primary"
+                                    onClick={() => handleViewLesson(selectedNode)}
+                                >
+                                    View Lesson
+                                </button>
                                 <button
                                     className="action-btn success"
                                     onClick={() => handleComplete(selectedNode)}
@@ -207,19 +214,14 @@ const GraphViewer = ({ graph, progress, setProgress }) => {
                                     Mark Complete
                                 </button>
                             </>
-                        )}
-                        {getStatus(selectedNode.node_id) === 'completed' && (selectedNode.lesson_id || selectedNode.post_id) && (
+                        ) : (
                             <button
                                 className="action-btn primary"
-                                onClick={() => handleViewLesson(selectedNode)}
+                                onClick={() => handleStartLesson(selectedNode)}
+                                disabled={generating}
                             >
-                                Review Lesson
+                                {generating ? 'Building lesson...' : 'Generate Lesson'}
                             </button>
-                        )}
-                        {getStatus(selectedNode.node_id) === 'locked' && (
-                            <p style={{ fontSize: '11px', color: 'var(--light)' }}>
-                                Complete prerequisites to unlock
-                            </p>
                         )}
                     </div>
                 </div>

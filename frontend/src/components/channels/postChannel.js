@@ -157,9 +157,9 @@ const PostChannel = ({ channelId, channelName, feed, isDraft, isEditMode, isGrou
 
 	if (post_id && !isEditMode) {
 		if (singlePostError) {
-            channelMessage = singlePostError.response?.status === 404 ? 'Post not found. Please check the URL.' : 'Error fetching the post. Please try again later.';
+            channelMessage = singlePostError.response?.status === 404 ? 'Lesson not found. Please check the URL.' : 'Error fetching the lesson. Please try again later.';
         } else if (!singlePost && !singlePostLoading) {
-            channelMessage = 'No post available';
+            channelMessage = 'No lesson available';
         }
     } else if (isDraft) {
 		if (draftsError) {
@@ -169,11 +169,11 @@ const PostChannel = ({ channelId, channelName, feed, isDraft, isEditMode, isGrou
 		}
 	} else {
 		if (postsError) {
-			channelMessage = 'Error fetching posts. Please try again.';
+			channelMessage = 'Error fetching lessons. Please try again.';
 		} else if (!postsLoading && allPosts.length && !filteredPosts.length) {
-			channelMessage = 'All posts hidden';
+			channelMessage = 'All lessons hidden';
 		} else if (!postsLoading && !allPosts.length) {
-			channelMessage = 'No posts yet';
+			channelMessage = 'No lessons yet';
 		}
 	}
 
@@ -239,7 +239,7 @@ const PostChannel = ({ channelId, channelName, feed, isDraft, isEditMode, isGrou
 				</div>
 			)}
 			{((isDraft && isFetchingDrafts) || (!isDraft && isFetchingNextPage)) && (
-				<p className="large-text faded-text">Loading more {isDraft ? 'drafts' : 'posts'}...</p>
+				<p className="large-text faded-text">Loading more {isDraft ? 'drafts' : 'lessons'}...</p>
 			)}
 		</div>
 	);

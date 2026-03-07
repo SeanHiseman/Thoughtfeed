@@ -1,6 +1,6 @@
 import authenticateCheck from '../functions/checks/authenticateCheck.js';
 import { standardLimiter } from '../functions/checks/limiters.js';
-import { Feeds, FeedChannels, KnowledgeGraphs, KnowledgeNodes, Lessons, UserNodeProgress, Users } from '../models/relationships.js';
+import { Feeds, FeedChannels, KnowledgeGraphs, KnowledgeNodes, Lessons, Posts, UserNodeProgress, Users } from '../models/relationships.js';
 import { callGrok, SECTION_TYPES_DOC, VISUAL_MIX_DOC, STRUCTURE_RULES, resolveAllSections } from './lessons.js';
 import { Router } from 'express';
 import { v4 } from 'uuid';
@@ -34,12 +34,10 @@ router.post('/knowledge/create', authenticateCheck, standardLimiter, async (req,
         }
 
         // Look up topic to get name/description
-        const topic = await FeedChannels.findByPk(channel_id, {
-            include: [{ model: Feeds, as: 'subject' }]
-        });
+        const topic = await FeedChannels.findByPk(channel_id);
         if (!topic) return res.status(404).json({ success: false, error: 'Topic not found' });
 
-        const subject = topic.name;
+        const subject = topic.channel_name;
         const hasMembership = req.session.has_membership || false;
 
         const systemPrompt = `You are an expert curriculum designer. Given a subject, generate a knowledge graph — a structured learning map of topics.
@@ -111,8 +109,8 @@ Rules:
                 graph_id: graphId,
                 title: (node.title || 'Untitled').slice(0, 200),
                 description: (node.description || '').slice(0, 1000),
-                position_x: d * 250,
-                position_y: (indexInGroup - (totalInGroup - 1) / 2) * 150,
+                position_x: (indexInGroup - (totalInGroup - 1) / 2) * 250,
+                position_y: d * 150,
                 depth: d,
                 prerequisites: (node.prerequisites || []).map(pid => idMap[pid]).filter(Boolean),
                 is_generating: false
@@ -126,7 +124,7 @@ Rules:
             description: parsed.description || null,
             subject: subject.slice(0, 500),
             creator_id: null,
-            topic_id,
+            topic_id: channel_id,
             node_count: nodeRecords.length,
             is_public: true
         });
@@ -209,6 +207,18 @@ router.get('/knowledge/:graphId', authenticateCheck, async (req, res) => {
         });
         if (!graph) return res.status(404).json({ success: false, error: 'Graph not found' });
 
+        // Get topic feed/channel names for navigation
+        let feed_name = null;
+        let channel_name = null;
+        if (graph.topic_id) {
+            const topic = await FeedChannels.findByPk(graph.topic_id);
+            channel_name = topic?.channel_name || null;
+            if (topic?.feed_id) {
+                const subjectFeed = await Feeds.findByPk(topic.feed_id, { attributes: ['feed_name'] });
+                feed_name = subjectFeed?.feed_name || null;
+            }
+        }
+
         // Get or initialize progress for this user
         let progressMap = {};
         if (userId) {
@@ -223,7 +233,7 @@ router.get('/knowledge/:graphId', authenticateCheck, async (req, res) => {
                     user_id: userId,
                     node_id: node.node_id,
                     graph_id: graphId,
-                    status: node.depth === 0 ? 'available' : 'locked'
+                    status: 'available'
                 }));
                 await UserNodeProgress.bulkCreate(progressRecords);
                 existing = await UserNodeProgress.findAll({
@@ -247,6 +257,8 @@ router.get('/knowledge/:graphId', authenticateCheck, async (req, res) => {
                 title: graph.title,
                 description: graph.description,
                 subject: graph.subject,
+                feed_name,
+                channel_name,
                 creator_id: graph.creator_id,
                 creator_username: graph.creator?.username || null,
                 node_count: graph.node_count,
@@ -285,15 +297,14 @@ router.post('/knowledge/:graphId/generate_lesson/:nodeId', authenticateCheck, st
         const node = await KnowledgeNodes.findOne({ where: { node_id: nodeId, graph_id: graphId } });
         if (!node) return res.status(404).json({ success: false, error: 'Node not found' });
 
-        // If lesson already exists (new lesson_id), return it
-        if (node.lesson_id) {
-            const lesson = await Lessons.findByPk(node.lesson_id, { attributes: ['lesson_id', 'lesson_content'] });
-            return res.json({ success: true, lesson_id: node.lesson_id, lesson_content: lesson?.lesson_content || null });
+        // If post already exists, return it
+        if (node.post_id) {
+            return res.json({ success: true, post_id: node.post_id });
         }
 
-        // Backward compat: if old post_id exists, return it
-        if (node.post_id) {
-            return res.json({ success: true, post_id: node.post_id, lesson_content: null });
+        // Legacy: if only lesson_id exists, return it
+        if (node.lesson_id) {
+            return res.json({ success: true, lesson_id: node.lesson_id });
         }
 
         // If already generating, return 409
@@ -353,23 +364,29 @@ Rules:
                 parsed.sections = await resolveAllSections(parsed.sections, parsed.title || node.title);
             }
 
-            // Create Lesson directly (no HTML/post needed)
-            const lessonId = v4();
-            await Lessons.create({
-                lesson_id: lessonId,
-                topic_id: graph.topic_id || 'global',
-                title: parsed.title || node.title,
+            // Look up topic to get feed_id for poster_id
+            const topic = await FeedChannels.findByPk(graph.topic_id);
+            if (!topic) throw new Error('Topic not found for graph');
+
+            const postId = v4();
+            const title = (parsed.title || node.title).slice(0, 120);
+            await Posts.create({
+                post_id: postId,
+                feed_id: topic.feed_id,
+                channel_id: graph.topic_id,
+                title,
+                content: title,
+                text_body: title,
+                is_lesson: true,
                 lesson_content: parsed
             });
 
-            // Increment topic lesson_count if graph has a topic
-            if (graph.topic_id) {
-                await FeedChannels.increment('post_count', { where: { channel_id: graph.topic_id } });
-            }
+            // Increment topic post count
+            await FeedChannels.increment('post_count', { where: { channel_id: graph.topic_id } });
 
-            // Link lesson to node and clear lock
+            // Link post to node and clear lock
             await KnowledgeNodes.update(
-                { lesson_id: lessonId, is_generating: false },
+                { post_id: postId, is_generating: false },
                 { where: { node_id: nodeId } }
             );
 
@@ -382,8 +399,7 @@ Rules:
             clearTimeout(timeout);
             res.status(201).json({
                 success: true,
-                lesson_id: lessonId,
-                lesson_content: parsed
+                post_id: postId
             });
         } catch (innerErr) {
             // Clear generating lock on error
@@ -453,6 +469,51 @@ router.post('/knowledge/:nodeId/complete', authenticateCheck, async (req, res) =
         });
     } catch (error) {
         console.error('/knowledge/complete error:', error);
+        res.status(500).json({ success: false, error: error.message });
+    }
+});
+
+// ============================================================
+// GET /knowledge/node/:nodeId/preview — Lesson preview for a node
+// ============================================================
+router.get('/knowledge/node/:nodeId/preview', async (req, res) => {
+    try {
+        const { nodeId } = req.params;
+        const node = await KnowledgeNodes.findByPk(nodeId);
+        if (!node?.post_id) return res.json({ success: true, lesson: null });
+        const post = await Posts.findByPk(node.post_id, { attributes: ['title', 'lesson_content'] });
+        if (!post) return res.json({ success: true, lesson: null });
+        const sections = post.lesson_content?.sections || [];
+        const firstContent = sections.find(s => s.type === 'content');
+        const preview = firstContent?.body
+            ? firstContent.body.split('\n\n')[0].slice(0, 300)
+            : null;
+        res.json({ success: true, lesson: { title: post.title, preview } });
+    } catch (error) {
+        console.error('/knowledge/node/preview error:', error);
+        res.status(500).json({ success: false, error: 'Failed to load preview' });
+    }
+});
+
+// ============================================================
+// GET /knowledge/topic/:channelId — Get graph for a topic
+// ============================================================
+router.get('/knowledge/topic/:channelId', async (req, res) => {
+    try {
+        const { channelId } = req.params;
+        const graph = await KnowledgeGraphs.findOne({ where: { topic_id: channelId } });
+        if (!graph) return res.json({ success: true, graph: null });
+        res.json({
+            success: true,
+            graph: {
+                graph_id: graph.graph_id,
+                title: graph.title,
+                description: graph.description,
+                node_count: graph.node_count
+            }
+        });
+    } catch (error) {
+        console.error('/knowledge/topic/:channelId error:', error);
         res.status(500).json({ success: false, error: error.message });
     }
 });

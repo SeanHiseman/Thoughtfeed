@@ -4,13 +4,14 @@ import ChannelList from '../../components/channels/channelList';
 import ChatChannel from '../../components/channels/chatChannel';
 import ConfirmModal from '../../components/modals/confirmModal';
 import ContentForm from '../../components/content/contentForm';
-import { FaCog, FaEdit, FaFolder, FaFolderOpen, FaGraduationCap, FaMinus, FaPlus, FaRegWindowClose, FaSave, FaTrash } from 'react-icons/fa';
+import { FaCog, FaEdit, FaFolder, FaFolderOpen, FaGraduationCap, FaMinus, FaPlus, FaRegWindowClose, FaSave, FaSitemap, FaTrash } from 'react-icons/fa';
 import LessonCreationModal from '../../components/lessons/lessonCreationModal';
 import { FormatNumber } from '../../functions/formatNumber';
 import FollowerChangeButton from '../../components/followerChangeButton';
 import { hasUnreadMessages } from '../../functions/channelViewTracking';
 import { Link, useLocation, useNavigate, useOutletContext, useParams } from 'react-router-dom';
 import ManageConnectionButton from '../../components/messages/manageConnectionButton';
+import GraphViewer from '../knowledgeGraph/graphViewer';
 import PostChannel from '../../components/channels/postChannel';
 import SwipeableAside from '../../components/swipeableAside';
 import { useContext, useEffect, useRef, useState } from 'react';
@@ -44,6 +45,12 @@ const FeedHome = () => {
     const { rightClasses, updateFeeds, closeDrawers, mobileOpen } = useOutletContext();
     const [showChannelForm, setShowChannelForm] = useState(false);
     const [showLessonModal, setShowLessonModal] = useState(false);
+    const [topicGraph, setTopicGraph] = useState(null);
+    const [topicGraphLoading, setTopicGraphLoading] = useState(false);
+    const [showKnowledgeGraph, setShowKnowledgeGraph] = useState(false);
+    const [graphData, setGraphData] = useState(null);
+    const [graphProgress, setGraphProgress] = useState({});
+    const [graphDataLoading, setGraphDataLoading] = useState(false);
     const [showPostForm, setShowPostForm] = useState(false);
     const [showDeleteConfirm, setShowDeleteConfirm] = useState(false)
     const [pendingDeleteAction, setPendingDeleteAction] = useState(null)
@@ -523,6 +530,65 @@ const FeedHome = () => {
         }
     };
 
+    //Fetch knowledge graph for the current topic
+    useEffect(() => {
+        setShowKnowledgeGraph(false);
+        setGraphData(null);
+        setGraphProgress({});
+        if (!feed?.is_group || !channelRender?.channel_id) {
+            setTopicGraph(null);
+            return;
+        }
+        const fetchTopicGraph = async () => {
+            try {
+                const res = await api.get(`/knowledge/topic/${channelRender.channel_id}`);
+                setTopicGraph(res.data?.graph || null);
+            } catch {
+                setTopicGraph(null);
+            }
+        };
+        fetchTopicGraph();
+    }, [channelRender?.channel_id, feed?.is_group]);
+
+    const generateTopicGraph = async () => {
+        if (!channelRender?.channel_id) return;
+        setTopicGraphLoading(true);
+        try {
+            const res = await api.post('/knowledge/create', { channel_id: channelRender.channel_id });
+            if (res.data?.graph_id) {
+                setTopicGraph({ graph_id: res.data.graph_id, title: res.data.title });
+            }
+        } catch (error) {
+            setFeedErrorMessage(error.response?.data?.error || 'Failed to generate knowledge graph');
+            setTimeout(() => setFeedErrorMessage(''), 3000);
+        } finally {
+            setTopicGraphLoading(false);
+        }
+    };
+
+    const toggleKnowledgeGraph = async () => {
+        if (showKnowledgeGraph) {
+            setShowKnowledgeGraph(false);
+            return;
+        }
+        setShowKnowledgeGraph(true);
+        if (graphData?.graph_id === topicGraph?.graph_id) return;
+        setGraphDataLoading(true);
+        try {
+            const res = await api.get(`/knowledge/${topicGraph.graph_id}`);
+            if (res.data.success) {
+                setGraphData(res.data.graph);
+                setGraphProgress(res.data.progress || {});
+            }
+        } catch (error) {
+            setFeedErrorMessage('Failed to load knowledge graph');
+            setTimeout(() => setFeedErrorMessage(''), 3000);
+            setShowKnowledgeGraph(false);
+        } finally {
+            setGraphDataLoading(false);
+        }
+    };
+
     //Toggles display of create channel form after button is pressed
     const toggleChannelForm = () => {
         setShowChannelForm((prev) => {
@@ -608,6 +674,22 @@ const FeedHome = () => {
         if (replyingToPost) return renderContentForm(true);
         if (showPostForm) return renderContentForm(false);
         if (!channelRender) return null;
+        if (showKnowledgeGraph) {
+            return (
+                <div className="channel-feed" style={{ alignItems: 'stretch' }}>
+                    {isMobile() && graphData && (
+                        <div className="graph-viewer-header">
+                            <h2>{graphData.title}</h2>
+                            {graphData.description && <p className="graph-subtitle">{graphData.description}</p>}
+                        </div>
+                    )}
+                    {graphDataLoading
+                        ? <div className="knowledge-loading">Loading graph...</div>
+                        : graphData && <GraphViewer graph={graphData} progress={graphProgress} setProgress={setGraphProgress} feedName={feed_name} channelName={channel_name} onNavigate={() => setShowKnowledgeGraph(false)} />
+                    }
+                </div>
+            );
+        }
         const isPostMode = channelRender?.is_posts && (channelMode === 'post' || !channelRender?.is_chat);
         return isPostMode ? renderPostChannel(false) : (
             <ChatChannel
@@ -724,11 +806,11 @@ const FeedHome = () => {
                         )}
                     </div>
                     {feedErrorMessage && <div className="small-text faded-text">{feedErrorMessage}</div>}
-                    {channelRender && (
+                    {channelRender &&  (
                         <div className="channel-name-section">
-                            <Link to={`/${urlPrefix}/${feed_name}/${channel_name}`} className="channel-header-text" style={{ margin: 0, width: '100%' }}>
+                            {feed?.is_group && <Link to={`/${urlPrefix}/${feed_name}/${channel_name}`} className="channel-header-text" style={{ margin: 0, width: '100%' }}>
                                 {channel_name}
-                            </Link>
+                            </Link>}
                             {isEditingChannelName ? (
                                 <div className="change-name">
                                     <textarea
@@ -809,7 +891,7 @@ const FeedHome = () => {
                                             </div>
                                         )}
                                     </div>
-                                    {isAdmin && (
+                                    {isAdmin && feed?.is_group && (
                                         <button className="small-icon" onClick={toggleChannelForm} title={showChannelForm ? 'Close' : 'Create Topic'}>
                                             {showChannelForm ? <FaMinus /> : <FaPlus />}<p className="icon-text">{showChannelForm ? "Close" : "New topic"}</p>
                                         </button>
@@ -873,7 +955,7 @@ const FeedHome = () => {
                             )}
                         </div>
                     )}
-                    {channelMode === 'post' && !showPostForm && !showDrafts && (feed?.is_group || feed?.feed_owner === user?.user_id) && (!isLocked || isAdmin) && isAuthenticated && (
+                    {/*{channelMode === 'post' && !showPostForm && !showDrafts && (feed?.is_group || feed?.feed_owner === user?.user_id) && (!isLocked || isAdmin) && isAuthenticated && (
                         <button
                             className="main-button"
                             onClick={() => setShowLessonModal(true)}
@@ -881,8 +963,8 @@ const FeedHome = () => {
                         >
                             <FaGraduationCap /><p className="icon-text">Create lesson</p>
                         </button>
-                    )}
-                    {channelRender && channelRender.is_posts && channelRender.is_chat && (
+                    )}*/}
+                    {channelRender && channelRender.is_posts && channelRender.is_chat && feed?.is_group &&(
                         <div className="option-toggle">
                             <button
                                 className={channelMode === 'post' ? 'active-mode' : 'passive-mode'}
@@ -901,7 +983,20 @@ const FeedHome = () => {
                             </button>
                         </div>
                     )}
-                    <ChannelList canReorder={isAdmin} channels={channels} feedId={feed?.feed_id} feedName={feed?.feed_name} isChat={false} isGroup={feed?.is_group} setChannels={setChannels} />
+                    {feed?.is_group && channelRender && (
+                        topicGraph ? (
+                            <button className="small-icon" onClick={toggleKnowledgeGraph} title={showKnowledgeGraph ? 'Hide Knowledge Graph' : 'Show Knowledge Graph'}>
+                                <FaSitemap /><p className="icon-text">{showKnowledgeGraph ? 'Hide Graph' : 'Knowledge Graph'}</p>
+                            </button>
+                        ) : isAuthenticated && (
+                            <button className="small-icon" onClick={generateTopicGraph} disabled={topicGraphLoading} title="Generate knowledge graph for this topic">
+                                <FaSitemap /><p className="icon-text">{topicGraphLoading ? 'Generating...' : 'Generate Knowledge Graph'}</p>
+                            </button>
+                        )
+                    )}
+                    {feed?.is_group && (
+                        <ChannelList canReorder={isAdmin} channels={channels} feedId={feed?.feed_id} feedName={feed?.feed_name} isChat={false} isGroup={feed?.is_group} setChannels={setChannels} />
+                    )}
                 </SwipeableAside>
             ) : (
                 <aside className="right-aside"></aside>
