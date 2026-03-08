@@ -72,3 +72,81 @@
     margin: 16px;
   }
 }
+
+/* Create Subject Modal */
+.create-subject-modal-content {
+  width: calc(14 * var(--xl-margin));
+  max-width: 95vw;
+  max-height: 90vh;
+  overflow-y: auto;
+}
+
+.create-subject-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: var(--medium-margin);
+}
+
+.create-subject-modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--small-margin);
+}
+
+.create-subject-label {
+  font-size: var(--small-text);
+  font-weight: 600;
+  color: var(--lightest);
+  margin-bottom: 2px;
+}
+
+.create-subject-members-only {
+  font-weight: 400;
+  font-size: var(--tiny-text);
+  opacity: 0.6;
+}
+
+.create-subject-textarea {
+  width: 100%;
+  background: var(--secondary-bg, #1a1a2e);
+  border: 1px solid var(--light);
+  border-radius: var(--small-margin);
+  color: var(--lightest);
+  font-size: var(--medium-text);
+  padding: 8px 12px;
+  resize: vertical;
+  font-family: inherit;
+  box-sizing: border-box;
+  outline: none;
+}
+
+.create-subject-textarea:focus {
+  border-color: var(--accent-color, #5cb832);
+}
+
+.create-subject-upload-row {
+  display: flex;
+  gap: var(--medium-margin);
+  align-items: flex-start;
+}
+
+.create-subject-upload-item {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.create-subject-topics {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.create-subject-topic-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}

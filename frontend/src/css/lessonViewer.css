@@ -351,6 +351,14 @@
 /* ============================================================
    WRITTEN ANSWER
    ============================================================ */
+.lesson-gate-message {
+    font-size: var(--small-text);
+    color: rgba(255, 255, 255, 0.45);
+    font-style: italic;
+    margin: 0;
+    padding: var(--small-margin) 0;
+}
+
 .lesson-written-input {
     display: flex;
     flex-direction: column;

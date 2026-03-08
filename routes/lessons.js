@@ -39,9 +39,9 @@ const SECTION_TYPES_DOC = `Section types (JSON schemas):
 - content: {"type":"content","title":"...","body":"..."}
 - quiz: {"type":"quiz","question":"...","options":["A","B","C","D"],"correct":0,"explanation":"..."}
 - written: {"type":"written","question":"...","expected_answer":"..."} — focused, 1-3 sentence answers
-- chart: {"type":"chart","chart_type":"bar|line|pie","title":"...","data":[5-10 objects with real data],"xKey":"name","dataKeys":["value"]} — use realistic numbers, never placeholders
+- chart: {"type":"chart","chart_type":"bar|line|pie","title":"...","data":[5-10 objects with real data],"xKey":"name","dataKeys":["value"],"xLabel":"X axis label","yLabel":"Y axis label"} — use realistic numbers, never placeholders; always include xLabel and yLabel for bar/line charts
 - image: {"type":"image","search_query":"3-5 Wikimedia keywords","title":"...","alt":"...","url":null}
-- diagram: {"type":"diagram","title":"...","mermaid":"graph TD\\n A[...]-->B[...]"} — simple graph TD/LR, 4-8 nodes, no special chars
+- diagram: {"type":"diagram","title":"...","mermaid":"graph TD\\n A[...]-->B[...]"} — simple graph TD/LR, 4-8 nodes; node labels must use ASCII only — NO Unicode, symbols (★✦°²), subscripts, superscripts, parentheses with operators, or LaTeX; use plain words only (e.g. "Rp/Rstar" not "(Rp/R★)²")
 - interactive: {"type":"interactive","title":"...","description":"detailed build spec: concept, interactions, visuals, formulas","html":null} — max 1 per lesson/part, only for technical/quantitative topics
 - video: {"type":"video","search_query":"YouTube search phrase","title":"...","alt":"...","videoId":null}`;
 

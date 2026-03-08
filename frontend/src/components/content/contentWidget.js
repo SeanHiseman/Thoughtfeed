@@ -94,6 +94,11 @@ const ContentWidget = ({ canRemove = false, display = false, feed, isDraft = fal
 			}
 			const response = await api.delete(url, { data: dataPayload });
 			if (response.data?.success) {
+				// If this is a lesson post, clear the knowledge graph cache so the node shows as ungenerated
+				if (!isDraft && post?.is_lesson) {
+					const feedId = post?.parentChannel?.feed?.feed_id;
+					if (feedId) localStorage.removeItem(`feedChannels_${feedId}`);
+				}
 				onPostRemoved(isDraft ? post?.draft_id : post?.post_id);
 				if (!isDraft && !location.pathname.startsWith('/search')) {
 					if (post?.parent_id) {

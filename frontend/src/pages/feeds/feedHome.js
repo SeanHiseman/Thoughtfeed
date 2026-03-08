@@ -18,6 +18,55 @@ import { useContext, useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { ValidateTextInput } from '../../functions/validateTextInput';
 
+const SubjectGraphsOverview = ({ channels, knowledgeGraphs, feedName, urlPrefix, navigate }) => {
+    const [openTopicId, setOpenTopicId] = useState(null);
+    const nonMain = (channels || []).filter(c => c?.channel_name !== 'Main' && c?.channel_id);
+
+    return (
+        <div className="channel-feed subject-graphs-overview">
+            <h2 className="large-text bold" style={{ padding: 'var(--medium-margin)', marginBottom: 0 }}>Topics</h2>
+            {nonMain.length === 0 && (
+                <p className="small-text faded-text" style={{ padding: 'var(--medium-margin)' }}>No topics yet. Add topics from the sidebar.</p>
+            )}
+            {nonMain.map(ch => {
+                const graph = knowledgeGraphs?.[ch.channel_id];
+                const isOpen = openTopicId === ch.channel_id;
+                return (
+                    <div key={ch.channel_id} className="subject-topic-card">
+                        <button
+                            className="subject-topic-card-header"
+                            onClick={() => setOpenTopicId(isOpen ? null : ch.channel_id)}
+                        >
+                            <span className="large-text">{ch.channel_name}</span>
+                            <span className="small-text faded-text">
+                                {graph ? `${graph.node_count} nodes` : 'No graph yet'}
+                            </span>
+                        </button>
+                        {isOpen && (
+                            <div className="subject-topic-card-body">
+                                {graph ? (
+                                    <GraphViewer
+                                        graph={graph}
+                                        progress={graph.progress || {}}
+                                        setProgress={() => {}}
+                                        feedName={feedName}
+                                        channelName={ch.channel_name}
+                                        onNavigate={() => navigate(`/${urlPrefix}/${feedName}/${ch.channel_name}`)}
+                                    />
+                                ) : (
+                                    <p className="small-text faded-text" style={{ padding: 'var(--medium-margin)' }}>
+                                        Knowledge graph is being generated. Visit the topic to trigger generation.
+                                    </p>
+                                )}
+                            </div>
+                        )}
+                    </div>
+                );
+            })}
+        </div>
+    );
+};
+
 const FeedHome = () => {
     const [canRemove, setCanRemove] = useState(false);
     const [channelMode, setChannelMode] = useState('post');
@@ -383,7 +432,7 @@ const FeedHome = () => {
         && hasUnreadMessages(channelRender?.channel_id, channelRender?.updated_at, true);
 
     useEffect(() => {
-        if (!channelRender && channels.length > 0 && channel_name !== 'Main') {
+        if (!channelRender && channels.length > 0 && channel_name !== 'Main' && channel_name !== 'graphs') {
             //Channel doesn't exist, redirect to Main and clean up localStorage
             setFeedErrorMessage('Channel not found. Redirecting to Main channel...');
             //Remove the deleted channel from localStorage cache
@@ -680,6 +729,9 @@ const FeedHome = () => {
         if (showDrafts) return renderPostChannel(true);
         if (replyingToPost) return renderContentForm(true);
         if (showPostForm) return renderContentForm(false);
+        if (channel_name === 'graphs' && feed?.is_group) {
+            return <SubjectGraphsOverview channels={channels} knowledgeGraphs={knowledgeGraphs} feedName={feed_name} urlPrefix={urlPrefix} navigate={navigate} />;
+        }
         if (!channelRender) return null;
         if (showKnowledgeGraph) {
             return (

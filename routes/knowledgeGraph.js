@@ -155,6 +155,88 @@ Rules:
 });
 
 // ============================================================
+// Shared helper — create a knowledge graph for a topic channel
+// ============================================================
+export async function createGraphForChannel(channelId, hasMembership = false) {
+    const existing = await KnowledgeGraphs.findOne({ where: { topic_id: channelId } });
+    if (existing) return existing;
+
+    const topic = await FeedChannels.findByPk(channelId);
+    if (!topic) throw new Error(`Topic channel ${channelId} not found`);
+    const subject = topic.channel_name;
+
+    const systemPrompt = `You are an expert curriculum designer. Given a subject, generate a knowledge graph — a structured learning map of topics.
+
+Return JSON with this exact structure:
+{
+  "title": "Short title for the knowledge graph",
+  "description": "1-2 sentence summary of what this graph covers",
+  "nodes": [
+    { "id": "temp_1", "title": "Topic Name", "description": "Brief description", "prerequisites": [], "depth": 0 },
+    { "id": "temp_2", "title": "Another Topic", "description": "Brief description", "prerequisites": ["temp_1"], "depth": 1 }
+  ]
+}
+
+Rules:
+- For broad subjects, generate 12-18 nodes. For narrow topics, generate 5-10 nodes.
+- Each node must have a unique temporary id (temp_1, temp_2, etc.)
+- Prerequisites array contains ids of nodes that must be learned first
+- Depth is the longest path from a root node (nodes with no prerequisites have depth 0)
+- The graph must be a valid DAG — no circular dependencies
+- Order topics from foundational to advanced
+- Make descriptions concise but informative (1-2 sentences)
+- Title should be clear and descriptive (max 200 chars)`;
+
+    const { parsed } = await callGrok(systemPrompt, `Create a knowledge graph for: ${subject}`, hasMembership, null, 8192);
+
+    if (!parsed.nodes || !Array.isArray(parsed.nodes) || parsed.nodes.length === 0) {
+        throw new Error('AI returned invalid graph structure');
+    }
+
+    const idMap = {};
+    for (const node of parsed.nodes) { idMap[node.id] = v4(); }
+
+    const depthGroups = {};
+    for (const node of parsed.nodes) {
+        const d = node.depth || 0;
+        if (!depthGroups[d]) depthGroups[d] = [];
+        depthGroups[d].push(node);
+    }
+
+    const graphId = v4();
+    const nodeRecords = parsed.nodes.map(node => {
+        const d = node.depth || 0;
+        const group = depthGroups[d];
+        const indexInGroup = group.indexOf(node);
+        const totalInGroup = group.length;
+        return {
+            node_id: idMap[node.id],
+            graph_id: graphId,
+            title: (node.title || 'Untitled').slice(0, 200),
+            description: (node.description || '').slice(0, 1000),
+            position_x: (indexInGroup - (totalInGroup - 1) / 2) * 250,
+            position_y: d * 150,
+            depth: d,
+            prerequisites: (node.prerequisites || []).map(pid => idMap[pid]).filter(Boolean),
+            is_generating: false
+        };
+    });
+
+    await KnowledgeGraphs.create({
+        graph_id: graphId,
+        title: (parsed.title || subject).slice(0, 200),
+        description: parsed.description || null,
+        subject: subject.slice(0, 500),
+        creator_id: null,
+        topic_id: channelId,
+        node_count: nodeRecords.length,
+        is_public: true
+    });
+    await KnowledgeNodes.bulkCreate(nodeRecords);
+    return { graph_id: graphId, title: parsed.title || subject, node_count: nodeRecords.length };
+}
+
+// ============================================================
 // GET /knowledge/list — Browse knowledge graphs
 // ============================================================
 router.get('/knowledge/list', authenticateCheck, async (req, res) => {
@@ -382,8 +464,11 @@ Rules:
                 lesson_content: parsed
             });
 
-            // Increment topic post count
-            await FeedChannels.increment('post_count', { where: { channel_id: graph.topic_id } });
+            // Increment post counts on both feed and channel
+            await Promise.all([
+                FeedChannels.increment('post_count', { where: { channel_id: graph.topic_id } }),
+                Feeds.increment('post_count', { by: 1, where: { feed_id: topic.feed_id } })
+            ]);
 
             // Link post to node and clear lock
             await KnowledgeNodes.update(

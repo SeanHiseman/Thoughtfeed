@@ -1,5 +1,7 @@
 import { ApplyAlgorithm } from '../custom_algorithms/applyAlgorithm.js';
 import authenticateCheck from '../functions/checks/authenticateCheck.js';
+import { callGrok } from './lessons.js';
+import { createGraphForChannel } from './knowledgeGraph.js';
 import ConnectCheck from '../functions/checks/connectCheck.js';
 import { ConnectRequests, CourseProgress, DeepFeeds, DeepFeedContent, Feeds, FeedChannels, FeedChannelMessages, FeedChannelViews, Followers, FollowRequests, KnowledgeGraphs, KnowledgeNodes, Posts, PostVotes, Reposts, SavedPosts, SavedPostChannels, UserNodeProgress, Users } from '../models/relationships.js';
 import DeleteMedia from '../functions/media_handling/deleteMedia.js';
@@ -251,7 +253,7 @@ router.post('/create_feed', standardLimiter, authenticateCheck, checkProfileStor
             return res.status(500).json({ success: false, message: 'Upload failed' });
         }
         try {
-            const { feedName, type, isGroup, feedOwner, viewerFeedId } = req.body;
+            const { feedName, type, isGroup, feedOwner, viewerFeedId, description, topics: topicsJson, autoGenerateTopics } = req.body;
             const nameCheck = ValidateTextInput(feedName, 3, 30); //Warning: do not change to 32 or over, or users could name feeds using uuids
             if (!nameCheck.valid) {
                 return res.status(400).json({ success: false, message: nameCheck.error });
@@ -305,7 +307,8 @@ router.post('/create_feed', standardLimiter, authenticateCheck, checkProfileStor
                 follower_count: 1,
                 type: type,
                 is_group: isGroup,
-                feed_owner: feedOwner
+                feed_owner: feedOwner,
+                description: description || null
             });
             await FeedChannels.create({
                 channel_id: v4(),
@@ -321,7 +324,55 @@ router.post('/create_feed', standardLimiter, authenticateCheck, checkProfileStor
                 is_mod: true,
                 is_admin: true,
             });
-            res.status(201).json({ success: true, feed });
+
+            // Create topic channels + trigger knowledge graph generation in background
+            const topicChannels = [];
+            if (isGroup === 'true' || isGroup === true) {
+                let topicNames = [];
+                if (autoGenerateTopics === 'true' && (feedName || description)) {
+                    try {
+                        const { parsed } = await callGrok(
+                            'You are an expert curriculum designer. Given a subject name and description, generate a list of 5-8 core academic topics that should be studied.',
+                            `Subject: "${feedName}"\nDescription: "${description || feedName}"\n\nReturn JSON: {"topics": ["Topic 1", "Topic 2", ...]}`,
+                            req.currentUser?.has_membership || false, null, 1024
+                        );
+                        topicNames = Array.isArray(parsed?.topics) ? parsed.topics.slice(0, 8) : [];
+                    } catch (err) {
+                        console.error('[create_feed] Auto topic generation failed:', err.message);
+                    }
+                } else if (topicsJson) {
+                    try { topicNames = JSON.parse(topicsJson); } catch {}
+                }
+
+                for (const name of topicNames) {
+                    const trimmed = String(name).trim().slice(0, 50);
+                    if (!trimmed) continue;
+                    const ch = await FeedChannels.create({
+                        channel_id: v4(),
+                        channel_name: trimmed,
+                        feed_id: feed.feed_id,
+                        is_posts: true,
+                        is_chat: true,
+                    });
+                    topicChannels.push({ channel_id: ch.channel_id, channel_name: ch.channel_name });
+                }
+
+                // Trigger knowledge graph generation for each topic in the background
+                if (topicChannels.length > 0) {
+                    const hasMembership = req.currentUser?.has_membership || false;
+                    (async () => {
+                        for (const ch of topicChannels) {
+                            try {
+                                await createGraphForChannel(ch.channel_id, hasMembership);
+                            } catch (err) {
+                                console.error(`[create_feed] Graph generation failed for "${ch.channel_name}":`, err.message);
+                            }
+                        }
+                    })();
+                }
+            }
+
+            res.status(201).json({ success: true, feed, topicChannels });
         } catch (error) {
             console.error(new Date().toISOString(), '/create_feed:', error);
             if (req.file) {

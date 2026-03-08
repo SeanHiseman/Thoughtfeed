@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { AuthContext } from '../authContext';
 import { FaArrowRight, FaCheck, FaComments, FaLock, FaRedo, FaTimes, FaTrophy } from 'react-icons/fa';
 import LessonChat from './lessonChat';
-import { BarChart, Bar, LineChart, Line, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts';
+import { BarChart, Bar, LineChart, Line, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip, Legend, Label, ResponsiveContainer } from 'recharts';
 import mermaid from 'mermaid';
 import katex from 'katex';
 import 'katex/dist/katex.min.css';
@@ -63,6 +63,7 @@ const MermaidDiagram = ({ chart }) => {
             } catch (err) {
                 // Mermaid injects error elements into the DOM on failure — clean them up
                 document.querySelectorAll(`[id*="${id}"]`).forEach(el => el.remove());
+                console.error('[MermaidDiagram] render failed:', err?.message || err, '\nChart source:\n', chart);
                 if (!cancelled) setError('Failed to render diagram');
             }
         };
@@ -117,7 +118,7 @@ const AutoResizeIframe = ({ html, title }) => {
     );
 };
 
-const SectionRenderer = ({ sections, lessonTitle, answers, setAnswers, writtenAnswers, setWrittenAnswers, assessments, setAssessments, assessing, setAssessing, score, setScore }) => {
+const SectionRenderer = ({ sections, lessonTitle, answers, setAnswers, writtenAnswers, setWrittenAnswers, assessments, setAssessments, assessing, setAssessing, score, setScore, user }) => {
     useEffect(() => {
         mermaid.initialize({
             startOnLoad: false,
@@ -228,7 +229,11 @@ const SectionRenderer = ({ sections, lessonTitle, answers, setAnswers, writtenAn
                     {section.type === 'written' && (
                         <div className="lesson-quiz-section">
                             <p className="lesson-question"><MathText text={section.question} /></p>
-                            {answers[idx] === undefined ? (
+                            {!user ? (
+                                <p className="lesson-gate-message">Sign in to answer written questions.</p>
+                            ) : !user.has_membership ? (
+                                <p className="lesson-gate-message">Get membership to answer written questions.</p>
+                            ) : answers[idx] === undefined ? (
                                 <div className="lesson-written-input">
                                     <textarea
                                         className="lesson-written-textarea"
@@ -290,47 +295,49 @@ const SectionRenderer = ({ sections, lessonTitle, answers, setAnswers, writtenAn
                         </div>
                     )}
 
-                    {section.type === 'chart' && (
+                    {section.type === 'chart' && (() => {
+                        if (!Array.isArray(section.data) || section.data.length === 0) {
+                            console.error('[Chart] Missing or empty data for section:', section.title, section);
+                            return null;
+                        }
+                        const multiSeries = (section.dataKeys?.length || 0) > 1;
+                        const tooltipStyle = { background: '#1a1a2e', border: '1px solid rgba(255,255,255,0.1)', borderRadius: '8px', color: '#e0e0e0' };
+                        const xAxisProps = { dataKey: section.xKey || 'name', stroke: 'rgba(255,255,255,0.4)', tick: { fill: 'rgba(255,255,255,0.6)', fontSize: 12 } };
+                        const yAxisProps = { stroke: 'rgba(255,255,255,0.4)', tick: { fill: 'rgba(255,255,255,0.6)', fontSize: 12 } };
+                        const xLabelEl = section.xLabel ? <Label value={section.xLabel} position="insideBottom" offset={-10} fill="rgba(255,255,255,0.5)" fontSize={12} style={{ textAnchor: 'middle' }} /> : null;
+                        const yLabelEl = section.yLabel ? <Label value={section.yLabel} angle={-90} position="insideLeft" fill="rgba(255,255,255,0.5)" fontSize={12} style={{ textAnchor: 'middle' }} /> : null;
+                        const margins = { bottom: section.xLabel ? 30 : 5, left: section.yLabel ? 20 : 5 };
+                        return (
                         <div className="lesson-content-section">
                             <h2 className="lesson-section-title">{section.title}</h2>
                             <div className="lesson-chart-container">
                                 <ResponsiveContainer width="100%" height={300}>
                                     {section.chart_type === 'pie' ? (
                                         <PieChart>
-                                            <Pie
-                                                data={section.data}
-                                                dataKey={section.dataKeys?.[0] || 'value'}
-                                                nameKey={section.xKey || 'name'}
-                                                cx="50%"
-                                                cy="50%"
-                                                outerRadius={100}
-                                                label={({ name, percent }) => `${name} ${(percent * 100).toFixed(0)}%`}
-                                            >
-                                                {section.data?.map((_, i) => (
-                                                    <Cell key={i} fill={CHART_COLORS[i % CHART_COLORS.length]} />
-                                                ))}
+                                            <Pie data={section.data} dataKey={section.dataKeys?.[0] || 'value'} nameKey={section.xKey || 'name'} cx="50%" cy="50%" outerRadius={100} label={({ name, percent }) => `${name} ${(percent * 100).toFixed(0)}%`}>
+                                                {section.data.map((_, i) => <Cell key={i} fill={CHART_COLORS[i % CHART_COLORS.length]} />)}
                                             </Pie>
-                                            <Tooltip contentStyle={{ background: '#1a1a2e', border: '1px solid rgba(255,255,255,0.1)', borderRadius: '8px', color: '#e0e0e0' }} />
+                                            <Tooltip contentStyle={tooltipStyle} />
                                             <Legend />
                                         </PieChart>
                                     ) : section.chart_type === 'line' ? (
-                                        <LineChart data={section.data}>
+                                        <LineChart data={section.data} margin={margins}>
                                             <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" />
-                                            <XAxis dataKey={section.xKey || 'name'} stroke="rgba(255,255,255,0.4)" tick={{ fill: 'rgba(255,255,255,0.6)', fontSize: 12 }} />
-                                            <YAxis stroke="rgba(255,255,255,0.4)" tick={{ fill: 'rgba(255,255,255,0.6)', fontSize: 12 }} />
-                                            <Tooltip contentStyle={{ background: '#1a1a2e', border: '1px solid rgba(255,255,255,0.1)', borderRadius: '8px', color: '#e0e0e0' }} />
-                                            <Legend />
+                                            <XAxis {...xAxisProps}>{xLabelEl}</XAxis>
+                                            <YAxis {...yAxisProps}>{yLabelEl}</YAxis>
+                                            <Tooltip contentStyle={tooltipStyle} />
+                                            {multiSeries && <Legend />}
                                             {section.dataKeys?.map((key, i) => (
                                                 <Line key={key} type="monotone" dataKey={key} stroke={CHART_COLORS[i % CHART_COLORS.length]} strokeWidth={2} dot={{ fill: CHART_COLORS[i % CHART_COLORS.length], r: 4 }} />
                                             ))}
                                         </LineChart>
                                     ) : (
-                                        <BarChart data={section.data}>
+                                        <BarChart data={section.data} margin={margins}>
                                             <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" />
-                                            <XAxis dataKey={section.xKey || 'name'} stroke="rgba(255,255,255,0.4)" tick={{ fill: 'rgba(255,255,255,0.6)', fontSize: 12 }} />
-                                            <YAxis stroke="rgba(255,255,255,0.4)" tick={{ fill: 'rgba(255,255,255,0.6)', fontSize: 12 }} />
-                                            <Tooltip contentStyle={{ background: '#1a1a2e', border: '1px solid rgba(255,255,255,0.1)', borderRadius: '8px', color: '#e0e0e0' }} />
-                                            <Legend />
+                                            <XAxis {...xAxisProps}>{xLabelEl}</XAxis>
+                                            <YAxis {...yAxisProps}>{yLabelEl}</YAxis>
+                                            <Tooltip contentStyle={tooltipStyle} />
+                                            {multiSeries && <Legend />}
                                             {section.dataKeys?.map((key, i) => (
                                                 <Bar key={key} dataKey={key} fill={CHART_COLORS[i % CHART_COLORS.length]} radius={[4, 4, 0, 0]} />
                                             ))}
@@ -339,7 +346,8 @@ const SectionRenderer = ({ sections, lessonTitle, answers, setAnswers, writtenAn
                                 </ResponsiveContainer>
                             </div>
                         </div>
-                    )}
+                        );
+                    })()}
 
                     {section.type === 'image' && section.url && (
                         <div className="lesson-content-section">
@@ -631,6 +639,7 @@ const LessonContent = ({ lessonContent, postId, channelId, feedId, initialChatMe
                     assessments={assessments} setAssessments={setAssessments}
                     assessing={assessing} setAssessing={setAssessing}
                     score={score} setScore={setScore}
+                    user={user}
                 />
                 {allAnswered && (
                     <div className="lesson-complete">
@@ -841,6 +850,7 @@ const LessonContent = ({ lessonContent, postId, channelId, feedId, initialChatMe
                         assessments={assessments} setAssessments={setAssessments}
                         assessing={assessing} setAssessing={setAssessing}
                         score={score} setScore={setScore}
+                        user={user}
                     />
                     {currentAllAnswered && !isCompleted && (
                         <div className="lesson-complete">
@@ -914,6 +924,7 @@ const LessonContent = ({ lessonContent, postId, channelId, feedId, initialChatMe
                         assessments={assessments} setAssessments={setAssessments}
                         assessing={assessing} setAssessing={setAssessing}
                         score={score} setScore={setScore}
+                        user={user}
                     />
                     {currentAllAnswered && !completedParts.includes(currentPart) && (
                         <div className="lesson-complete">
@@ -975,6 +986,7 @@ const LessonContent = ({ lessonContent, postId, channelId, feedId, initialChatMe
                         assessments={assessments} setAssessments={setAssessments}
                         assessing={assessing} setAssessing={setAssessing}
                         score={score} setScore={setScore}
+                        user={user}
                     />
                 </>
             )}
@@ -991,6 +1003,7 @@ const LessonContent = ({ lessonContent, postId, channelId, feedId, initialChatMe
                         assessments={assessments} setAssessments={setAssessments}
                         assessing={assessing} setAssessing={setAssessing}
                         score={score} setScore={setScore}
+                        user={user}
                     />
                 </>
             )}

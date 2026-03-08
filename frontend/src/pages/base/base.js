@@ -9,6 +9,7 @@ import { FcGoogle } from 'react-icons/fc';
 import FeedItem from "../../components/channels/feedItem";
 import GetCroppedImg from "../../functions/getCroppedImg";
 import InputModal from "../../components/modals/inputModal";
+import CreateSubjectModal from "../../components/modals/createSubjectModal";
 import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { MagnifyingGlassIcon } from "@radix-ui/react-icons";
 import SwipeableAside from "../../components/swipeableAside";
@@ -92,6 +93,16 @@ const BaseLayout = () => {
 	const learnFileRef = useRef(null);
 	const mediaRecorderRef = useRef(null);
 	const audioChunksRef = useRef([]);
+
+	// Create Subject modal state
+	const [showCreateSubjectModal, setShowCreateSubjectModal] = useState(false);
+	const [subjectDesc, setSubjectDesc] = useState('');
+	const [topicMode, setTopicMode] = useState('auto');
+	const [manualTopics, setManualTopics] = useState(['']);
+	const [subjectAttachment, setSubjectAttachment] = useState(null);
+	const subjectAttachRef = useRef(null);
+	const [createSubjectLoading, setCreateSubjectLoading] = useState(false);
+	const [createSubjectError, setCreateSubjectError] = useState('');
 
 	// Lesson settings state
 	const [lessonSettings, setLessonSettings] = useState(getLessonSettings);
@@ -647,6 +658,69 @@ const BaseLayout = () => {
         }
     };
 
+	const closeCreateModal = () => {
+		setShowCreateSubjectModal(false);
+		setFeedName('');
+		setFeedPhotoFile(null);
+		setImageSrc(null);
+		setCrop({ x: 0, y: 0 });
+		setZoom(1);
+		setCroppedAreaPixels(null);
+		setSubjectDesc('');
+		setTopicMode('auto');
+		setManualTopics(['']);
+		setSubjectAttachment(null);
+		setCreateSubjectError('');
+	};
+
+	const createSubject = async () => {
+		if (!feedName.trim()) { setCreateSubjectError('Subject needs a name'); return; }
+		setCreateSubjectLoading(true);
+		setCreateSubjectError('');
+		try {
+			const form = new FormData();
+			form.append('feedName', feedName);
+			form.append('type', feedType);
+			form.append('isGroup', 'true');
+			form.append('feedOwner', user?.user_id);
+			form.append('viewerFeedId', viewer?.feed_id);
+			form.append('description', subjectDesc);
+			if (topicMode === 'auto') {
+				form.append('autoGenerateTopics', 'true');
+			} else {
+				const validTopics = manualTopics.map(t => t.trim()).filter(Boolean);
+				form.append('topics', JSON.stringify(validTopics));
+			}
+			if (subjectAttachment) form.append('attachment', subjectAttachment);
+			if (imageSrc && croppedAreaPixels) {
+				try {
+					const blob = await GetCroppedImg(imageSrc, croppedAreaPixels);
+					form.append('new_feed_photo', blob, 'cropped.jpg');
+				} catch { setCreateSubjectError('Failed to crop image'); setCreateSubjectLoading(false); return; }
+			} else if (feedPhotoFile) {
+				form.append('new_feed_photo', feedPhotoFile);
+			}
+			const response = await api.post('/create_feed', form, { headers: { 'Content-Type': 'multipart/form-data' } });
+			if (response.data?.success) {
+				const created = response.data?.feed;
+				const newFeed = { feed_id: created?.feed_id, feed_name: created?.feed_name, feed_photo: created?.feed_photo, link_type: 'g' };
+				const followedFeeds = JSON.parse(localStorage.getItem('followedFeeds') || '[]');
+				localStorage.setItem('followedFeeds', JSON.stringify([...followedFeeds, newFeed]));
+				updateFeeds();
+				closeCreateModal();
+				navigate(`/g/${created?.feed_name}/graphs`);
+			}
+		} catch (error) {
+			setCreateSubjectError(
+				error.response?.status === 413
+					? (error.response?.data?.message || 'File too large') + (!hasMembership ? '. Get membership for more' : '')
+					: error.response?.data?.message || 'Error creating subject'
+			);
+		} finally {
+			setCreateSubjectLoading(false);
+		}
+	};
+
     const toggleForm = () => {
         if (showForm) {
             setFeedName("");
@@ -768,101 +842,10 @@ const BaseLayout = () => {
                                 )}
                                 <p className="tiny-text faded-text">{asideErrorMessage}</p>
                                 <div id="create-feed-section">
-                                    <button className="small-icon" onClick={toggleForm} style={{ alignSelf: "flex-start", marginLeft: "calc(5% + 10px)" }}>
-                                        {showForm ? (
-                                            <>
-                                                <FaMinus />
-                                                <p className="icon-text">Close</p>
-                                            </>
-                                        ) : (
-                                            <>
-                                                <FaPlusCircle />
-                                                <p className="icon-text">Create Subject</p>
-                                            </>
-                                        )}
+                                    <button className="small-icon" onClick={() => setShowCreateSubjectModal(true)} style={{ alignSelf: 'flex-start', marginLeft: 'calc(5% + 10px)' }}>
+                                        <FaPlusCircle />
+                                        <p className="icon-text">Create Subject</p>
                                     </button>
-                                    <Tooltip place="top" effect="solid" delayShow={0}>
-                                        {showForm ? "Close" : "Create subject"}
-                                    </Tooltip>
-                                    {showForm && (
-                                        <form id="create-feed-form" onSubmit={createFeed}>
-                                            <input
-                                                className="name-input"
-                                                type="text"
-                                                name="Name"
-                                                placeholder="Feed name..."
-                                                value={feedName}
-                                                onChange={(e) => {
-                                                    const input = e.target.value;
-                                                    if (input.length <= 30) {
-                                                        setFeedName(input);
-                                                        if (input) {
-                                                            const result = ValidateTextInput(input, 0, 30);
-                                                            if (result.valid) {
-                                                                setAsideErrorMessage("");
-                                                                setIsFeedNameValid(true);
-                                                            } else {
-                                                                setAsideErrorMessage(result.error);
-                                                                setIsFeedNameValid(false);
-                                                            }
-                                                        } else {
-                                                            setAsideErrorMessage("");
-                                                            setIsFeedNameValid(false);
-                                                        }
-                                                    } else {
-                                                        setAsideErrorMessage("Feed name too long");
-                                                        setIsFeedNameValid(false);
-                                                    }
-                                                }}
-                                            />
-                                            <div className="file-input">
-                                                <label htmlFor="feed-photo-input" className="small-icon">
-                                                    <FaFileUpload />
-                                                    <p className="icon-text">Choose subject photo</p>
-                                                </label>
-                                            <input type="file" id="feed-photo-input" name="Feed photo" accept="image/*" onChange={handleFileChange} hidden/>
-                                                <p className="small-text faded-text">
-                                                    {feedPhotoFile ? feedPhotoFile.name : "No file chosen"}
-                                                </p>
-                                            </div>
-                                            {imageSrc && (
-                                                <div className="crop-container" style={{ position: "relative", width: "100%", height: 180 }}>
-                                                <Cropper aspect={1} crop={crop} image={imageSrc} onCropChange={setCrop} onCropComplete={onCropComplete} onZoomChange={setZoom} zoom={zoom}/>
-                                                </div>
-                                            )}
-                                            <div className="option-toggle">
-                                                <button
-                                                    className={feedType === "public" ? "active-mode" : "passive-mode"}
-                                                    onClick={e => {
-                                                        e.preventDefault();
-                                                        setFeedType("public");
-                                                    }}
-                                                    title="Visible to everyone"
-                                                >
-                                                    Public
-                                                </button>
-                                                <button
-                                                    className={feedType === "private" ? "active-mode" : "passive-mode"}
-                                                    onClick={e => {
-                                                        e.preventDefault();
-                                                        setFeedType("private");
-                                                    }}
-                                                    title="Requires permission to follow"
-                                                >
-                                                    Private
-                                                </button>
-                                            </div>
-                                            <button
-                                                className={!isFeedNameValid ? "small-icon disabled" : "small-icon"}
-                                                disabled={!isFeedNameValid}
-                                                title={!isFeedNameValid ? "Fix input error" : "Create"}
-                                                type="submit"
-                                                value="Create"
-                                            >
-                                                <FaPlus />
-                                            </button>
-                                        </form>
-                                    )}
                                 </div>
                                 <nav className="feed-list">
                                     <p className="tiny-text faded-text">Drag and drop to combine subjects</p>
@@ -1192,6 +1175,24 @@ const BaseLayout = () => {
                     </button>
                 </footer>
             )}
+
+            <CreateSubjectModal
+                isOpen={showCreateSubjectModal}
+                onClose={closeCreateModal}
+                onSubmit={createSubject}
+                feedName={feedName} setFeedName={setFeedName}
+                subjectDesc={subjectDesc} setSubjectDesc={setSubjectDesc}
+                feedPhotoFile={feedPhotoFile} imageSrc={imageSrc}
+                crop={crop} setCrop={setCrop} zoom={zoom} setZoom={setZoom}
+                onCropComplete={onCropComplete} handleFileChange={handleFileChange}
+                subjectAttachment={subjectAttachment} setSubjectAttachment={setSubjectAttachment}
+                hasMembership={hasMembership}
+                feedType={feedType} setFeedType={setFeedType}
+                topicMode={topicMode} setTopicMode={setTopicMode}
+                manualTopics={manualTopics} setManualTopics={setManualTopics}
+                loading={createSubjectLoading}
+                error={createSubjectError}
+            />
         </>
     );
 };

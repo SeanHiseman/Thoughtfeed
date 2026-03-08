@@ -780,6 +780,11 @@ router.delete('/remove_post', standardLimiter, authenticateCheck, async (req, re
 			if (foundPost.poster_id && foundPost.poster_id !== foundPost.feed_id) {
 				await Feeds.decrement('post_count', { by: 1, where: { feed_id: foundPost.poster_id }, transaction });
 			}
+			// If this post was linked to a knowledge graph node, unlink it
+			await KnowledgeNodes.update(
+				{ post_id: null, is_generating: false },
+				{ where: { post_id: post.post_id }, transaction }
+			);
 		}
 		await transaction.commit();
 		return res.status(200).json({ success: true });

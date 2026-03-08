@@ -898,3 +898,122 @@ ul {
 		pointer-events: none;
 	}
 }
+/* ============================================================ */
+/* Create Subject Modal                                         */
+/* ============================================================ */
+.create-subject-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.6);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 1000;
+    padding: var(--medium-margin);
+}
+
+.create-subject-modal {
+    background: var(--primary-bg);
+    border: 1px solid var(--border-color);
+    border-radius: 12px;
+    width: 100%;
+    max-width: 520px;
+    max-height: 90vh;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+}
+
+.create-subject-modal-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: var(--medium-margin);
+    border-bottom: 1px solid var(--border-color);
+    position: sticky;
+    top: 0;
+    background: var(--primary-bg);
+    z-index: 1;
+}
+
+.create-subject-modal-body {
+    display: flex;
+    flex-direction: column;
+    gap: var(--small-margin);
+    padding: var(--medium-margin);
+}
+
+.create-subject-label {
+    font-size: var(--small-text);
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.7);
+    margin-bottom: 2px;
+}
+
+.create-subject-textarea {
+    width: 100%;
+    background: var(--secondary-bg);
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    color: var(--primary-text);
+    font-size: var(--small-text);
+    padding: 8px 10px;
+    resize: vertical;
+    font-family: inherit;
+    box-sizing: border-box;
+}
+
+.create-subject-textarea:focus {
+    outline: none;
+    border-color: var(--accent-color);
+}
+
+.create-subject-topics {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.create-subject-topic-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.create-subject-topic-row .name-input {
+    flex: 1;
+}
+
+/* ============================================================ */
+/* Subject Graphs Overview                                      */
+/* ============================================================ */
+.subject-graphs-overview {
+    display: flex;
+    flex-direction: column;
+}
+
+.subject-topic-card {
+    border-bottom: 1px solid var(--border-color);
+}
+
+.subject-topic-card-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    padding: var(--medium-margin);
+    background: none;
+    border: none;
+    cursor: pointer;
+    text-align: left;
+    color: var(--primary-text);
+    transition: background 0.15s;
+}
+
+.subject-topic-card-header:hover {
+    background: var(--secondary-bg);
+}
+
+.subject-topic-card-body {
+    border-top: 1px solid var(--border-color);
+}
