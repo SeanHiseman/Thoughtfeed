@@ -1,7 +1,7 @@
 import { ApplyAlgorithm } from '../custom_algorithms/applyAlgorithm.js';
 import authenticateCheck from '../functions/checks/authenticateCheck.js';
 import ConnectCheck from '../functions/checks/connectCheck.js';
-import { ConnectRequests, CourseProgress, DeepFeeds, DeepFeedContent, Feeds, FeedChannels, FeedChannelMessages, FeedChannelViews, Followers, FollowRequests, Posts, PostVotes, Reposts, SavedPosts, SavedPostChannels, Users } from '../models/relationships.js';
+import { ConnectRequests, CourseProgress, DeepFeeds, DeepFeedContent, Feeds, FeedChannels, FeedChannelMessages, FeedChannelViews, Followers, FollowRequests, KnowledgeGraphs, KnowledgeNodes, Posts, PostVotes, Reposts, SavedPosts, SavedPostChannels, UserNodeProgress, Users } from '../models/relationships.js';
 import DeleteMedia from '../functions/media_handling/deleteMedia.js';
 import { DeleteFromS3, UploadToS3 } from '../functions/media_handling/s3Handling.js';
 import dotenv from 'dotenv';
@@ -953,7 +953,47 @@ router.get('/get_feed_channels/:feedId', standardLimiter, async (req, res) => {
                 views: undefined //Remove the views array from response
             };
         });
-        res.status(200).json({ success: true, channels: channelsWithStatus });
+        // Include knowledge graphs for group feeds
+        const feed = await Feeds.findByPk(feedId, { attributes: ['is_group'] });
+        let knowledgeGraphs = null;
+        if (feed?.is_group) {
+            const channelIds = channelsWithStatus.map(c => c.channel_id);
+            console.log('[get_feed_channels] is_group feed, channelIds:', channelIds);
+            const graphs = await KnowledgeGraphs.findAll({
+                where: { topic_id: channelIds },
+                include: [{ model: KnowledgeNodes, as: 'nodes' }]
+            });
+            console.log('[get_feed_channels] graphs found:', graphs.length, graphs.map(g => ({ graph_id: g.graph_id, topic_id: g.topic_id })));
+            if (graphs.length) {
+                const graphIds = graphs.map(g => g.graph_id);
+                let progressMap = {};
+                if (viewerId) {
+                    const userId = req.session.user_id;
+                    if (userId) {
+                        const progress = await UserNodeProgress.findAll({
+                            where: { graph_id: graphIds, user_id: userId }
+                        });
+                        for (const p of progress) {
+                            if (!progressMap[p.graph_id]) progressMap[p.graph_id] = {};
+                            progressMap[p.graph_id][p.node_id] = { status: p.status, score: p.score };
+                        }
+                    }
+                }
+                knowledgeGraphs = {};
+                for (const g of graphs) {
+                    knowledgeGraphs[g.topic_id] = {
+                        graph_id: g.graph_id,
+                        title: g.title,
+                        description: g.description,
+                        node_count: g.node_count,
+                        nodes: g.nodes,
+                        progress: progressMap[g.graph_id] || {}
+                    };
+                }
+            }
+        }
+
+        res.status(200).json({ success: true, channels: channelsWithStatus, knowledgeGraphs });
     } catch (error) {
         console.error(new Date().toISOString(), '/get_feed_channels error:', error);
         res.status(500).json({ success: false, message: 'Error getting channels' });

@@ -1,4 +1,4 @@
-import { Feeds, FeedChannels, Posts, PostDrafts, PostVotes, Reposts, SavedPosts, Users, ViewedPosts } from '../models/relationships.js';
+import { Feeds, FeedChannels, KnowledgeGraphs, KnowledgeNodes, LessonConversations, Posts, PostDrafts, PostVotes, Reposts, SavedPosts, Users, ViewedPosts } from '../models/relationships.js';
 import { ApplyAlgorithm } from '../custom_algorithms/applyAlgorithm.js';
 import authenticateCheck from '../functions/checks/authenticateCheck.js';
 import cheerio from 'cheerio';
@@ -18,6 +18,67 @@ import { standardLimiter, higherLimiter } from '../functions/checks/limiters.js'
 import { computeHotness } from '../functions/postRanking.js';
 import UpdateMediaFiles from '../functions/media_handling/updateMediaFiles.js';
 import { v4 } from 'uuid';
+
+async function getNextLessons(postId) {
+	const currentNode = await KnowledgeNodes.findOne({ where: { post_id: postId } });
+	if (currentNode) {
+		// Find all nodes in the graph, then filter to successors (nodes that list currentNode as a prerequisite)
+		const allNodes = await KnowledgeNodes.findAll({
+			where: { graph_id: currentNode.graph_id, node_id: { [Op.ne]: currentNode.node_id } },
+			attributes: ['node_id', 'graph_id', 'title', 'description', 'post_id', 'depth', 'prerequisites', 'is_generating']
+		});
+		const successors = allNodes.filter(n => Array.isArray(n.prerequisites) && n.prerequisites.includes(currentNode.node_id));
+		if (successors.length) {
+			const graph = await KnowledgeGraphs.findByPk(currentNode.graph_id, { attributes: ['topic_id'] });
+			let urlLetter = 'g', feed_name = null, channel_name = null;
+			if (graph?.topic_id) {
+				const topic = await FeedChannels.findByPk(graph.topic_id, { attributes: ['channel_name', 'feed_id'] });
+				channel_name = topic?.channel_name || null;
+				if (topic?.feed_id) {
+					const f = await Feeds.findByPk(topic.feed_id, { attributes: ['feed_name', 'is_group'] });
+					feed_name = f?.feed_name || null;
+					urlLetter = f?.is_group ? 'g' : 'u';
+				}
+			}
+			const channelUrl = feed_name && channel_name ? `/${urlLetter}/${feed_name}/${channel_name}` : null;
+			return successors.sort((a, b) => a.depth - b.depth).map(n => ({
+				node_id: n.node_id,
+				graph_id: n.graph_id,
+				title: n.title,
+				description: n.description,
+				post_id: n.post_id,
+				is_generating: n.is_generating,
+				channel_url: channelUrl,
+				url: n.post_id && channelUrl ? `${channelUrl}/${n.post_id}` : null
+			}));
+		}
+	}
+	// Fallback: other lesson posts in same channel
+	const currentPost = await Posts.findByPk(postId, { attributes: ['channel_id'] });
+	if (!currentPost?.channel_id) return [];
+	const siblings = await Posts.findAll({
+		where: { channel_id: currentPost.channel_id, post_id: { [Op.ne]: postId }, lesson_content: { [Op.ne]: null } },
+		attributes: ['post_id', 'lesson_content'],
+		include: [{ model: FeedChannels, as: 'parentChannel', attributes: ['channel_name', 'feed_id'] }],
+		limit: 5
+	});
+	const feedIds = [...new Set(siblings.map(s => s.parentChannel?.feed_id).filter(Boolean))];
+	const feedMap = {};
+	if (feedIds.length) {
+		const feeds = await Feeds.findAll({ where: { feed_id: feedIds }, attributes: ['feed_id', 'feed_name', 'is_group'] });
+		for (const f of feeds) feedMap[f.feed_id] = f;
+	}
+	return siblings.map(s => {
+		const f = feedMap[s.parentChannel?.feed_id];
+		const urlLetter = f?.is_group ? 'g' : 'u';
+		let title = 'Lesson';
+		try { const lc = typeof s.lesson_content === 'string' ? JSON.parse(s.lesson_content) : s.lesson_content; title = lc?.title || 'Lesson'; } catch {}
+		return {
+			node_id: s.post_id, graph_id: null, title, description: null, post_id: s.post_id, is_generating: false,
+			url: f?.feed_name && s.parentChannel?.channel_name ? `/${urlLetter}/${f.feed_name}/${s.parentChannel.channel_name}/${s.post_id}` : null
+		};
+	});
+}
 
 dotenv.config();
 const __filename = fileURLToPath(import.meta.url);
@@ -61,7 +122,8 @@ router.post('/channel_posts', standardLimiter, async (req, res) => {
 			required: false
 		},{
 			as: 'poster',
-			model: Feeds
+			model: Feeds,
+			required: false
 		},{
 			as: 'quotedPost',
 			model: Posts,
@@ -145,6 +207,16 @@ router.post('/channel_posts', standardLimiter, async (req, res) => {
 				? await Reposts.findOne({ where: { post_id: postId, reposter_id: viewerId } })
 				: null;
 			singlePost.dataValues.has_reposted = Boolean(repostRow);
+			if (userId) {
+				const conv = await LessonConversations.findOne({
+					where: { user_id: userId, post_id: postId },
+					attributes: ['messages']
+				});
+				if (conv) singlePost.dataValues.chat_messages = JSON.parse(conv.messages);
+			}
+			if (singlePost.lesson_content) {
+				singlePost.dataValues.next_lessons = await getNextLessons(postId);
+			}
 			return res.status(200).json({ success: true, post: singlePost, parent: parentPost });
 		}
 		const algorithmResult = await ApplyAlgorithm({
@@ -162,6 +234,110 @@ router.post('/channel_posts', standardLimiter, async (req, res) => {
 		const posts = algorithmResult.posts;
 		const status = algorithmResult.status;
 		const message = algorithmResult.message;
+		const lessonPosts = posts.filter(p => (p.dataValues || p).lesson_content);
+		if (lessonPosts.length) {
+			const lessonPostIds = lessonPosts.map(p => (p.dataValues || p).post_id);
+			const [convs, nodes] = await Promise.all([
+				userId ? LessonConversations.findAll({
+					where: { user_id: userId, post_id: lessonPostIds },
+					attributes: ['post_id', 'messages']
+				}) : [],
+				KnowledgeNodes.findAll({
+					where: { post_id: lessonPostIds },
+					attributes: ['node_id', 'post_id', 'graph_id']
+				})
+			]);
+			if (userId && convs.length) {
+				const convMap = {};
+				for (const c of convs) convMap[c.post_id] = JSON.parse(c.messages);
+				for (const p of posts) {
+					if (convMap[(p.dataValues || p).post_id]) {
+						if (p.dataValues) p.dataValues.chat_messages = convMap[p.post_id];
+						else p.chat_messages = convMap[p.post_id];
+					}
+				}
+			}
+				if (nodes.length) {
+				const graphIds = [...new Set(nodes.map(n => n.graph_id))];
+				const [allGraphNodes, graphs] = await Promise.all([
+					// Fetch ALL nodes (including ungenerated) to find successors
+					KnowledgeNodes.findAll({
+						where: { graph_id: graphIds },
+						attributes: ['node_id', 'graph_id', 'title', 'description', 'post_id', 'depth', 'prerequisites', 'is_generating']
+					}),
+					KnowledgeGraphs.findAll({
+						where: { graph_id: graphIds },
+						attributes: ['graph_id', 'topic_id']
+					})
+				]);
+				const graphUrlMap = {};
+				await Promise.all(graphs.map(async g => {
+					if (!g.topic_id) return;
+					const topic = await FeedChannels.findByPk(g.topic_id, { attributes: ['channel_name', 'feed_id'] });
+					if (!topic) return;
+					const f = topic.feed_id ? await Feeds.findByPk(topic.feed_id, { attributes: ['feed_name', 'is_group'] }) : null;
+					graphUrlMap[g.graph_id] = { feed_name: f?.feed_name, channel_name: topic.channel_name, urlLetter: f?.is_group ? 'g' : 'u' };
+				}));
+				const nodePostMap = {};
+				for (const n of nodes) nodePostMap[n.post_id] = n;
+				for (const p of lessonPosts) {
+					const pid = (p.dataValues || p).post_id;
+					const node = nodePostMap[pid];
+					if (!node) continue;
+					// Find successors: nodes in same graph that list this node as a prerequisite
+					const successors = allGraphNodes
+						.filter(n => n.graph_id === node.graph_id && n.node_id !== node.node_id && Array.isArray(n.prerequisites) && n.prerequisites.includes(node.node_id))
+						.sort((a, b) => a.depth - b.depth)
+						.map(n => {
+							const urls = graphUrlMap[n.graph_id];
+							const chanUrl = urls?.feed_name && urls?.channel_name ? `/${urls.urlLetter}/${urls.feed_name}/${urls.channel_name}` : null;
+							return {
+								node_id: n.node_id, graph_id: n.graph_id, title: n.title, description: n.description,
+								post_id: n.post_id, is_generating: n.is_generating,
+								channel_url: chanUrl,
+								url: n.post_id && chanUrl ? `${chanUrl}/${n.post_id}` : null
+							};
+						});
+					if (p.dataValues) p.dataValues.next_lessons = successors;
+					else p.next_lessons = successors;
+				}
+			}
+			// Fallback: for lesson posts still without next_lessons, use other lessons in same channel
+			const unlinked = lessonPosts.filter(p => !(p.dataValues ? p.dataValues.next_lessons : p.next_lessons));
+			if (unlinked.length) {
+				const chanIds = [...new Set(unlinked.map(p => (p.dataValues || p).channel_id).filter(Boolean))];
+				const chanSiblings = await Posts.findAll({
+					where: { channel_id: chanIds, post_id: { [Op.notIn]: lessonPostIds }, lesson_content: { [Op.ne]: null } },
+					attributes: ['post_id', 'channel_id', 'lesson_content'],
+					include: [{ model: FeedChannels, as: 'parentChannel', attributes: ['channel_name', 'feed_id'] }],
+					limit: 20
+				});
+				const sibFeedIds = [...new Set(chanSiblings.map(s => s.parentChannel?.feed_id).filter(Boolean))];
+				const sibFeedMap = {};
+				if (sibFeedIds.length) {
+					const sibFeeds = await Feeds.findAll({ where: { feed_id: sibFeedIds }, attributes: ['feed_id', 'feed_name', 'is_group'] });
+					for (const f of sibFeeds) sibFeedMap[f.feed_id] = f;
+				}
+				const sibsByChannel = {};
+				for (const s of chanSiblings) {
+					const cid = s.channel_id;
+					if (!sibsByChannel[cid]) sibsByChannel[cid] = [];
+					const f = sibFeedMap[s.parentChannel?.feed_id];
+					let title = 'Lesson';
+					try { const lc = typeof s.lesson_content === 'string' ? JSON.parse(s.lesson_content) : s.lesson_content; title = lc?.title || 'Lesson'; } catch {}
+					sibsByChannel[cid].push({
+						node_id: s.post_id, graph_id: null, title, description: null, post_id: s.post_id, is_generating: false,
+						url: f?.feed_name && s.parentChannel?.channel_name ? `/${f.is_group ? 'g' : 'u'}/${f.feed_name}/${s.parentChannel.channel_name}/${s.post_id}` : null
+					});
+				}
+				for (const p of unlinked) {
+					const cid = (p.dataValues || p).channel_id;
+					const siblings = (sibsByChannel[cid] || []).slice(0, 5);
+					if (p.dataValues) p.dataValues.next_lessons = siblings;
+					else p.next_lessons = siblings;
+				}
+			}
+		}
 		return res.status(200).json({ success: true, posts: posts, status: status, message: message });
 	} catch (error) {
 		console.error(new Date().toISOString(), '/channel_posts error:', error);

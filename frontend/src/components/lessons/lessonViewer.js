@@ -1,5 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { FaCheck, FaLock, FaRedo, FaTimes, FaTrophy } from 'react-icons/fa';
+import { useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { AuthContext } from '../authContext';
+import { FaArrowRight, FaCheck, FaComments, FaLock, FaRedo, FaTimes, FaTrophy } from 'react-icons/fa';
+import LessonChat from './lessonChat';
 import { BarChart, Bar, LineChart, Line, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts';
 import mermaid from 'mermaid';
 import katex from 'katex';
@@ -397,7 +400,45 @@ const SectionRenderer = ({ sections, lessonTitle, answers, setAnswers, writtenAn
     );
 };
 
-const LessonContent = ({ lessonContent, postId }) => {
+const LessonContent = ({ lessonContent, postId, channelId, feedId, initialChatMessages, nextLessons: nextLessonsProp }) => {
+    const { user } = useContext(AuthContext) || {};
+    const navigate = useNavigate();
+    const [generatingNode, setGeneratingNode] = useState(null);
+    const [showChat, setShowChat] = useState(false);
+    const [chatMessages, setChatMessages] = useState(initialChatMessages || []);
+    useEffect(() => {
+        if (initialChatMessages?.length && chatMessages.length === 0) {
+            setChatMessages(initialChatMessages);
+        }
+    }, [initialChatMessages]);
+    const chatToggleRef = useRef(null);
+    const handleChatToggle = useCallback(() => {
+        if (showChat && chatMessages.length >= 2) {
+            fetch('/api/lesson_chat/save_insight', {
+                method: 'POST',
+                credentials: 'include',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    post_id: postId || null,
+                    feed_id: feedId || null,
+                    channel_id: channelId || null,
+                    conversation: chatMessages.map(m => ({ role: m.role, content: m.content })),
+                    section_title: null
+                })
+            }).catch(() => {});
+        }
+        const btn = chatToggleRef.current;
+        const prevY = btn?.getBoundingClientRect().top;
+        setShowChat(prev => {
+            requestAnimationFrame(() => {
+                if (btn && prevY != null) {
+                    const newY = btn.getBoundingClientRect().top;
+                    window.scrollBy(0, newY - prevY);
+                }
+            });
+            return !prev;
+        });
+    }, [showChat, chatMessages, postId, feedId, channelId]);
     const [answers, setAnswers] = useState({});
     const [score, setScore] = useState(0);
     const [writtenAnswers, setWrittenAnswers] = useState({});
@@ -419,35 +460,27 @@ const LessonContent = ({ lessonContent, postId }) => {
     const [progressLoaded, setProgressLoaded] = useState(!isCourse);
     const partTopRef = useRef(null);
 
-    console.log('[LessonContent] render — isCourse:', isCourse, 'postId:', postId, 'currentPart:', currentPart, 'progressLoaded:', progressLoaded, 'partsKeys:', Object.keys(parts), 'completedParts:', completedParts);
 
     // Load course progress on mount, then load the current part if needed
     useEffect(() => {
-        console.log('[LessonContent] progress effect — isCourse:', isCourse, 'postId:', postId);
         if (!isCourse || !postId) {
-            console.log('[LessonContent] progress effect SKIPPED — isCourse:', isCourse, 'postId:', postId);
             return;
         }
         const loadProgress = async () => {
             try {
-                console.log('[LessonContent] fetching /course_progress/' + postId);
                 const { data } = await api.get(`/course_progress/${postId}`);
-                console.log('[LessonContent] progress API response:', JSON.stringify(data.progress));
                 if (data.success && data.progress) {
                     const savedPart = data.progress.current_part || 1;
-                    console.log('[LessonContent] setting currentPart to:', savedPart, 'completedParts:', data.progress.completed_parts);
                     setCurrentPart(savedPart);
                     setCompletedParts(data.progress.completed_parts || []);
                     setPartScores(data.progress.part_scores || {});
                     setFinalTestScore(data.progress.final_test_score || null);
                     setIsCompleted(data.progress.is_completed || false);
 
-                    console.log('[LessonContent] savedPart:', savedPart, 'lessonContent parts keys:', Object.keys(lessonContent?.parts || {}));
                 }
             } catch (err) {
                 console.error('Failed to load course progress:', err);
             } finally {
-                console.log('[LessonContent] setting progressLoaded = true');
                 setProgressLoaded(true);
             }
         };
@@ -465,7 +498,6 @@ const LessonContent = ({ lessonContent, postId }) => {
 
     useEffect(() => {
         if (!streaming || !postId) return;
-        console.log('[LessonContent] Streaming active — polling for remaining parts');
         const interval = setInterval(async () => {
             try {
                 const { data } = await api.get(`/lesson_content/${postId}`);
@@ -474,7 +506,6 @@ const LessonContent = ({ lessonContent, postId }) => {
                     if (lc.parts) setParts(lc.parts);
                     if (lc.final_test) setFinalTest(lc.final_test);
                     if (!lc._streaming) {
-                        console.log('[LessonContent] Streaming complete — all parts received');
                         setStreaming(false);
                         clearInterval(interval);
                     }
@@ -500,13 +531,32 @@ const LessonContent = ({ lessonContent, postId }) => {
         setShowResults(false);
     };
 
+    const nextLessons = nextLessonsProp || [];
+
+    const handleGenerateLesson = async (lesson) => {
+        if (!lesson.graph_id || !lesson.node_id) return;
+        setGeneratingNode(lesson.node_id);
+        try {
+            const res = await fetch(`/api/knowledge/${lesson.graph_id}/generate_lesson/${lesson.node_id}`, {
+                method: 'POST',
+                credentials: 'include',
+                headers: { 'Content-Type': 'application/json' }
+            });
+            const data = await res.json();
+            if (data.post_id) {
+                const channelUrl = lesson.channel_url || '/' + window.location.pathname.split('/').slice(1, 4).join('/');
+                navigate(`${channelUrl}/${data.post_id}`);
+            }
+        } catch {}
+        setGeneratingNode(null);
+    };
+
     // Course functions
     const loadPart = (partNumber) => {
         return parts[String(partNumber)] || null;
     };
 
     const navigateToPart = (partNumber) => {
-        console.log('[LessonContent] navigateToPart:', partNumber, 'hasPart:', !!parts[String(partNumber)]);
         setViewingFinalTest(false);
         setAnswers({});
         setWrittenAnswers({});
@@ -526,17 +576,14 @@ const LessonContent = ({ lessonContent, postId }) => {
     };
 
     const completePart = async (partNumber, partScore, partTotal) => {
-        console.log('[LessonContent] completePart called — partNumber:', partNumber, 'score:', partScore, '/', partTotal);
         const newCompleted = [...completedParts];
         if (!newCompleted.includes(partNumber)) newCompleted.push(partNumber);
         setCompletedParts(newCompleted);
-        console.log('[LessonContent] completedParts after:', newCompleted);
 
         const newScores = { ...partScores, [String(partNumber)]: { score: partScore, total: partTotal } };
         setPartScores(newScores);
 
         const nextPart = partNumber < lessonContent.part_count ? partNumber + 1 : partNumber;
-        console.log('[LessonContent] saving progress — nextPart:', nextPart, 'completedPart:', partNumber);
         try {
             const { data } = await api.post('/update_course_progress', {
                 postId,
@@ -544,7 +591,6 @@ const LessonContent = ({ lessonContent, postId }) => {
                 completedPart: partNumber,
                 partScore: { score: partScore, total: partTotal }
             });
-            console.log('[LessonContent] update_course_progress response:', JSON.stringify(data));
         } catch (err) {
             console.error('Failed to update progress:', err);
         }
@@ -606,8 +652,65 @@ const LessonContent = ({ lessonContent, postId }) => {
                                     <span>Redo lesson</span>
                                 </button>
                             </div>
+                            {nextLessons.length > 0 && (
+                                <div className="lesson-next-options">
+                                    <h3>Continue learning</h3>
+                                    <div className="lesson-next-list">
+                                        {nextLessons.map(lesson => {
+                                            const isGenerating = generatingNode === lesson.node_id || lesson.is_generating;
+                                            const hasLesson = !!lesson.post_id;
+                                            return (
+                                                <button
+                                                    key={lesson.node_id}
+                                                    className={`lesson-next-item${!hasLesson ? ' lesson-next-generate' : ''}`}
+                                                    disabled={isGenerating}
+                                                    onClick={() => hasLesson ? navigate(lesson.url) : handleGenerateLesson(lesson)}
+                                                >
+                                                    <div className="lesson-next-info">
+                                                        <span className="lesson-next-title">{lesson.title}</span>
+                                                        {lesson.description && (
+                                                            <span className="lesson-next-desc">{lesson.description}</span>
+                                                        )}
+                                                    </div>
+                                                    {isGenerating
+                                                        ? <span className="lesson-next-generating">Building lesson...</span>
+                                                        : hasLesson
+                                                            ? <FaArrowRight className="lesson-next-arrow" />
+                                                            : <span className="lesson-next-badge">Create lesson</span>
+                                                    }
+                                                </button>
+                                            );
+                                        })}
+                                    </div>
+                                </div>
+                            )}
                         </div>
                     </div>
+                )}
+
+                {user?.has_membership && (
+                    <>
+                        <button
+                            ref={chatToggleRef}
+                            className={`lesson-chat-toggle${showChat ? ' active' : ''}`}
+                            onClick={() => handleChatToggle()}
+                        >
+                            <FaComments />
+                            <span>{showChat ? 'Close tutor' : 'Ask tutor'}</span>
+                        </button>
+                        {showChat && (
+                            <LessonChat
+                                messages={chatMessages}
+                                setMessages={setChatMessages}
+                                lessonTitle={lessonContent?.title}
+                                sectionTitle={null}
+                                sectionContent={sections.filter(s => s.type === 'content').map(s => s.text).join('\n').slice(0, 2000)}
+                                postId={postId}
+                                channelId={channelId}
+                                feedId={feedId}
+                            />
+                        )}
+                    </>
                 )}
             </div>
         );
@@ -759,6 +862,38 @@ const LessonContent = ({ lessonContent, postId }) => {
                                         <span>Complete course</span>
                                     </button>
                                 </div>
+                                {nextLessons.length > 0 && (
+                                    <div className="lesson-next-options">
+                                        <h3>Continue learning</h3>
+                                        <div className="lesson-next-list">
+                                            {nextLessons.map(lesson => {
+                                                const isGenerating = generatingNode === lesson.node_id || lesson.is_generating;
+                                                const hasLesson = !!lesson.post_id;
+                                                return (
+                                                    <button
+                                                        key={lesson.node_id}
+                                                        className={`lesson-next-item${!hasLesson ? ' lesson-next-generate' : ''}`}
+                                                        disabled={isGenerating}
+                                                        onClick={() => hasLesson ? navigate(lesson.url) : handleGenerateLesson(lesson)}
+                                                    >
+                                                        <div className="lesson-next-info">
+                                                            <span className="lesson-next-title">{lesson.title}</span>
+                                                            {lesson.description && (
+                                                                <span className="lesson-next-desc">{lesson.description}</span>
+                                                            )}
+                                                        </div>
+                                                        {isGenerating
+                                                            ? <span className="lesson-next-generating">Building lesson...</span>
+                                                            : hasLesson
+                                                                ? <FaArrowRight className="lesson-next-arrow" />
+                                                                : <span className="lesson-next-badge">Get lesson</span>
+                                                        }
+                                                    </button>
+                                                );
+                                            })}
+                                        </div>
+                                    </div>
+                                )}
                             </div>
                         </div>
                     )}
@@ -857,6 +992,30 @@ const LessonContent = ({ lessonContent, postId }) => {
                         assessing={assessing} setAssessing={setAssessing}
                         score={score} setScore={setScore}
                     />
+                </>
+            )}
+
+            {user?.has_membership && (
+                <>
+                    <button
+                        className={`lesson-chat-toggle${showChat ? ' active' : ''}`}
+                        onClick={() => handleChatToggle()}
+                    >
+                        <FaComments />
+                        <span>{showChat ? 'Close tutor' : 'Ask tutor'}</span>
+                    </button>
+                    {showChat && (
+                        <LessonChat
+                            messages={chatMessages}
+                            setMessages={setChatMessages}
+                            lessonTitle={lessonContent?.title}
+                            sectionTitle={currentPartData?.title || null}
+                            sectionContent={currentSections?.filter(s => s.type === 'content').map(s => s.text).join('\n').slice(0, 2000)}
+                            postId={postId}
+                            channelId={channelId}
+                            feedId={feedId}
+                        />
+                    )}
                 </>
             )}
         </div>

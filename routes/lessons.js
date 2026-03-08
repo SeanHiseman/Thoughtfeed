@@ -586,6 +586,7 @@ router.post('/generate_lesson', authenticateCheck, fileUpload.single('attachment
             log(`Course mode (streaming): ${partCount} parts, ${sectionCount} sections/part, detail: ${paragraphLength}`);
 
             const systemPrompt = `Generate educational JSON courses. ${difficulty} difficulty. Body: ${paragraphLength}, plain text, no markdown. ${quizWrittenRule}
+Use LaTeX for ALL mathematical notation, symbols, variables, and equations — never write them as plain text. Use $...$ for inline math (e.g. $R_{\\star}$, $v_{\\max}$, $E = mc^2$) and $$...$$ for standalone equations.
 ${STRUCTURE_RULES}
 ${visualMixDoc}
 ${sectionTypesDoc}
@@ -804,6 +805,7 @@ You MUST follow the exact structure in the user message — do not add or remove
             log(`Using model: ${lessonModel}, sections: ${sectionCount}, detail: ${paragraphLength}`);
 
             const systemPrompt = `Generate educational JSON lessons. ${difficulty} difficulty. Body: ${paragraphLength}, plain text, no markdown. ${quizWrittenRule}
+Use LaTeX for ALL mathematical notation, symbols, variables, and equations — never write them as plain text. Use $...$ for inline math (e.g. $R_{\\star}$, $v_{\\max}$, $E = mc^2$) and $$...$$ for standalone equations.
 ${STRUCTURE_RULES}
 ${visualMixDoc}
 ${sectionTypesDoc}${attachmentInstruction}`;

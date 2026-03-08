@@ -427,7 +427,7 @@ const ContentWidget = ({ canRemove = false, display = false, feed, isDraft = fal
 						<span>{showFullLesson ? 'Show less' : 'Show more'}</span>
 					</button>
 					<div className={`lesson-clip ${showFullLesson ? 'lesson-clip-expanded' : ''}`}>
-						<LessonContent lessonContent={post.lesson_content} postId={post.post_id} />
+						<LessonContent lessonContent={post.lesson_content} postId={post.post_id} channelId={post.channel_id} feedId={post.poster_id} initialChatMessages={post.chat_messages} nextLessons={post.next_lessons} />
 						{!showFullLesson && <div className="lesson-clip-fade" />}
 					</div>
 				</div>
@@ -494,7 +494,7 @@ const ContentWidget = ({ canRemove = false, display = false, feed, isDraft = fal
 				</div>
 			</div>
 			)}
-			<div className="content-metadata">
+			<div className={`content-metadata${!post?.poster_id ? ' no-poster' : ''}`}>
 				{!isDraft && !!post?.poster_id && (
 					<div className="feed-info">
 						<Link className="feed-link" onClick={() => incrementViews(post?.post_id)} to={display ? '/welcome' : `/u/${post?.poster?.feed_name}`}>
@@ -537,20 +537,6 @@ const ContentWidget = ({ canRemove = false, display = false, feed, isDraft = fal
 								</button>
 							</div>
 						)}
-					</div>
-				)}
-				{!isDraft && !display && !sharedPost && (
-					<div className="post-button-group reply-buttons">
-						<button className="large-icon" data-content-id={post?.post_id} onClick={() => {
-							if (showAsParent) {
-								navigate(`/${urlPrefix}/${post?.parentChannel?.feed?.feed_name}/${post?.parentChannel?.channel_name}/${post?.post_id}`);
-							} else {
-								toggleReplies();
-							}
-						}} title={showAsParent ? "View Replies" : showReplies ? "Close Replies" : "Show Replies"}>
-							{showReplies && !showAsParent ? <FaCommentSlash /> : <FaComments />}
-							<p className="small-text" id={`reply-count-${post?.post_id}`}>{post?.replies}</p>
-						</button>
 					</div>
 				)}
 				{!sharedPost && isAuthenticated && (post?.poster_id === viewer?.feed_id || canRemoveState) && !showAsParent && (
@@ -618,6 +604,20 @@ const ContentWidget = ({ canRemove = false, display = false, feed, isDraft = fal
 								)}
 							</div>
 						)}
+					</div>
+				)}
+				{!isDraft && !display && !sharedPost && (
+					<div className="post-button-group reply-buttons">
+						<button className="large-icon" data-content-id={post?.post_id} onClick={() => {
+							if (showAsParent) {
+								navigate(`/${urlPrefix}/${post?.parentChannel?.feed?.feed_name}/${post?.parentChannel?.channel_name}/${post?.post_id}`);
+							} else {
+								toggleReplies();
+							}
+						}} title={showAsParent ? "View Replies" : showReplies ? "Close Replies" : "Show Replies"}>
+							{showReplies && !showAsParent ? <FaCommentSlash /> : <FaComments />}
+							<p className="small-text" id={`reply-count-${post?.post_id}`}>{post?.replies}</p>
+						</button>
 					</div>
 				)}
 				{!sharedPost && !isDraft && isAuthenticated && (

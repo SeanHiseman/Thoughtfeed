@@ -45,12 +45,9 @@ const FeedHome = () => {
     const { rightClasses, updateFeeds, closeDrawers, mobileOpen } = useOutletContext();
     const [showChannelForm, setShowChannelForm] = useState(false);
     const [showLessonModal, setShowLessonModal] = useState(false);
-    const [topicGraph, setTopicGraph] = useState(null);
-    const [topicGraphLoading, setTopicGraphLoading] = useState(false);
+    const [knowledgeGraphs, setKnowledgeGraphs] = useState(null);
     const [showKnowledgeGraph, setShowKnowledgeGraph] = useState(false);
-    const [graphData, setGraphData] = useState(null);
-    const [graphProgress, setGraphProgress] = useState({});
-    const [graphDataLoading, setGraphDataLoading] = useState(false);
+    const [topicGraphLoading, setTopicGraphLoading] = useState(false);
     const [showPostForm, setShowPostForm] = useState(false);
     const [showDeleteConfirm, setShowDeleteConfirm] = useState(false)
     const [pendingDeleteAction, setPendingDeleteAction] = useState(null)
@@ -530,25 +527,23 @@ const FeedHome = () => {
         }
     };
 
-    //Fetch knowledge graph for the current topic
+    // Knowledge graph for the current topic (from pre-loaded knowledgeGraphs)
+    const topicGraph = knowledgeGraphs?.[channelRender?.channel_id] || null;
+    const graphProgress = topicGraph?.progress || {};
+    const setGraphProgress = (updater) => {
+        setKnowledgeGraphs(prev => {
+            if (!prev || !channelRender?.channel_id) return prev;
+            const key = channelRender.channel_id;
+            const current = prev[key];
+            if (!current) return prev;
+            const newProgress = typeof updater === 'function' ? updater(current.progress || {}) : updater;
+            return { ...prev, [key]: { ...current, progress: newProgress } };
+        });
+    };
+
     useEffect(() => {
         setShowKnowledgeGraph(false);
-        setGraphData(null);
-        setGraphProgress({});
-        if (!feed?.is_group || !channelRender?.channel_id) {
-            setTopicGraph(null);
-            return;
-        }
-        const fetchTopicGraph = async () => {
-            try {
-                const res = await api.get(`/knowledge/topic/${channelRender.channel_id}`);
-                setTopicGraph(res.data?.graph || null);
-            } catch {
-                setTopicGraph(null);
-            }
-        };
-        fetchTopicGraph();
-    }, [channelRender?.channel_id, feed?.is_group]);
+    }, [channelRender?.channel_id]);
 
     const generateTopicGraph = async () => {
         if (!channelRender?.channel_id) return;
@@ -556,7 +551,38 @@ const FeedHome = () => {
         try {
             const res = await api.post('/knowledge/create', { channel_id: channelRender.channel_id });
             if (res.data?.graph_id) {
-                setTopicGraph({ graph_id: res.data.graph_id, title: res.data.title });
+                // Fetch the full graph data and add to knowledgeGraphs state
+                const graphRes = await api.get(`/knowledge/${res.data.graph_id}`);
+                if (graphRes.data.success) {
+                    setKnowledgeGraphs(prev => ({
+                        ...prev,
+                        [channelRender.channel_id]: {
+                            graph_id: res.data.graph_id,
+                            title: res.data.title,
+                            description: res.data.description,
+                            node_count: graphRes.data.graph.nodes?.length || 0,
+                            nodes: graphRes.data.graph.nodes,
+                            progress: graphRes.data.progress || {}
+                        }
+                    }));
+                    // Update localStorage cache
+                    const cached = localStorage.getItem(`feedChannels_${feed?.feed_id}`);
+                    if (cached) {
+                        const parsed = JSON.parse(cached);
+                        parsed.knowledgeGraphs = {
+                            ...parsed.knowledgeGraphs,
+                            [channelRender.channel_id]: {
+                                graph_id: res.data.graph_id,
+                                title: res.data.title,
+                                description: res.data.description,
+                                node_count: graphRes.data.graph.nodes?.length || 0,
+                                nodes: graphRes.data.graph.nodes,
+                                progress: graphRes.data.progress || {}
+                            }
+                        };
+                        localStorage.setItem(`feedChannels_${feed?.feed_id}`, JSON.stringify(parsed));
+                    }
+                }
             }
         } catch (error) {
             setFeedErrorMessage(error.response?.data?.error || 'Failed to generate knowledge graph');
@@ -566,27 +592,8 @@ const FeedHome = () => {
         }
     };
 
-    const toggleKnowledgeGraph = async () => {
-        if (showKnowledgeGraph) {
-            setShowKnowledgeGraph(false);
-            return;
-        }
-        setShowKnowledgeGraph(true);
-        if (graphData?.graph_id === topicGraph?.graph_id) return;
-        setGraphDataLoading(true);
-        try {
-            const res = await api.get(`/knowledge/${topicGraph.graph_id}`);
-            if (res.data.success) {
-                setGraphData(res.data.graph);
-                setGraphProgress(res.data.progress || {});
-            }
-        } catch (error) {
-            setFeedErrorMessage('Failed to load knowledge graph');
-            setTimeout(() => setFeedErrorMessage(''), 3000);
-            setShowKnowledgeGraph(false);
-        } finally {
-            setGraphDataLoading(false);
-        }
+    const toggleKnowledgeGraph = () => {
+        setShowKnowledgeGraph(prev => !prev);
     };
 
     //Toggles display of create channel form after button is pressed
@@ -677,16 +684,13 @@ const FeedHome = () => {
         if (showKnowledgeGraph) {
             return (
                 <div className="channel-feed" style={{ alignItems: 'stretch' }}>
-                    {isMobile() && graphData && (
+                    {isMobile() && topicGraph && (
                         <div className="graph-viewer-header">
-                            <h2>{graphData.title}</h2>
-                            {graphData.description && <p className="graph-subtitle">{graphData.description}</p>}
+                            <h2>{topicGraph.title}</h2>
+                            {topicGraph.description && <p className="graph-subtitle">{topicGraph.description}</p>}
                         </div>
                     )}
-                    {graphDataLoading
-                        ? <div className="knowledge-loading">Loading graph...</div>
-                        : graphData && <GraphViewer graph={graphData} progress={graphProgress} setProgress={setGraphProgress} feedName={feed_name} channelName={channel_name} onNavigate={() => setShowKnowledgeGraph(false)} />
-                    }
+                    {topicGraph && <GraphViewer graph={topicGraph} progress={graphProgress} setProgress={setGraphProgress} feedName={feed_name} channelName={channel_name} onNavigate={() => setShowKnowledgeGraph(false)} />}
                 </div>
             );
         }
@@ -995,7 +999,7 @@ const FeedHome = () => {
                         )
                     )}
                     {feed?.is_group && (
-                        <ChannelList canReorder={isAdmin} channels={channels} feedId={feed?.feed_id} feedName={feed?.feed_name} isChat={false} isGroup={feed?.is_group} setChannels={setChannels} />
+                        <ChannelList canReorder={isAdmin} channels={channels} feedId={feed?.feed_id} feedName={feed?.feed_name} isChat={false} isGroup={feed?.is_group} setChannels={setChannels} setKnowledgeGraphs={setKnowledgeGraphs} />
                     )}
                 </SwipeableAside>
             ) : (

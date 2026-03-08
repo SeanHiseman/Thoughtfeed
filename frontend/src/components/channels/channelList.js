@@ -43,7 +43,7 @@ const SortableFeedChannelItem = ({ channel, id, url }) => {
 	);
 };
 
-const ChannelList = ({ canReorder = false, channels, feedId, feedName, isChat, isGroup, isSaved, setChannels }) => {
+const ChannelList = ({ canReorder = false, channels, feedId, feedName, isChat, isGroup, isSaved, setChannels, setKnowledgeGraphs }) => {
 	const [errorMessage, setErrorMessage] = useState('');
 	const location = useLocation();
 	const { state: unreadState } = useContext(UnreadContext);
@@ -56,17 +56,29 @@ const ChannelList = ({ canReorder = false, channels, feedId, feedName, isChat, i
 				//Check localStorage first
 				const cached = localStorage.getItem(`feedChannels_${feedId}`);
 				if (cached) {
-					const channels = JSON.parse(cached);
-					setChannels(channels);
-					return; //Return so /get_feed_channels is not called
+					const parsed = JSON.parse(cached);
+					console.log('[ChannelList] cache hit, knowledgeGraphs:', parsed.knowledgeGraphs);
+					// If this is a group feed and cache lacks knowledgeGraphs, re-fetch from API
+					if (isGroup && setKnowledgeGraphs && !parsed.knowledgeGraphs) {
+						// fall through to API fetch below
+					} else {
+						setChannels(parsed.channels || parsed);
+						if (parsed.knowledgeGraphs && setKnowledgeGraphs) setKnowledgeGraphs(parsed.knowledgeGraphs);
+						return;
+					}
 				}
 				//Fetch from API as backup if localStorage is empty
 				const response = await api.get(`/get_feed_channels/${feedId}`);
+				console.log('[ChannelList] API response knowledgeGraphs:', response.data.knowledgeGraphs);
 				if (response.data.success) {
 					const channels = response.data?.channels || [];
 					setChannels(channels);
-					//Cache channels in localStorage for next time
-					localStorage.setItem(`feedChannels_${feedId}`, JSON.stringify(channels));
+					if (response.data.knowledgeGraphs && setKnowledgeGraphs) setKnowledgeGraphs(response.data.knowledgeGraphs);
+					//Cache channels + knowledge graphs in localStorage
+					localStorage.setItem(`feedChannels_${feedId}`, JSON.stringify({
+						channels,
+						knowledgeGraphs: response.data.knowledgeGraphs || null
+					}));
 				} else {
 					setErrorMessage(response.data?.message || 'Error getting channels');
 					setChannels([]);
@@ -112,7 +124,7 @@ const ChannelList = ({ canReorder = false, channels, feedId, feedName, isChat, i
 			setTimeout(() => { setErrorMessage(''); }, 5000);
 			setChannels([]);
 		}
-	}, [feedId, feedName, isChat, setChannels, viewer?.feed_id]);
+	}, [feedId, feedName, isChat, isGroup, setChannels, setKnowledgeGraphs, viewer?.feed_id]);
 
 	useEffect(() => {
 		getFeedChannels();

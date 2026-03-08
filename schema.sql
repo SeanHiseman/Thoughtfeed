@@ -491,4 +491,27 @@ CREATE TABLE user_node_progress (
     INDEX idx_unp_user_graph (user_id, graph_id)
 ) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
+CREATE TABLE learning_insights (
+    insight_id VARCHAR(36) PRIMARY KEY,
+    user_id VARCHAR(36) NOT NULL,
+    post_id VARCHAR(36) NULL,
+    feed_id VARCHAR(36) NULL,
+    channel_id VARCHAR(36) NULL,
+    summary TEXT NOT NULL,
+    section_title VARCHAR(200) NULL,
+    created_at DATETIME(3) DEFAULT CURRENT_TIMESTAMP(3),
+    INDEX idx_li_user (user_id),
+    INDEX idx_li_user_channel (user_id, channel_id),
+    INDEX idx_li_user_post (user_id, post_id)
+);
+
+CREATE TABLE lesson_conversations (                                                                                                                                                                                                conversation_id VARCHAR(36) PRIMARY KEY,
+    user_id VARCHAR(36) NOT NULL,                                                                                                                                                                                            
+    post_id VARCHAR(36) NULL,
+    channel_id VARCHAR(36) NULL,
+    messages LONGTEXT NOT NULL,
+    updated_at DATETIME(3) DEFAULT CURRENT_TIMESTAMP(3),
+    UNIQUE INDEX idx_lc_user_post (user_id, post_id)
+);
+
 SET FOREIGN_KEY_CHECKS = 1;

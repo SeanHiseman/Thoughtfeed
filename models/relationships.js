@@ -3,6 +3,8 @@ import { DeepFeeds, DeepFeedContent, Feeds, FeedChannels, FeedChannelMessages, F
 import { KnowledgeGraphs, KnowledgeNodes, UserNodeProgress } from "./knowledgeGraph.js";
 import { Chats, ConnectRequests, Connections, FeedChats, Messages } from "./messages.js";
 import { Feedback, Users } from "./users.js";
+import { LearningInsights } from "./learningInsights.js";
+import { LessonConversations } from "./lessonConversations.js";
 import { Lessons } from "./lessons.js";
 
 Users.hasMany(Feeds, { foreignKey: 'feed_owner' });
@@ -129,6 +131,15 @@ Lessons.hasMany(KnowledgeNodes, { foreignKey: 'lesson_id', as: 'nodes' });
 Lessons.hasMany(CourseProgress, { foreignKey: 'lesson_id', as: 'lessonProgress', onDelete: 'CASCADE' });
 CourseProgress.belongsTo(Lessons, { foreignKey: 'lesson_id', as: 'lesson' });
 
+Users.hasMany(LessonConversations, { foreignKey: 'user_id', as: 'lessonConversations', onDelete: 'CASCADE' });
+LessonConversations.belongsTo(Users, { foreignKey: 'user_id' });
+LessonConversations.belongsTo(Posts, { foreignKey: 'post_id', as: 'post' });
+
+Users.hasMany(LearningInsights, { foreignKey: 'user_id', as: 'insights', onDelete: 'CASCADE' });
+LearningInsights.belongsTo(Users, { foreignKey: 'user_id' });
+LearningInsights.belongsTo(FeedChannels, { foreignKey: 'channel_id', as: 'topic' });
+LearningInsights.belongsTo(Posts, { foreignKey: 'post_id', as: 'post' });
+
 export {
     Chats,
     ConnectRequests,
@@ -146,6 +157,8 @@ export {
     FollowRequests,
     KnowledgeGraphs,
     KnowledgeNodes,
+    LearningInsights,
+    LessonConversations,
     Lessons,
     Messages,
     Posts,

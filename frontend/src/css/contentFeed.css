@@ -105,7 +105,7 @@
     align-items: center;
     display: grid;
     font-size: var(--medium-text);
-    grid-template-areas: "user channel spacer votes replies actions save views date";
+    grid-template-areas: "user channel spacer votes actions replies save views date";
     grid-template-columns: minmax(0, auto) minmax(0, auto) 1fr minmax(0, auto) minmax(0, auto) minmax(0, auto) minmax(0, auto) minmax(0, auto) minmax(0, auto);
     gap: 1rem;
     margin: var(--small-margin);
@@ -129,14 +129,15 @@
 }
 .content-metadata .vote-container {
     grid-area: votes;
-    margin-right: calc(2 * var(--xl-margin));
+    justify-self: center;
 }
 .content-metadata .post-button-group.reply-buttons {
     grid-area: replies;
-    justify-self: center;
+    justify-self: end;
 }
 .content-metadata .post-button-group.options-buttons {
     grid-area: actions;
+    justify-self: start;
 }
 .content-metadata .post-button-group.save-share-buttons {
     grid-area: save;
@@ -441,30 +442,29 @@
         display: grid;
         gap: var(--small-margin) var(--tiny-margin);
         grid-template-areas:
-            "user user votes replies"
-            "actions actions save save"
+            "user user votes actions"
+            "replies replies save save"
             "channel views views date";
         grid-template-columns: minmax(0, auto) auto auto auto;
         margin-bottom: 0;
     }
-    /* Row 1: user, votes, replies */
+    /* Row 1: user, votes, actions */
     .content-metadata .feed-info {
         grid-area: user;
         min-width: 0;
     }
     .content-metadata .vote-container {
         grid-area: votes;
-        justify-self: end;
+        justify-self: center;
         margin-right: 0;
     }
     .content-metadata .post-button-group.reply-buttons {
         grid-area: replies;
-        justify-self: end;
+        justify-self: start;
     }
-    /* Row 2: options, save/repost/quote/share */
     .content-metadata .post-button-group.options-buttons {
         grid-area: actions;
-        justify-self: start;
+        justify-self: end;
     }
     .content-metadata .post-button-group.save-share-buttons {
         grid-area: save;
@@ -484,6 +484,12 @@
     .content-metadata .date-container {
         grid-area: date;
         justify-self: end;
+    }
+    .content-metadata.no-poster {
+        grid-template-areas:
+            "votes . replies . actions save"
+            "channel channel channel views views date";
+        grid-template-columns: auto 1fr auto 1fr auto auto;
     }
     .content-metadata .external-link {
         grid-area: channel;
