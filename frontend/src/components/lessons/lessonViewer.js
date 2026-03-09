@@ -47,6 +47,20 @@ const MathText = ({ text }) => {
 
 const CHART_COLORS = ['#5cb832', '#6a9eff', '#e89b3e', '#a855f7', '#ef4444', '#06b6d4', '#f97316', '#ec4899'];
 
+// Strip characters that break the Mermaid parser from inside node labels
+const sanitizeMermaid = (source) => {
+    if (!source) return source;
+    // Replace content inside [...] node labels — remove parentheses, commas, special chars
+    return source.replace(/\[([^\]\[]*)\]/g, (_, inner) =>
+        '[' + inner
+            .replace(/[()[\]{}]/g, '')   // remove bracket-like chars
+            .replace(/,/g, ' -')         // commas → dash
+            .replace(/[^\x20-\x7E]/g, '') // non-ASCII
+            .replace(/\s+/g, ' ')
+            .trim() + ']'
+    );
+};
+
 const MermaidDiagram = ({ chart }) => {
     const containerRef = useRef(null);
     const [svg, setSvg] = useState('');
@@ -57,13 +71,14 @@ const MermaidDiagram = ({ chart }) => {
         let cancelled = false;
         const renderDiagram = async () => {
             const id = `mermaid-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+            const sanitized = sanitizeMermaid(chart);
             try {
-                const { svg: renderedSvg } = await mermaid.render(id, chart);
+                const { svg: renderedSvg } = await mermaid.render(id, sanitized);
                 if (!cancelled) setSvg(renderedSvg);
             } catch (err) {
                 // Mermaid injects error elements into the DOM on failure — clean them up
                 document.querySelectorAll(`[id*="${id}"]`).forEach(el => el.remove());
-                console.error('[MermaidDiagram] render failed:', err?.message || err, '\nChart source:\n', chart);
+                console.error('[MermaidDiagram] render failed:', err?.message || err, '\nSanitized source:\n', sanitized);
                 if (!cancelled) setError('Failed to render diagram');
             }
         };

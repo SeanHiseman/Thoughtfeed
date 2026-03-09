@@ -41,7 +41,7 @@ const SECTION_TYPES_DOC = `Section types (JSON schemas):
 - written: {"type":"written","question":"...","expected_answer":"..."} — focused, 1-3 sentence answers
 - chart: {"type":"chart","chart_type":"bar|line|pie","title":"...","data":[5-10 objects with real data],"xKey":"name","dataKeys":["value"],"xLabel":"X axis label","yLabel":"Y axis label","source":"Source name","sourceUrl":"https://..."} — use realistic numbers, never placeholders; always include xLabel and yLabel for bar/line charts; always include source and sourceUrl citing where the data comes from
 - diagram: {"type":"diagram","title":"...","mermaid":"graph TD\\n A[...]-->B[...]"} — simple graph TD/LR, 4-8 nodes; node labels must use ASCII only — NO Unicode, symbols (★✦°²), subscripts, superscripts, parentheses with operators, or LaTeX; use plain words only (e.g. "Rp/Rstar" not "(Rp/R★)²")
-- interactive: {"type":"interactive","title":"...","description":"detailed build spec: concept, interactions, visuals, formulas","html":null} — max 1 per lesson/part, only for technical/quantitative topics
+- interactive: {"type":"interactive","title":"...","description":"Precise build spec — state exactly: (1) what is visible on load with concrete initial values/data, (2) what the user can interact with and how it changes the display, (3) any formulas or algorithms to implement accurately","html":null} — max 1 per lesson/part, only for technical/quantitative topics where hands-on exploration adds real value
 - video: {"type":"video","search_query":"YouTube search phrase","title":"...","alt":"...","videoId":null}`;
 
 const VISUAL_MIX_DOC = `Visuals are optional — only include them when they genuinely add value. Add a video if one would meaningfully help the learner. Add a chart only if real comparative or trend data exists and a chart communicates it better than text. Add a diagram only if a process or structure benefits from visual representation. Add an interactive only for technical/quantitative concepts that benefit from hands-on exploration (max 1). Never include a visual just to fill space. Vary section order — avoid rigid patterns. Start with content, never a question.`;
@@ -127,7 +127,7 @@ const resolveAllSections = async (sections, lessonTitle) => {
         }
         if (section.type === 'interactive' && !section.html) {
             try {
-                const userPrompt = `Lesson: "${lessonTitle || 'Untitled'}"\n\nBuild this interactive: ${section.title}\n\n${section.description}`;
+                const userPrompt = `Lesson: "${lessonTitle || 'Untitled'}"\n\nBuild this interactive: ${section.title}\n\n${section.description}\n\nREMINDER: The page must show a rich, fully-rendered initial state the instant it loads — never a blank canvas or empty frame.`;
                 console.log(`[resolveAll] Generating interactive "${section.title}" via Claude...`);
                 console.log(`[resolveAll] Interactive prompt: ${userPrompt}`);
                 const start = Date.now();
@@ -159,25 +159,24 @@ const resolveAllSections = async (sections, lessonTitle) => {
 
 const INTERACTIVE_SYSTEM_PROMPT = `You are an expert front-end developer building educational interactive mini-apps. You will receive a lesson title and a description of what to build. Generate a single, complete, self-contained HTML page that will be rendered inside an iframe.
 
-CRITICAL — your output MUST be working, bug-free code. Every button, slider, drag interaction, and visual must function correctly on first load. Test your logic mentally before writing — if a click handler references an element, make sure that element exists. If you draw on a canvas, make sure the canvas is sized. If you use requestAnimationFrame, make sure the loop is correct.
+CRITICAL — your output MUST be working, bug-free code. Every button, slider, drag interaction, and visual must function correctly on first load with zero user interaction required. The page must never appear blank or empty — something meaningful must be visible and drawn the instant it loads.
 
 Rules:
 - Return ONLY the raw HTML — no markdown fences, no explanation, no extra text. The response must start with <!DOCTYPE html> and end with </html>.
 - All CSS and JS must be inline (no external libraries, no CDN imports).
-- Design: dark background (#0f1117), light text (#ccc), subtle borders (#333), accent colors (#5cb832 green, #6a9eff blue, #f4a261 orange).
-- Use system-ui, sans-serif font. Polished UI: border-radius, subtle box-shadows, smooth transitions/animations.
-- Place ALL JavaScript in a single <script> tag at the end of <body>, wrapped in window.addEventListener('DOMContentLoaded', () => { ... }) to guarantee all elements exist before JS runs.
-- Query elements by ID (document.getElementById) rather than relying on DOM order. Give every interactive element a unique id.
-- For Canvas: set both the canvas element's width/height attributes AND its CSS size. Use getContext('2d') and verify it's not null.
-- For drag interactions: use pointer events (pointerdown/pointermove/pointerup) not mouse events, and add touch-action: none in CSS for draggable elements.
-- For sliders/inputs: use the 'input' event (not 'change') for real-time feedback.
-- If any state changes, re-render/redraw immediately — never leave the display out of sync with state.
-- Make it genuinely interactive — the user should be able to click, drag, type, or adjust controls and see immediate visual feedback.
-- Ensure the interactive is educational — it should help the user understand the concept, not just look pretty.
-- Use your judgement to determine the best UI approach: Canvas for simulations/visualizations, SVG for diagrams, DOM elements for forms/controls. Combine as needed.
-- Include clear labels, instructions, or a brief help hint so the user immediately knows how to interact.
-- If the description mentions formulas, algorithms, or data — implement them accurately. Correctness matters.
-- Keep the implementation focused and simple enough to work reliably. A simpler interactive that works perfectly is far better than an ambitious one that breaks.`;
+- Design: dark background (#0f1117), light text (#e0e0e0), subtle borders (#2a2a3a), accent colors (#5cb832 green, #6a9eff blue, #f4a261 orange). Polished UI: border-radius 8px+, subtle box-shadows, smooth transitions.
+- Use system-ui, sans-serif font throughout.
+- Place ALL JavaScript in a single <script> tag at the end of <body>, wrapped in window.addEventListener('DOMContentLoaded', () => { ... }).
+- Query elements by ID (document.getElementById). Give every interactive element a unique id.
+- CANVAS RULES: Set canvas width/height attributes explicitly (e.g. width="600" height="400"). Also set matching CSS width/height. Always call draw() or render() immediately after setup to show the initial state — never leave a canvas blank on load. If you use requestAnimationFrame, start the loop immediately.
+- SVG RULES: Set explicit width/height on the SVG element. Populate all SVG content in JS, not HTML, so it reflects initial state correctly.
+- For drag interactions: use pointer events (pointerdown/pointermove/pointerup) and touch-action: none.
+- For sliders/inputs: use the 'input' event for real-time feedback. Show current value next to every slider.
+- Whenever state changes, immediately redraw/update the display — never leave it out of sync.
+- The interactive must show a rich, complete initial state: meaningful data plotted, shapes drawn, labels visible — not an empty frame waiting for input.
+- Include a brief instruction line so the user knows what to do, but the visual must already be interesting before they touch anything.
+- Implement all formulas and algorithms accurately. If the description specifies data values or equations, use them exactly.
+- A focused interactive that works perfectly beats an ambitious one that breaks. Prioritise correctness and visual clarity.`;
 
 
 const LESSON_LENGTH_MAP = { Short: 3, Medium: 5, Long: 8 };
