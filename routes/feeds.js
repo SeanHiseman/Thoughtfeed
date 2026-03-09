@@ -653,9 +653,40 @@ router.delete('/delete_feed', standardLimiter, authenticateCheck, async (req, re
             await transaction.rollback();
             return res.status(404).json({ success: false, message: 'Feed not found' });
         }
-        await Feeds.destroy({ where: { feed_id: feedId }, transaction });
+
+        // Gather channel IDs for this feed
+        const channels = await FeedChannels.findAll({ where: { feed_id: feedId }, attributes: ['channel_id'], transaction });
+        const channelIds = channels.map(c => c.channel_id);
+
+        if (channelIds.length) {
+            // Gather post IDs across all channels
+            const posts = await Posts.findAll({ where: { channel_id: { [Op.in]: channelIds } }, attributes: ['post_id'], transaction });
+            const postIds = posts.map(p => p.post_id);
+
+            // Gather knowledge graph IDs for these channels
+            const graphs = await KnowledgeGraphs.findAll({ where: { topic_id: { [Op.in]: channelIds } }, attributes: ['graph_id'], transaction });
+            const graphIds = graphs.map(g => g.graph_id);
+
+            if (graphIds.length) {
+                await UserNodeProgress.destroy({ where: { graph_id: { [Op.in]: graphIds } }, transaction });
+                await KnowledgeNodes.destroy({ where: { graph_id: { [Op.in]: graphIds } }, transaction });
+                await KnowledgeGraphs.destroy({ where: { graph_id: { [Op.in]: graphIds } }, transaction });
+            }
+
+            if (postIds.length) {
+                await CourseProgress.destroy({ where: { post_id: { [Op.in]: postIds } }, transaction });
+                await SavedPosts.destroy({ where: { post_id: { [Op.in]: postIds } }, transaction });
+            }
+
+            await Posts.destroy({ where: { channel_id: { [Op.in]: channelIds } }, transaction });
+            await FeedChannelMessages.destroy({ where: { channel_id: { [Op.in]: channelIds } }, transaction });
+            await FeedChannels.destroy({ where: { feed_id: feedId }, transaction });
+        }
+
         await DeepFeedContent.destroy({ where: { content_id: feedId }, transaction });
+        await Feeds.destroy({ where: { feed_id: feedId }, transaction });
         await transaction.commit();
+
         const feedPhoto = feed.feed_photo;
         if (feedPhoto && !defaultImages.includes(feedPhoto)) {
             DeleteMedia(feedPhoto);

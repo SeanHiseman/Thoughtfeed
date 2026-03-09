@@ -39,13 +39,12 @@ const SECTION_TYPES_DOC = `Section types (JSON schemas):
 - content: {"type":"content","title":"...","body":"..."}
 - quiz: {"type":"quiz","question":"...","options":["A","B","C","D"],"correct":0,"explanation":"..."}
 - written: {"type":"written","question":"...","expected_answer":"..."} — focused, 1-3 sentence answers
-- chart: {"type":"chart","chart_type":"bar|line|pie","title":"...","data":[5-10 objects with real data],"xKey":"name","dataKeys":["value"],"xLabel":"X axis label","yLabel":"Y axis label"} — use realistic numbers, never placeholders; always include xLabel and yLabel for bar/line charts
-- image: {"type":"image","search_query":"3-5 Wikimedia keywords","title":"...","alt":"...","url":null}
+- chart: {"type":"chart","chart_type":"bar|line|pie","title":"...","data":[5-10 objects with real data],"xKey":"name","dataKeys":["value"],"xLabel":"X axis label","yLabel":"Y axis label","source":"Source name","sourceUrl":"https://..."} — use realistic numbers, never placeholders; always include xLabel and yLabel for bar/line charts; always include source and sourceUrl citing where the data comes from
 - diagram: {"type":"diagram","title":"...","mermaid":"graph TD\\n A[...]-->B[...]"} — simple graph TD/LR, 4-8 nodes; node labels must use ASCII only — NO Unicode, symbols (★✦°²), subscripts, superscripts, parentheses with operators, or LaTeX; use plain words only (e.g. "Rp/Rstar" not "(Rp/R★)²")
 - interactive: {"type":"interactive","title":"...","description":"detailed build spec: concept, interactions, visuals, formulas","html":null} — max 1 per lesson/part, only for technical/quantitative topics
 - video: {"type":"video","search_query":"YouTube search phrase","title":"...","alt":"...","videoId":null}`;
 
-const VISUAL_MIX_DOC = `Visual mix: include at least 1 image and 1 video per lesson/part. Add charts when data exists. Use diagrams for processes. Use interactive only for technical hands-on concepts (max 1). Vary section order — don't repeat content-then-quiz patterns. Start with content or a visual, never a question.`;
+const VISUAL_MIX_DOC = `Visuals are optional — only include them when they genuinely add value. Add a video if one would meaningfully help the learner. Add a chart only if real comparative or trend data exists and a chart communicates it better than text. Add a diagram only if a process or structure benefits from visual representation. Add an interactive only for technical/quantitative concepts that benefit from hands-on exploration (max 1). Never include a visual just to fill space. Vary section order — avoid rigid patterns. Start with content, never a question.`;
 
 const STRUCTURE_RULES = `Vary structure — avoid rigid patterns. Mix content, visuals, and questions in unique order. Always start with content or visual.`;
 
@@ -55,41 +54,12 @@ const sectionSchemaExamples = () => `{ "type": "content", "title": "...", "body"
 // Shared helpers
 // ============================================================
 
-const fetchWikimediaImage = async (query) => {
-    try {
-        const params = new URLSearchParams({
-            action: 'query',
-            generator: 'search',
-            gsrnamespace: '6',
-            gsrsearch: query,
-            gsrlimit: '5',
-            prop: 'imageinfo',
-            iiprop: 'url|extmetadata',
-            iiurlwidth: '800',
-            format: 'json',
-            origin: '*'
-        });
-        const resp = await fetch(`https://commons.wikimedia.org/w/api.php?${params}`);
-        if (!resp.ok) return null;
-        const data = await resp.json();
-        const pages = data?.query?.pages;
-        if (!pages) return null;
-        for (const page of Object.values(pages)) {
-            const info = page.imageinfo?.[0];
-            if (!info?.thumburl) continue;
-            const meta = info.extmetadata || {};
-            return {
-                url: info.thumburl,
-                title: page.title?.replace('File:', '') || '',
-                artist: meta.Artist?.value?.replace(/<[^>]*>/g, '') || 'Unknown',
-                license: meta.LicenseShortName?.value || 'Wikimedia Commons'
-            };
-        }
-        return null;
-    } catch (err) {
-        console.error('[fetchWikimediaImage] error:', err.message);
-        return null;
-    }
+// Score how well a candidate title matches the query keywords (0-1)
+const relevanceScore = (candidateTitle, query) => {
+    const words = query.toLowerCase().split(/\s+/).filter(w => w.length > 2);
+    if (!words.length) return 0;
+    const title = candidateTitle.toLowerCase();
+    return words.filter(w => title.includes(w)).length / words.length;
 };
 
 const fetchYouTubeVideo = async (query) => {
@@ -100,7 +70,7 @@ const fetchYouTubeVideo = async (query) => {
         const params = new URLSearchParams({
             part: 'snippet',
             type: 'video',
-            maxResults: '1',
+            maxResults: '5',
             q: query,
             videoEmbeddable: 'true',
             key: apiKey
@@ -111,12 +81,19 @@ const fetchYouTubeVideo = async (query) => {
             return null;
         }
         const data = await resp.json();
-        const item = data?.items?.[0];
-        if (!item) {
+        const items = data?.items || [];
+        if (!items.length) {
             console.log(`[fetchYouTubeVideo] No results for query: "${query}"`);
             return null;
         }
-        console.log(`[fetchYouTubeVideo] Found: "${item.snippet?.title}" (${item.id?.videoId}) by ${item.snippet?.channelTitle}`);
+        // Pick the result whose title best matches the query
+        let best = items[0], bestScore = -1;
+        for (const item of items) {
+            const score = relevanceScore(item.snippet?.title || '', query);
+            if (score > bestScore) { bestScore = score; best = item; }
+        }
+        const item = best;
+        console.log(`[fetchYouTubeVideo] Found: "${item.snippet?.title}" (${item.id?.videoId}) score=${bestScore.toFixed(2)}`);
         return {
             videoId: item.id?.videoId,
             title: item.snippet?.title || '',
@@ -134,18 +111,7 @@ const resolveAllSections = async (sections, lessonTitle) => {
     if (!Array.isArray(sections) || sections.length === 0) return sections;
 
     const results = await Promise.all(sections.map(async (section) => {
-        if (section.type === 'image') {
-            const query = section.search_query || section.title || '';
-            const result = await fetchWikimediaImage(query);
-            if (result) {
-                section.url = result.url;
-                section.artist = result.artist;
-                section.license = result.license;
-                return section;
-            }
-            console.log(`[resolveAll] Dropping image section "${section.title}" — no Wikimedia result`);
-            return null; // drop
-        }
+        if (section.type === 'image') return null; // images removed
         if (section.type === 'video') {
             const searchTerm = section.search_query || section.title || '';
             console.log(`[resolveAll] Resolving video: title="${section.title}", search_query="${section.search_query}"`);
@@ -456,7 +422,6 @@ router.post('/generate_lesson', authenticateCheck, fileUpload.single('attachment
         const channel_id = raw.channel_id;
         const includeQuiz = raw.includeQuiz === false || raw.includeQuiz === 'false' ? false : true;
         const includeWritten = raw.includeWritten === false || raw.includeWritten === 'false' ? false : true;
-        const includeImages = raw.includeImages === false || raw.includeImages === 'false' ? false : true;
         const includeCharts = raw.includeCharts === false || raw.includeCharts === 'false' ? false : true;
         const includeVideo = raw.includeVideo === false || raw.includeVideo === 'false' ? false : true;
         const includeInteractive = raw.includeInteractive === false || raw.includeInteractive === 'false' ? false : true;
@@ -509,28 +474,17 @@ router.post('/generate_lesson', authenticateCheck, fileUpload.single('attachment
         const partCount = isCourse ? (COURSE_LENGTH_MAP[courseLength] || 5) : 0;
         const sectionCount = isCourse ? (LESSON_LENGTH_MAP[lessonLength] || 5) : (LESSON_LENGTH_MAP[lessonLength] || 5);
 
-        // Build visual parts string based on enabled section types
-        const visualParts = [];
-        if (includeImages) visualParts.push('at least 1-2 images');
-        if (includeVideo) visualParts.push('at least one video');
-        if (includeCharts) {
-            visualParts.push('charts where data is relevant');
-            visualParts.push('optionally a diagram');
-        }
-        if (includeInteractive) visualParts.push('optionally an interactive');
-        const visualPart = visualParts.join(', ');
-
         let quizWrittenRule = '';
         if (includeQuiz && includeWritten) {
-            quizWrittenRule = `- Include a mix of quizzes, written questions, ${visualPart}`;
+            quizWrittenRule = `- Include a mix of quizzes and written questions where appropriate`;
         } else if (includeQuiz) {
-            quizWrittenRule = `- Include quiz questions but do NOT include written response questions. Also include ${visualPart}`;
+            quizWrittenRule = `- Include quiz questions where appropriate but do NOT include written response questions`;
         } else if (includeWritten) {
-            quizWrittenRule = `- Include written response questions but do NOT include multiple choice quizzes. Also include ${visualPart}`;
+            quizWrittenRule = `- Include written response questions where appropriate but do NOT include multiple choice quizzes`;
         } else {
-            quizWrittenRule = `- Do NOT include any quiz or written response questions. Focus on content sections with ${visualPart}`;
+            quizWrittenRule = `- Do NOT include any quiz or written response questions`;
         }
-        if (!includeImages) quizWrittenRule += '\n- Do NOT include any image sections';
+        quizWrittenRule += '\n- Do NOT include any image sections';
         if (!includeCharts) quizWrittenRule += '\n- Do NOT include any chart or diagram sections';
         if (!includeVideo) quizWrittenRule += '\n- Do NOT include any video sections';
         if (!includeInteractive) quizWrittenRule += '\n- Do NOT include any interactive sections';
@@ -538,11 +492,6 @@ router.post('/generate_lesson', authenticateCheck, fileUpload.single('attachment
         // Build filtered section types and visual mix docs
         let sectionTypesDoc = SECTION_TYPES_DOC;
         let visualMixDoc = VISUAL_MIX_DOC;
-        if (!includeImages) {
-            sectionTypesDoc = sectionTypesDoc.replace(/^- image:.*$/m, '');
-            visualMixDoc = visualMixDoc.replace(/include at least 1 image and 1 video/g, 'include at least 1 video');
-            visualMixDoc = visualMixDoc.replace(/include at least 1 image[^.]*\./g, '');
-        }
         if (!includeCharts) {
             sectionTypesDoc = sectionTypesDoc.replace(/^- chart:.*$/m, '');
             sectionTypesDoc = sectionTypesDoc.replace(/^- diagram:.*$/m, '');
@@ -572,8 +521,7 @@ router.post('/generate_lesson', authenticateCheck, fileUpload.single('attachment
         }
 
         // Pre-compute disabled types set (needed for both streaming and non-streaming paths)
-        const disabledTypes = new Set();
-        if (!includeImages) disabledTypes.add('image');
+        const disabledTypes = new Set(['image']); // images always disabled
         if (!includeCharts) { disabledTypes.add('chart'); disabledTypes.add('diagram'); }
         if (!includeVideo) disabledTypes.add('video');
         if (!includeInteractive) disabledTypes.add('interactive');
@@ -586,10 +534,12 @@ router.post('/generate_lesson', authenticateCheck, fileUpload.single('attachment
             log(`Course mode (streaming): ${partCount} parts, ${sectionCount} sections/part, detail: ${paragraphLength}`);
 
             const systemPrompt = `Generate educational JSON courses. ${difficulty} difficulty. Body: ${paragraphLength}, plain text, no markdown. ${quizWrittenRule}
-Use LaTeX for ALL mathematical notation, symbols, variables, and equations — never write them as plain text. Use $...$ for inline math (e.g. $R_{\\star}$, $v_{\\max}$, $E = mc^2$) and $$...$$ for standalone equations.
+Stay strictly within the practical domain of the topic — teach only what is directly relevant and useful to the learner for that subject. Do not introduce technical depth (physics, engineering, theory) unless the topic explicitly requires it. Match the content to the real-world context of the subject.
+Only use LaTeX if the topic genuinely involves mathematical or scientific notation (e.g. physics, chemistry, mathematics, engineering). For all other subjects (history, cooking, driving, language, arts, business, etc.) write everything in plain text — no LaTeX, no formulas. When LaTeX is appropriate, use $...$ for inline math and $$...$$ for standalone equations.
 ${STRUCTURE_RULES}
 ${visualMixDoc}
 ${sectionTypesDoc}
+For image and video search_query fields: write specific, descriptive search terms that will find a directly relevant result — include the topic name and the specific concept being illustrated. Avoid generic terms.
 You MUST follow the exact structure in the user message — do not add or remove parts.${attachmentInstruction}`;
 
             // Build explicit part keys so the model knows exactly how many to generate
@@ -624,7 +574,7 @@ You MUST follow the exact structure in the user message — do not add or remove
                     _streaming: true,
                     difficulty,
                     section_length: paragraphLength,
-                    includeQuiz, includeWritten, includeImages, includeCharts, includeVideo, includeInteractive
+                    includeQuiz, includeWritten, includeCharts, includeVideo, includeInteractive
                 };
 
                 clearTimeout(timeout);
@@ -793,7 +743,6 @@ You MUST follow the exact structure in the user message — do not add or remove
             lesson.section_length = paragraphLength;
             lesson.includeQuiz = includeQuiz;
             lesson.includeWritten = includeWritten;
-            lesson.includeImages = includeImages;
             lesson.includeCharts = includeCharts;
             lesson.includeVideo = includeVideo;
             lesson.includeInteractive = includeInteractive;
@@ -805,10 +754,12 @@ You MUST follow the exact structure in the user message — do not add or remove
             log(`Using model: ${lessonModel}, sections: ${sectionCount}, detail: ${paragraphLength}`);
 
             const systemPrompt = `Generate educational JSON lessons. ${difficulty} difficulty. Body: ${paragraphLength}, plain text, no markdown. ${quizWrittenRule}
-Use LaTeX for ALL mathematical notation, symbols, variables, and equations — never write them as plain text. Use $...$ for inline math (e.g. $R_{\\star}$, $v_{\\max}$, $E = mc^2$) and $$...$$ for standalone equations.
+Stay strictly within the practical domain of the topic — teach only what is directly relevant and useful to the learner for that subject. Do not introduce technical depth (physics, engineering, theory) unless the topic explicitly requires it. Match the content to the real-world context of the subject.
+Only use LaTeX if the topic genuinely involves mathematical or scientific notation (e.g. physics, chemistry, mathematics, engineering). For all other subjects (history, cooking, driving, language, arts, business, etc.) write everything in plain text — no LaTeX, no formulas. When LaTeX is appropriate, use $...$ for inline math and $$...$$ for standalone equations.
 ${STRUCTURE_RULES}
 ${visualMixDoc}
-${sectionTypesDoc}${attachmentInstruction}`;
+${sectionTypesDoc}
+For image and video search_query fields: write specific, descriptive search terms that will find a directly relevant result — include the topic name and the specific concept being illustrated. Avoid generic terms.${attachmentInstruction}`;
 
             const userPrompt = `"${prompt}"
 {"title":"...","sections":[<${sectionCount} sections>]}`;

@@ -436,7 +436,7 @@ Rules:
 - Include at least 1 quiz and 1 content section
 - Build on prerequisite knowledge — don't repeat what was already taught
 - Make content specific and practical, not generic overviews
-- Use LaTeX for ALL mathematical notation, symbols, variables, and equations — never plain text. Use $...$ for inline math (e.g. $R_{\\star}$, $v_{\\max}$) and $$...$$ for block equations`;
+- Only use LaTeX if the topic genuinely involves mathematical or scientific notation. For non-scientific subjects write everything in plain text — no LaTeX. When appropriate, use $...$ for inline math and $$...$$ for block equations`;
 
             const userPrompt = `Create a lesson on: ${node.title}\n\nTopic description: ${node.description || node.title}`;
 

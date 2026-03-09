@@ -173,7 +173,7 @@ const SectionRenderer = ({ sections, lessonTitle, answers, setAnswers, writtenAn
 
     return (
         <div className="lesson-sections">
-            {sections.map((section, idx) => (
+            {sections.filter(s => s.type !== 'image').map((section, idx) => (
                 <div key={idx} className="lesson-section">
                     {section.type === 'content' && (
                         <div className="lesson-content-section">
@@ -311,6 +311,13 @@ const SectionRenderer = ({ sections, lessonTitle, answers, setAnswers, writtenAn
                         <div className="lesson-content-section">
                             <h2 className="lesson-section-title">{section.title}</h2>
                             <div className="lesson-chart-container">
+                                {section.source && (
+                                    <p className="lesson-chart-source">
+                                        Source: {section.sourceUrl
+                                            ? <a href={section.sourceUrl} target="_blank" rel="noopener noreferrer">{section.source}</a>
+                                            : section.source}
+                                    </p>
+                                )}
                                 <ResponsiveContainer width="100%" height={300}>
                                     {section.chart_type === 'pie' ? (
                                         <PieChart>
@@ -349,22 +356,6 @@ const SectionRenderer = ({ sections, lessonTitle, answers, setAnswers, writtenAn
                         );
                     })()}
 
-                    {section.type === 'image' && section.url && (
-                        <div className="lesson-content-section">
-                            <h2 className="lesson-section-title">{section.title}</h2>
-                            <div className="lesson-image-container">
-                                <img className="lesson-image" src={section.url} alt={section.alt || section.title} />
-                                {(section.artist || section.license) && (
-                                    <p className="lesson-image-credit">
-                                        {section.artist && <span>{section.artist}</span>}
-                                        {section.artist && section.license && <span> · </span>}
-                                        {section.license && <span>{section.license}</span>}
-                                        <span> · Wikimedia Commons</span>
-                                    </p>
-                                )}
-                            </div>
-                        </div>
-                    )}
 
                     {section.type === 'video' && section.videoId && (
                         <div className="lesson-content-section">

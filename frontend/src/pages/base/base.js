@@ -27,7 +27,7 @@ import "../../css/membership.css";
 import "../../css/messages.css";
 import "../../css/output.css";
 
-const DEFAULT_LESSON_SETTINGS = { difficulty: 'Intermediate', lessonLength: 'Medium', sectionLength: 'Medium', courseLength: 'Medium', includeQuiz: true, includeWritten: true, includeImages: true, includeCharts: true, includeVideo: true, includeInteractive: true };
+const DEFAULT_LESSON_SETTINGS = { difficulty: 'Intermediate', lessonLength: 'Medium', sectionLength: 'Medium', courseLength: 'Medium', includeQuiz: true, includeWritten: true, includeCharts: true, includeVideo: true, includeInteractive: true };
 
 const getLessonSettings = () => {
 	try {
@@ -185,7 +185,6 @@ const BaseLayout = () => {
 				form.append('courseLength', lessonSettings.courseLength);
 				form.append('includeQuiz', lessonSettings.includeQuiz);
 				form.append('includeWritten', lessonSettings.includeWritten);
-				form.append('includeImages', lessonSettings.includeImages ?? true);
 				form.append('includeCharts', lessonSettings.includeCharts ?? true);
 				form.append('includeVideo', lessonSettings.includeVideo ?? true);
 				form.append('includeInteractive', lessonSettings.includeInteractive ?? true);
@@ -205,7 +204,6 @@ const BaseLayout = () => {
 					courseLength: lessonSettings.courseLength,
 					includeQuiz: lessonSettings.includeQuiz,
 					includeWritten: lessonSettings.includeWritten,
-					includeImages: lessonSettings.includeImages ?? true,
 					includeCharts: lessonSettings.includeCharts ?? true,
 					includeVideo: lessonSettings.includeVideo ?? true,
 					includeInteractive: lessonSettings.includeInteractive ?? true,
@@ -1040,16 +1038,6 @@ const BaseLayout = () => {
                                                         onClick={() => updateLessonSetting('includeWritten', !lessonSettings.includeWritten)}
                                                     >
                                                         {lessonSettings.includeWritten ? 'On' : 'Off'}
-                                                    </button>
-                                                </div>
-                                                <div className="learn-setting-row">
-                                                    <label>Images</label>
-                                                    <button
-                                                        type="button"
-                                                        className={`learn-toggle ${(lessonSettings.includeImages ?? true) ? 'active' : ''}`}
-                                                        onClick={() => updateLessonSetting('includeImages', !(lessonSettings.includeImages ?? true))}
-                                                    >
-                                                        {(lessonSettings.includeImages ?? true) ? 'On' : 'Off'}
                                                     </button>
                                                 </div>
                                                 <div className="learn-setting-row">
