@@ -1,3 +1,4 @@
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,300..700;1,9..40,300..700&family=Inter:wght@300..700&display=swap');
 @import url('variables.css');
 * {
   color-interpolation: sRGB;
@@ -9,7 +10,7 @@ a {
 body, html {
 	background-color: var(--darkest);
 	color: var(--lightest);
-	font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol";
+	font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
 	font-size: var(--small-text);
 	height: 100%;
 	margin: 0;
@@ -117,6 +118,9 @@ p, .channel-link {
 }
 p, h1, h2, h3, h4, h5, h6 {
     margin: var(--small-margin);
+}
+h1, h2, h3, h4, h5, h6 {
+    font-family: 'DM Sans', 'Inter', sans-serif;
 }
 .small-icon {
     font-size: var(--small-text)
