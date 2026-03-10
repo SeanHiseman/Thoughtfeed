@@ -8,5 +8,11 @@ This codebase was previously used for a social media site. Be aware of the follo
 'posts' contain lessons. Note that users will stil be able to make posts that don't contains lessons, so lessons are stored seperately and included in the contentWidget. 
 
 Instructions:
+
 Minimise API calls. For info personal to the user, cache in local storage rather than relying on API calls where possible. 
+
 Minimise code duplication. Use reusable helpers and functions where possible.
+
+No need to run react builds, I can do that myself
+
+Do not describe things in the frontend as 'generating', but rather 'building' or 'creating' etc.

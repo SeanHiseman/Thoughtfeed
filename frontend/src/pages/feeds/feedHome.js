@@ -864,9 +864,9 @@ const FeedHome = () => {
                     {feedErrorMessage && <div className="small-text faded-text">{feedErrorMessage}</div>}
                     {channelRender &&  (
                         <div className="channel-name-section">
-                            {feed?.is_group && <Link to={`/${urlPrefix}/${feed_name}/${channel_name}`} className="channel-header-text" style={{ margin: 0, width: '100%' }}>
+                            <Link to={`/${urlPrefix}/${feed_name}/${channel_name}`} className="channel-header-text" style={{ margin: 0, width: '100%' }}>
                                 {channel_name}
-                            </Link>}
+                            </Link>
                             {isEditingChannelName ? (
                                 <div className="change-name">
                                     <textarea
@@ -947,7 +947,7 @@ const FeedHome = () => {
                                             </div>
                                         )}
                                     </div>
-                                    {isAdmin && feed?.is_group && (
+                                    {isAdmin && (
                                         <button className="small-icon" onClick={toggleChannelForm} title={showChannelForm ? 'Close' : 'Create Topic'}>
                                             {showChannelForm ? <FaMinus /> : <FaPlus />}<p className="icon-text">{showChannelForm ? "Close" : "New topic"}</p>
                                         </button>
@@ -1050,7 +1050,7 @@ const FeedHome = () => {
                             </button>
                         )
                     )}
-                    {feed?.is_group && (
+                    {feed?.feed_id && (
                         <ChannelList canReorder={isAdmin} channels={channels} feedId={feed?.feed_id} feedName={feed?.feed_name} isChat={false} isGroup={feed?.is_group} setChannels={setChannels} setKnowledgeGraphs={setKnowledgeGraphs} />
                     )}
                 </SwipeableAside>

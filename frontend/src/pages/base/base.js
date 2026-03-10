@@ -168,9 +168,14 @@ const BaseLayout = () => {
 			const feedId = viewer?.feed_id;
 			let channelId = null;
 			try {
-				const channels = JSON.parse(localStorage.getItem(`feedChannels_${feedId}`) || '[]');
-				const main = channels.find(c => c?.channel_name === 'Main');
-				channelId = main?.channel_id || null;
+				const cached = localStorage.getItem(`feedChannels_${feedId}`);
+				const channelList = cached ? (JSON.parse(cached).channels || JSON.parse(cached)) : [];
+				// Post to the active topic if the user is browsing their own feed, otherwise Main
+				const pathParts = location.pathname.split('/');
+				const isOwnFeedPath = pathParts[1] === 'u' && pathParts[2] === viewer?.feed_name;
+				const activeChannelName = isOwnFeedPath ? (pathParts[3] || 'Main') : 'Main';
+				const found = channelList.find(c => c?.channel_name === activeChannelName);
+				channelId = found?.channel_id || channelList.find(c => c?.channel_name === 'Main')?.channel_id || null;
 			} catch {}
 
 			let data;

@@ -529,7 +529,7 @@ const ContentWidget = ({ canRemove = false, display = false, feed, isDraft = fal
 									</button>
 								</div>
 							) : (
-								<p className="small-text">{FormatNumber(upvotes - downvotes)} {Math.abs(upvotes - downvotes) === 1 ? 'vote' : 'votes'}</p>
+								!post?.is_private && <p className="small-text">{FormatNumber(upvotes - downvotes)} {Math.abs(upvotes - downvotes) === 1 ? 'vote' : 'votes'}</p>
 							)
 						) : (
 							<div className="post-button-group">
@@ -551,7 +551,7 @@ const ContentWidget = ({ canRemove = false, display = false, feed, isDraft = fal
 						</button>
 						{showOptionsDropdown && (
 							<div className="dropdown-menu dropdown-above">
-								{post?.poster_id === viewer?.feed_id && (
+								{post?.poster_id === viewer?.feed_id && (isReply || isDraft) && (
 									<button
 										style={{
 											display: 'flex',
@@ -611,7 +611,7 @@ const ContentWidget = ({ canRemove = false, display = false, feed, isDraft = fal
 						)}
 					</div>
 				)}
-				{!isDraft && !display && !sharedPost && (
+				{!isDraft && !display && !sharedPost && !(post?.is_private && isViewingOwnPost) && (
 					<div className="post-button-group reply-buttons">
 						<button className="large-icon" data-content-id={post?.post_id} onClick={() => {
 							if (showAsParent) {
@@ -659,7 +659,7 @@ const ContentWidget = ({ canRemove = false, display = false, feed, isDraft = fal
 						)}
 					</div>
 				)}
-				{!isDraft && (
+				{!isDraft && !(post?.is_private && isViewingOwnPost) && (
 					<div className="views-container">
 						<p className="small-text faded-text" style={{ margin: '0px', textAlign: 'right' }}>
 							{FormatNumber(views)} {views === 1 ? 'view' : 'views'}

@@ -9,9 +9,10 @@ const FETCH_LIMIT = 50;
 
 const PostChannel = ({ channelId, channelName, feed, isDraft, isEditMode, isGroup, refreshTrigger, setFeedErrorMessage }) => {
 	const { channel_name, post_id } = useParams();
-	const channelReady = !!channelId;
 	const feedId = feed?.feed_id;
 	const isMain = channel_name === 'Main';
+	// Main channel on user feeds queries by poster_id/feed_id — channelId not required
+	const channelReady = !!channelId || (isMain && !feed?.is_group && !!feedId);
 	const queryClient = useQueryClient();
 	const scrollRef = useRef(null);
 	const lastFetchTimeRef = useRef(0);

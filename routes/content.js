@@ -159,6 +159,10 @@ router.post('/channel_posts', standardLimiter, async (req, res) => {
 					post_id: postId
 				}
 			});
+			// Block private posts from users who are neither the poster nor the feed owner
+			if (singlePost?.is_private && viewerId !== singlePost.poster_id && viewerId !== feedId) {
+				return res.status(404).json({ success: false, message: 'Post not found' });
+			}
 			if (!singlePost) {
 				return res.status(404).json({ success: false, message: 'Post not found' });
 			}

@@ -337,6 +337,7 @@ main {
   width: 80%;
 }
 #personal-feeds {
+  margin-top: var(--medium-margin);
   width: 90%;
 }
 .post-button-container {

@@ -30,6 +30,7 @@ const grok = new OpenAI({
     baseURL: 'https://api.x.ai/v1'
 });
 const claude = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
+const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
 
 // ============================================================
 // Shared prompt fragments
@@ -42,11 +43,14 @@ const SECTION_TYPES_DOC = `Section types (JSON schemas):
 - chart: {"type":"chart","chart_type":"bar|line|pie","title":"...","data":[5-10 objects with real data],"xKey":"name","dataKeys":["value"],"xLabel":"X axis label","yLabel":"Y axis label","source":"Source name","sourceUrl":"https://..."} — use realistic numbers, never placeholders; always include xLabel and yLabel for bar/line charts; always include source and sourceUrl citing where the data comes from
 - diagram: {"type":"diagram","title":"...","mermaid":"graph TD\\n A[...]-->B[...]"} — simple graph TD/LR, 4-8 nodes; node labels must use ASCII only — NO Unicode, symbols (★✦°²), subscripts, superscripts, parentheses with operators, or LaTeX; use plain words only (e.g. "Rp/Rstar" not "(Rp/R★)²")
 - interactive: {"type":"interactive","title":"...","description":"Precise build spec — state exactly: (1) what is visible on load with concrete initial values/data, (2) what the user can interact with and how it changes the display, (3) any formulas or algorithms to implement accurately","html":null} — max 1 per lesson/part, only for technical/quantitative topics where hands-on exploration adds real value
-- video: {"type":"video","search_query":"YouTube search phrase","title":"...","alt":"...","videoId":null}`;
+- video: {"type":"video","search_query":"YouTube search phrase","title":"...","alt":"...","videoId":null}
+- takeaways: {"type":"takeaways","items":["Key insight 1","Key insight 2",...]} — 3-5 bullet points summarising the most important insights; always place as the final section of each lesson/part`;
 
 const VISUAL_MIX_DOC = `Visuals are optional — only include them when they genuinely add value. Add a video if one would meaningfully help the learner. Add a chart only if real comparative or trend data exists and a chart communicates it better than text. Add a diagram only if a process or structure benefits from visual representation. Add an interactive only for technical/quantitative concepts that benefit from hands-on exploration (max 1). Never include a visual just to fill space. Vary section order — avoid rigid patterns. Start with content, never a question.`;
 
 const STRUCTURE_RULES = `Vary structure — avoid rigid patterns. Mix content, visuals, and questions in unique order. Always start with content or visual.`;
+
+const WRITING_STYLE_DOC = `Write in an engaging, conversational tone — like a knowledgeable friend explaining concepts clearly. Use accessible language, vivid examples, and narrative flow that draws the learner in. Avoid dry, textbook-style writing.`;
 
 const sectionSchemaExamples = () => `{ "type": "content", "title": "...", "body": "..." }, { "type": "quiz", "question": "...", "options": ["A","B","C","D"], "correct": 0, "explanation": "..." }`;
 
@@ -535,6 +539,7 @@ router.post('/generate_lesson', authenticateCheck, fileUpload.single('attachment
             const systemPrompt = `Generate educational JSON courses. ${difficulty} difficulty. Body: ${paragraphLength}, plain text, no markdown. ${quizWrittenRule}
 Stay strictly within the practical domain of the topic — teach only what is directly relevant and useful to the learner for that subject. Do not introduce technical depth (physics, engineering, theory) unless the topic explicitly requires it. Match the content to the real-world context of the subject.
 Only use LaTeX if the topic genuinely involves mathematical or scientific notation (e.g. physics, chemistry, mathematics, engineering). For all other subjects (history, cooking, driving, language, arts, business, etc.) write everything in plain text — no LaTeX, no formulas. When LaTeX is appropriate, use $...$ for inline math and $$...$$ for standalone equations.
+${WRITING_STYLE_DOC}
 ${STRUCTURE_RULES}
 ${visualMixDoc}
 ${sectionTypesDoc}
@@ -573,7 +578,8 @@ You MUST follow the exact structure in the user message — do not add or remove
                     _streaming: true,
                     difficulty,
                     section_length: paragraphLength,
-                    includeQuiz, includeWritten, includeCharts, includeVideo, includeInteractive
+                    includeQuiz, includeWritten, includeCharts, includeVideo, includeInteractive,
+                    ...(hasMembership ? { audio_auto_generated: true } : {})
                 };
 
                 clearTimeout(timeout);
@@ -698,6 +704,15 @@ You MUST follow the exact structure in the user message — do not add or remove
                         if (usage) {
                             await trackUsage({ usage: { prompt_tokens: usage.prompt_tokens, completion_tokens: usage.completion_tokens } }, sessionData);
                         }
+
+                        if (sessionData.has_membership) {
+                            generateLessonAudio(postId, content, content.title || '').catch(err =>
+                                console.error(`[lesson_audio_bg] Course audio failed for ${postId}:`, err.message)
+                            );
+                        }
+                        generateLessonFlashcards(postId, content, content.title || '').catch(err =>
+                            console.error(`[lesson_flashcards_bg] Course flashcards failed for ${postId}:`, err.message)
+                        );
                     } catch (err) {
                         console.error('[generate_lesson:bg] Error:', err);
                         try {
@@ -755,6 +770,7 @@ You MUST follow the exact structure in the user message — do not add or remove
             const systemPrompt = `Generate educational JSON lessons. ${difficulty} difficulty. Body: ${paragraphLength}, plain text, no markdown. ${quizWrittenRule}
 Stay strictly within the practical domain of the topic — teach only what is directly relevant and useful to the learner for that subject. Do not introduce technical depth (physics, engineering, theory) unless the topic explicitly requires it. Match the content to the real-world context of the subject.
 Only use LaTeX if the topic genuinely involves mathematical or scientific notation (e.g. physics, chemistry, mathematics, engineering). For all other subjects (history, cooking, driving, language, arts, business, etc.) write everything in plain text — no LaTeX, no formulas. When LaTeX is appropriate, use $...$ for inline math and $$...$$ for standalone equations.
+${WRITING_STYLE_DOC}
 ${STRUCTURE_RULES}
 ${visualMixDoc}
 ${sectionTypesDoc}
@@ -831,6 +847,7 @@ For image and video search_query fields: write specific, descriptive search term
         log('HTML stored + text extracted');
 
         // Create post + fetch feed/channel names in parallel
+        if (hasMembership) lesson.audio_auto_generated = true;
         const postId = v4();
         const [,, feedRecord, channelRecord] = await Promise.all([
             Posts.create({
@@ -865,6 +882,15 @@ For image and video search_query fields: write specific, descriptive search term
             feed_name: feedRecord?.feed_name,
             channel_name: channelRecord?.channel_name
         });
+
+        if (hasMembership) {
+            generateLessonAudio(postId, lesson, lesson.title || '').catch(err =>
+                console.error(`[lesson_audio_bg] Flat lesson audio failed for ${postId}:`, err.message)
+            );
+        }
+        generateLessonFlashcards(postId, lesson, lesson.title || '').catch(err =>
+            console.error(`[lesson_flashcards_bg] Flat lesson flashcards failed for ${postId}:`, err.message)
+        );
     } catch (error) {
         clearTimeout(timeout);
         console.error(new Date().toISOString(), '/generate_lesson error:', error);
@@ -1042,5 +1068,168 @@ router.post('/publish_lesson', authenticateCheck, async (req, res) => {
     }
 });
 
-export { SECTION_TYPES_DOC, VISUAL_MIX_DOC, STRUCTURE_RULES, sectionSchemaExamples, callGrok, resolveAllSections };
+// ============================================================
+// Audio + Flashcard helpers
+// ============================================================
+
+/** Generate a TTS audio overview for a lesson and store the URL in lesson_content. */
+const generateLessonAudio = async (postId, lessonContent, title) => {
+    try {
+        const rawText = extractLessonText(lessonContent);
+        if (!rawText) { console.log(`[generateLessonAudio] No text for ${postId}`); return; }
+
+        const narrationCompletion = await grok.chat.completions.create({
+            model: 'grok-4-1-fast-non-reasoning',
+            max_tokens: 2048,
+            messages: [
+                { role: 'system', content: 'Convert this lesson into a spoken audio overview. Write in a formal, authoritative tone — clear and precise, as if presenting to an informed audience. Remove all formatting. Keep it to 500-700 words. Use paragraph breaks to separate ideas. Plain text only — no headings, no bullets, no markdown, no word count.' },
+                { role: 'user', content: `Lesson: "${title}"\n\n${rawText}` }
+            ]
+        });
+        const script = narrationCompletion.choices[0].message.content.trim();
+        console.log(`[generateLessonAudio] Narration script (${script.length} chars) for ${postId}`);
+
+        const ttsResponse = await openai.audio.speech.create({
+            model: 'tts-1',
+            voice: 'nova',
+            input: script.slice(0, 4000)
+        });
+        const audioBuffer = Buffer.from(await ttsResponse.arrayBuffer());
+
+        let audioUrl;
+        const audioFileName = `audio_${postId}.mp3`;
+        if (process.env.NODE_ENV === 'production') {
+            const s3Key = `audio/${audioFileName}`;
+            await UploadToS3(s3Key, audioBuffer, 'audio/mpeg');
+            audioUrl = `https://${process.env.CLOUDFRONT_DOMAIN}/${s3Key}`;
+        } else {
+            const audioDir = path.join(__dirname, '..', 'media', 'audio');
+            if (!fs.existsSync(audioDir)) fs.mkdirSync(audioDir, { recursive: true });
+            fs.writeFileSync(path.join(audioDir, audioFileName), audioBuffer);
+            audioUrl = `/media/audio/${audioFileName}`;
+        }
+
+        // Re-fetch lesson_content (it may have been updated, e.g. by streaming course task)
+        const latest = await Posts.findByPk(postId, { attributes: ['lesson_content'] });
+        if (latest) {
+            await Posts.update(
+                { lesson_content: { ...latest.lesson_content, audio_url: audioUrl, audio_transcript: script } },
+                { where: { post_id: postId } }
+            );
+        }
+        console.log(`[generateLessonAudio] Audio saved for ${postId}: ${audioUrl}`);
+    } catch (err) {
+        console.error(`[generateLessonAudio] Failed for ${postId}:`, err.message);
+    }
+};
+
+/** Extract plain text from lesson content (content + takeaway sections only). */
+const extractLessonText = (lessonContent) => {
+    const lines = [];
+    const addSections = (sections) => {
+        if (!Array.isArray(sections)) return;
+        for (const s of sections) {
+            if (s.type === 'content') {
+                if (s.title) lines.push(s.title + '.');
+                if (s.body) lines.push(s.body);
+            } else if (s.type === 'takeaways' && Array.isArray(s.items)) {
+                lines.push('Key takeaways: ' + s.items.join('. '));
+            }
+        }
+    };
+    if (lessonContent?.sections) {
+        addSections(lessonContent.sections);
+    } else if (lessonContent?.parts) {
+        for (const key of Object.keys(lessonContent.parts).sort()) {
+            const part = lessonContent.parts[key];
+            if (part?.title) lines.push(`Part ${key}: ${part.title}.`);
+            addSections(part?.sections);
+        }
+    }
+    return lines.join('\n\n').slice(0, 8000);
+};
+
+router.post('/lesson_audio/:postId', authenticateCheck, standardLimiter, async (req, res) => {
+    try {
+        const { postId } = req.params;
+        const viewerId = req.session.viewer_id;
+        if (!viewerId) return res.status(401).json({ success: false, error: 'Not authenticated' });
+        if (!req.session.has_membership) return res.status(403).json({ success: false, error: 'Membership required' });
+
+        const post = await Posts.findByPk(postId, { attributes: ['post_id', 'lesson_content', 'title'] });
+        if (!post) return res.status(404).json({ success: false, error: 'Post not found' });
+
+        const lc = post.lesson_content;
+        if (lc?.audio_url) return res.json({ success: true, audio_url: lc.audio_url });
+
+        // Mark as auto-generated so frontend knows to poll, then trigger in background
+        const updatedLc = { ...lc, audio_auto_generated: true };
+        await Posts.update({ lesson_content: updatedLc }, { where: { post_id: postId } });
+        generateLessonAudio(postId, updatedLc, post.title || '').catch(err =>
+            console.error(`[lesson_audio] Manual retry failed for ${postId}:`, err.message)
+        );
+        res.json({ success: true, generating: true });
+    } catch (error) {
+        console.error('/lesson_audio error:', error);
+        res.status(500).json({ success: false, error: error.message });
+    }
+});
+
+/** Generate flashcards for a lesson and store in lesson_content. */
+const generateLessonFlashcards = async (postId, lessonContent, title) => {
+    try {
+        const rawText = extractLessonText(lessonContent);
+        if (!rawText) { console.log(`[generateLessonFlashcards] No text for ${postId}`); return; }
+
+        const completion = await grok.chat.completions.create({
+            model: 'grok-4-1-fast-non-reasoning',
+            max_tokens: 2048,
+            response_format: { type: 'json_object' },
+            messages: [
+                {
+                    role: 'system',
+                    content: 'Generate 8-15 flashcards from the lesson. Each flashcard: "term" (concise concept or question), "definition" (clear answer, 1-3 sentences). JSON: {"flashcards":[{"term":"...","definition":"..."}]}'
+                },
+                { role: 'user', content: `Lesson: "${title}"\n\n${rawText}` }
+            ]
+        });
+        const parsed = JSON.parse(completion.choices[0].message.content.trim());
+        const flashcards = parsed.flashcards || [];
+        if (!flashcards.length) { console.log(`[generateLessonFlashcards] No flashcards returned for ${postId}`); return; }
+
+        const latest = await Posts.findByPk(postId, { attributes: ['lesson_content'] });
+        if (latest) {
+            await Posts.update(
+                { lesson_content: { ...latest.lesson_content, flashcards } },
+                { where: { post_id: postId } }
+            );
+        }
+        console.log(`[generateLessonFlashcards] ${flashcards.length} flashcards saved for ${postId}`);
+    } catch (err) {
+        console.error(`[generateLessonFlashcards] Failed for ${postId}:`, err.message);
+    }
+};
+
+router.post('/lesson_flashcards/:postId', authenticateCheck, standardLimiter, async (req, res) => {
+    try {
+        const { postId } = req.params;
+        if (!req.session.viewer_id) return res.status(401).json({ success: false, error: 'Not authenticated' });
+
+        const post = await Posts.findByPk(postId, { attributes: ['post_id', 'lesson_content', 'title'] });
+        if (!post) return res.status(404).json({ success: false, error: 'Post not found' });
+
+        const lc = post.lesson_content;
+        if (lc?.flashcards?.length) return res.json({ success: true, flashcards: lc.flashcards });
+
+        generateLessonFlashcards(postId, lc, post.title || '').catch(err =>
+            console.error(`[lesson_flashcards] Retry failed for ${postId}:`, err.message)
+        );
+        res.json({ success: true, generating: true });
+    } catch (error) {
+        console.error('/lesson_flashcards error:', error);
+        res.status(500).json({ success: false, error: error.message });
+    }
+});
+
+export { SECTION_TYPES_DOC, VISUAL_MIX_DOC, STRUCTURE_RULES, sectionSchemaExamples, callGrok, resolveAllSections, generateLessonAudio, generateLessonFlashcards };
 export default router;

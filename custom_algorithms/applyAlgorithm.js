@@ -81,7 +81,7 @@ async function ApplyAlgorithm({ locationId, feedId, followedFeedIds, includeOpti
 			posts = await fetchDeepFeedPosts({ locationId, offset, limit, includeOptions });
 			if (posts.status) return posts;
 		} else {
-			posts = await fetchDefaultPosts({ locationId, feedId, isGroup, isMain, offset, limit, includeOptions });
+			posts = await fetchDefaultPosts({ locationId, feedId, isGroup, isMain, offset, limit, includeOptions, viewerId });
 			if (posts.status) return posts;
 		}
 

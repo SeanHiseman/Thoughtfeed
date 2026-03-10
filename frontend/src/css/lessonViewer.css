@@ -977,6 +977,362 @@
 }
 
 /* ============================================================
+   TAKEAWAYS
+   ============================================================ */
+.lesson-takeaways {
+    margin: var(--medium-margin) 0;
+    padding: var(--medium-margin);
+    background: rgba(92, 184, 50, 0.07);
+    border-left: 3px solid var(--green);
+    border-radius: 0 8px 8px 0;
+}
+.lesson-takeaways-title {
+    font-size: var(--regular-text);
+    font-weight: 700;
+    color: var(--green);
+    margin: 0 0 10px 0;
+}
+.lesson-takeaways-list {
+    margin: 0;
+    padding-left: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+.lesson-takeaway-item {
+    font-size: var(--regular-text);
+    color: var(--light);
+    line-height: 1.5;
+}
+
+/* ============================================================
+   LESSON TOOLBAR
+   ============================================================ */
+.lesson-toolbar {
+    display: flex;
+    gap: 8px;
+    margin: 0 0 var(--medium-margin) 0;
+}
+.lesson-toolbar-btn {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 14px;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 8px;
+    color: var(--light);
+    font-size: var(--small-text);
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+.lesson-toolbar-btn:hover {
+    background: rgba(255, 255, 255, 0.1);
+    color: var(--lightest);
+}
+.lesson-toolbar-btn.active {
+    background: rgba(92, 184, 50, 0.15);
+    border-color: rgba(92, 184, 50, 0.4);
+    color: var(--green);
+}
+
+/* ============================================================
+   AUDIO PLAYER
+   ============================================================ */
+.lesson-audio-player {
+    margin-bottom: var(--medium-margin);
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    padding: 14px 16px;
+}
+.lesson-audio-generate-btn {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: none;
+    border: none;
+    color: var(--light);
+    font-size: var(--regular-text);
+    cursor: pointer;
+    padding: 0;
+    transition: color 0.15s;
+}
+.lesson-audio-generate-btn:hover { color: var(--lightest); }
+.lesson-audio-loading {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    color: var(--faded);
+    font-size: var(--regular-text);
+}
+.lesson-audio-spinner {
+    width: 16px;
+    height: 16px;
+    border: 2px solid rgba(255,255,255,0.15);
+    border-top-color: var(--green);
+    border-radius: 50%;
+    animation: lesson-spin 0.8s linear infinite;
+}
+@keyframes lesson-spin { to { transform: rotate(360deg); } }
+.lesson-audio-error {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    color: #ef4444;
+    font-size: var(--small-text);
+}
+.lesson-audio-error button {
+    background: none;
+    border: none;
+    color: var(--light);
+    cursor: pointer;
+    text-decoration: underline;
+    font-size: var(--small-text);
+}
+.lesson-audio-controls {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+.lesson-audio-play-btn {
+    flex-shrink: 0;
+    width: 36px;
+    height: 36px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--green);
+    border: none;
+    border-radius: 50%;
+    color: #fff;
+    cursor: pointer;
+    transition: opacity 0.15s;
+}
+.lesson-audio-play-btn:hover { opacity: 0.85; }
+.lesson-audio-scrub-area {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+.lesson-audio-label {
+    font-size: var(--small-text);
+    color: var(--light);
+    font-weight: 500;
+}
+.lesson-audio-scrubber {
+    width: 100%;
+    height: 4px;
+    -webkit-appearance: none;
+    background: rgba(255,255,255,0.15);
+    border-radius: 2px;
+    cursor: pointer;
+    accent-color: var(--green);
+}
+.lesson-audio-time {
+    font-size: 11px;
+    color: var(--faded);
+}
+
+.lesson-audio-downloads {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    flex-shrink: 0;
+}
+
+.lesson-audio-download-btn {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 8px;
+    background: none;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    color: var(--faded);
+    font-size: 11px;
+    cursor: pointer;
+    text-decoration: none;
+    transition: color 0.15s, border-color 0.15s;
+}
+
+.lesson-audio-download-btn:hover {
+    color: var(--lightest);
+    border-color: var(--lightest);
+}
+
+.lesson-audio-transcript {
+    margin-top: 12px;
+    padding: 12px;
+    background: var(--bg-secondary);
+    border-radius: 6px;
+    font-size: 13px;
+    color: var(--faded);
+    line-height: 1.6;
+    white-space: pre-wrap;
+}
+
+/* ============================================================
+   FEATURE GATE
+   ============================================================ */
+.lesson-feature-gate {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    padding: 20px;
+    text-align: center;
+    color: var(--faded);
+    font-size: var(--small-text);
+}
+.lesson-gate-lock-icon {
+    font-size: 20px;
+    color: rgba(255,255,255,0.3);
+}
+
+/* ============================================================
+   FLASHCARDS MODAL
+   ============================================================ */
+.lesson-flashcards-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.7);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 1000;
+    padding: 16px;
+}
+.lesson-flashcards-modal {
+    background: var(--dark);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 14px;
+    width: 100%;
+    max-width: 500px;
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    max-height: 90vh;
+    overflow-y: auto;
+}
+.lesson-flashcards-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+.lesson-flashcards-title {
+    font-size: var(--regular-text);
+    font-weight: 700;
+    color: var(--lightest);
+}
+.lesson-flashcards-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.lesson-flashcards-export,
+.lesson-flashcards-close {
+    background: none;
+    border: none;
+    color: var(--faded);
+    cursor: pointer;
+    padding: 4px;
+    font-size: 16px;
+    transition: color 0.15s;
+}
+.lesson-flashcards-export:hover,
+.lesson-flashcards-close:hover { color: var(--lightest); }
+.lesson-flashcards-loading {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    padding: 40px;
+    color: var(--faded);
+    font-size: var(--small-text);
+}
+.lesson-flashcard-scene {
+    perspective: 1000px;
+    cursor: pointer;
+    height: 200px;
+}
+.lesson-flashcard {
+    width: 100%;
+    height: 100%;
+    position: relative;
+    transform-style: preserve-3d;
+    transition: transform 0.45s ease;
+}
+.lesson-flashcard.flipped { transform: rotateY(180deg); }
+.lesson-flashcard-face {
+    position: absolute;
+    inset: 0;
+    backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 12px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    text-align: center;
+    gap: 10px;
+}
+.lesson-flashcard-back { transform: rotateY(180deg); }
+.lesson-flashcard-label {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--faded);
+    font-weight: 600;
+}
+.lesson-flashcard-face p {
+    font-size: var(--regular-text);
+    color: var(--lightest);
+    line-height: 1.5;
+    margin: 0;
+}
+.lesson-flashcard-nav {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 16px;
+}
+.lesson-flashcard-nav-btn {
+    background: none;
+    border: 1px solid rgba(255,255,255,0.1);
+    border-radius: 8px;
+    color: var(--light);
+    cursor: pointer;
+    padding: 6px 14px;
+    font-size: 18px;
+    line-height: 1;
+    transition: all 0.15s;
+}
+.lesson-flashcard-nav-btn:hover:not(:disabled) {
+    background: rgba(255,255,255,0.08);
+    color: var(--lightest);
+}
+.lesson-flashcard-nav-btn:disabled { opacity: 0.3; cursor: default; }
+.lesson-flashcard-counter {
+    font-size: var(--small-text);
+    color: var(--faded);
+    min-width: 50px;
+    text-align: center;
+}
+.lesson-flashcard-hint {
+    text-align: center;
+    font-size: 11px;
+    color: var(--faded);
+    margin: 0;
+}
+
+/* ============================================================
    MOBILE
    ============================================================ */
 @media (max-width: 768px) {

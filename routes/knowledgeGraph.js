@@ -1,7 +1,7 @@
 import authenticateCheck from '../functions/checks/authenticateCheck.js';
 import { standardLimiter } from '../functions/checks/limiters.js';
 import { Feeds, FeedChannels, KnowledgeGraphs, KnowledgeNodes, Lessons, Posts, UserNodeProgress, Users } from '../models/relationships.js';
-import { callGrok, SECTION_TYPES_DOC, VISUAL_MIX_DOC, STRUCTURE_RULES, resolveAllSections } from './lessons.js';
+import { callGrok, SECTION_TYPES_DOC, VISUAL_MIX_DOC, STRUCTURE_RULES, resolveAllSections, generateLessonAudio, generateLessonFlashcards } from './lessons.js';
 import { Router } from 'express';
 import { v4 } from 'uuid';
 import { Op } from 'sequelize';
@@ -453,6 +453,7 @@ Rules:
 
             const postId = v4();
             const title = (parsed.title || node.title).slice(0, 120);
+            parsed.audio_auto_generated = true;
             await Posts.create({
                 post_id: postId,
                 feed_id: topic.feed_id,
@@ -487,6 +488,13 @@ Rules:
                 success: true,
                 post_id: postId
             });
+
+            generateLessonAudio(postId, parsed, title).catch(err =>
+                console.error(`[lesson_audio_bg] KG lesson audio failed for ${postId}:`, err.message)
+            );
+            generateLessonFlashcards(postId, parsed, title).catch(err =>
+                console.error(`[lesson_flashcards_bg] KG lesson flashcards failed for ${postId}:`, err.message)
+            );
         } catch (innerErr) {
             // Clear generating lock on error
             await KnowledgeNodes.update({ is_generating: false }, { where: { node_id: nodeId } });
