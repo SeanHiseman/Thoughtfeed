@@ -85,6 +85,7 @@ const Login = () => {
 
     //Store redirect path when login page loads
     useEffect(() => {
+        const excludedPaths = ['/login', '/join', '/register', '/welcome', '/auth', '/verify-email', '/forgot-password', '/reset-password'];
         if (location.state?.from) {
             localStorage.setItem('authRedirectPath', location.state.from);
         } else if (document.referrer) {
@@ -94,13 +95,21 @@ const Login = () => {
             //Only use referrer if it's from the same origin
             if (referrerUrl.origin === currentUrl.origin) {
                 const referrerPath = referrerUrl.pathname;
-                const excludedPaths = ['/login', '/join', '/register', '/welcome', '/auth', '/verify-email', '/forgot-password', '/reset-password'];
                 const isExcluded = excludedPaths.some(path => referrerPath.startsWith(path));
                 if (!isExcluded) {
                     localStorage.setItem('authRedirectPath', referrerPath);
+                } else {
+                    localStorage.removeItem('authRedirectPath');
                 }
             }
-        } 
+        } else {
+            // No state or referrer — clear any stale stored path
+            const storedPath = localStorage.getItem('authRedirectPath');
+            if (storedPath) {
+                const isExcluded = excludedPaths.some(path => storedPath.startsWith(path));
+                if (isExcluded) localStorage.removeItem('authRedirectPath');
+            }
+        }
     }, [location.state]);
 
     //Helps with autofill

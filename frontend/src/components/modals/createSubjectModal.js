@@ -16,7 +16,7 @@ const CreateSubjectModal = ({
     feedPhotoFile, imageSrc, crop, setCrop, zoom, setZoom,
     onCropComplete, handleFileChange,
     // attachment
-    subjectAttachment, setSubjectAttachment, hasMembership,
+    subjectAttachment, setSubjectAttachment, hasMembership, onMembershipRequired,
     // visibility
     feedType, setFeedType,
     // topics
@@ -74,19 +74,13 @@ const CreateSubjectModal = ({
                         </div>
                         <div className="create-subject-upload-item">
                             <label className="create-subject-label">
-                                Extra materials {!hasMembership && <span className="create-subject-members-only">(members only)</span>}
+                                Extra materials
                             </label>
-                            {hasMembership ? (
-                                <>
-                                    <input ref={attachInputRef} type="file" accept="application/pdf,image/png,image/jpeg,image/webp" hidden onChange={e => setSubjectAttachment(e.target.files[0] || null)} />
-                                    <button type="button" className="small-icon" onClick={() => attachInputRef.current?.click()}>
-                                        <FaPaperclip />
-                                        <p className="icon-text">{subjectAttachment ? subjectAttachment.name.slice(0, 16) + (subjectAttachment.name.length > 16 ? '…' : '') : 'Attach PDF/image'}</p>
-                                    </button>
-                                </>
-                            ) : (
-                                <p className="small-text faded-text">Get membership to attach materials for AI context.</p>
-                            )}
+                            <input ref={attachInputRef} type="file" accept="application/pdf,image/png,image/jpeg,image/webp" hidden onChange={e => setSubjectAttachment(e.target.files[0] || null)} />
+                            <button type="button" className="small-icon" onClick={() => hasMembership ? attachInputRef.current?.click() : onMembershipRequired?.()}>
+                                <FaPaperclip />
+                                <p className="icon-text">{subjectAttachment ? subjectAttachment.name.slice(0, 16) + (subjectAttachment.name.length > 16 ? '…' : '') : 'Attach PDF/image'}</p>
+                            </button>
                         </div>
                     </div>
 

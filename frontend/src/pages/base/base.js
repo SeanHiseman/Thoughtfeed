@@ -10,6 +10,7 @@ import FeedItem from "../../components/channels/feedItem";
 import GetCroppedImg from "../../functions/getCroppedImg";
 import InputModal from "../../components/modals/inputModal";
 import CreateSubjectModal from "../../components/modals/createSubjectModal";
+import MembershipModal from "../../components/modals/membershipModal";
 import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { MagnifyingGlassIcon } from "@radix-ui/react-icons";
 import SwipeableAside from "../../components/swipeableAside";
@@ -96,6 +97,7 @@ const BaseLayout = () => {
 
 	// Create Subject modal state
 	const [showCreateSubjectModal, setShowCreateSubjectModal] = useState(false);
+	const [showAttachMembershipModal, setShowAttachMembershipModal] = useState(false);
 	const [subjectDesc, setSubjectDesc] = useState('');
 	const [topicMode, setTopicMode] = useState('auto');
 	const [manualTopics, setManualTopics] = useState(['']);
@@ -954,7 +956,7 @@ const BaseLayout = () => {
                                 <button
                                     type="button"
                                     className={`learn-attach-btn${learnFile ? ' has-file' : ''}`}
-                                    onClick={() => learnFileRef.current?.click()}
+                                    onClick={() => hasMembership ? learnFileRef.current?.click() : setShowAttachMembershipModal(true)}
                                     disabled={learnLoading || !isAuthenticated}
                                     title={learnFile ? learnFile.name : 'Attach file (PDF or image)'}
                                 >
@@ -1168,7 +1170,6 @@ const BaseLayout = () => {
                     </button>
                 </footer>
             )}
-
             <CreateSubjectModal
                 isOpen={showCreateSubjectModal}
                 onClose={closeCreateModal}
@@ -1180,11 +1181,17 @@ const BaseLayout = () => {
                 onCropComplete={onCropComplete} handleFileChange={handleFileChange}
                 subjectAttachment={subjectAttachment} setSubjectAttachment={setSubjectAttachment}
                 hasMembership={hasMembership}
+                onMembershipRequired={() => { setShowCreateSubjectModal(false); setShowAttachMembershipModal(true); }}
                 feedType={feedType} setFeedType={setFeedType}
                 topicMode={topicMode} setTopicMode={setTopicMode}
                 manualTopics={manualTopics} setManualTopics={setManualTopics}
                 loading={createSubjectLoading}
                 error={createSubjectError}
+            />
+            <MembershipModal
+                isOpen={showAttachMembershipModal}
+                onClose={() => setShowAttachMembershipModal(false)}
+                message="Get membership to attach materials for context when creating a subject."
             />
         </>
     );

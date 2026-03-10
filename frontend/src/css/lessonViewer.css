@@ -1192,17 +1192,21 @@
    ============================================================ */
 .lesson-feature-gate {
     display: flex;
-    flex-direction: column;
+    flex-direction: row;
     align-items: center;
     gap: 8px;
-    padding: 20px;
-    text-align: center;
+    padding: 12px 16px;
     color: var(--faded);
     font-size: var(--small-text);
 }
+.lesson-feature-gate a {
+    color: var(--light);
+    text-decoration: underline;
+}
 .lesson-gate-lock-icon {
-    font-size: 20px;
+    font-size: 13px;
     color: rgba(255,255,255,0.3);
+    flex-shrink: 0;
 }
 
 /* ============================================================

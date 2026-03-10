@@ -178,7 +178,6 @@ const ChannelList = ({ canReorder = false, channels, feedId, feedName, isChat, i
 				<DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
 					<SortableContext items={channelIdsForDnd} strategy={verticalListSortingStrategy}>
 						<nav className="channel-list">
-							<p className="channel-header-text" style={{ margin: 0 }}>Topics</p>
 							{errorMessage && <div className="error-message">{errorMessage}</div>}
 							<ul>
 								{mainChannel && (() => {
@@ -186,7 +185,6 @@ const ChannelList = ({ canReorder = false, channels, feedId, feedName, isChat, i
 										? `/saved/${mainChannel?.channel_name}`
 										: `/${urlLetter}/${feedName}/${mainChannel?.channel_name}`;
 									const isSelected = location.pathname === url;
-
 									return (
 										<li key={mainChannel?.channel_id} className={`channel-item ${isSelected ? 'selected' : ''}`}>
 											<Link to={url}>
