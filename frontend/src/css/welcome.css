@@ -354,4 +354,7 @@
     .features-grid {
         grid-template-columns: 1fr !important;
     }
+    .feature-box {
+        padding: clamp(16px, 4vw, 24px);
+    }
 }

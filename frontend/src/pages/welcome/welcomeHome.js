@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
 import { useEffect } from 'react';
 import '../../css/welcome.css';
-import { FaArrowRight } from 'react-icons/fa';
+import { FaArrowRight, FaBookOpen, FaGraduationCap, FaUsers } from 'react-icons/fa';
 import { SiBluesky, SiMastodon, SiReddit } from 'react-icons/si';
 
 const WelcomeHome = () => {
@@ -14,7 +14,7 @@ const WelcomeHome = () => {
         <>
             <div className="welcome-container">
                 <Link to="/explore" style={{ textDecoration: 'none', color: 'inherit' }}>
-                    <p className="welcome-text">Welcome to Deepfeed</p>
+                    <p className="welcome-text">Welcome to Thoughtfeed</p>
                     <p className="small-text faded-text" style={{
                         fontWeight: '500',
                         marginBottom: '20px',
@@ -23,7 +23,23 @@ const WelcomeHome = () => {
                         letterSpacing: '0.3px'
                     }}>Learn while you scroll</p>
                 </Link>
-                {/*<p className="medium-text">Free premium for first 1000 users, join soon!</p>*/}
+                <div className="features-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 'clamp(12px, 2.5vw, 20px)', width: '100%', maxWidth: '860px', margin: 'clamp(16px, 3vw, 28px) 0' }}>
+                    <div className="feature-box">
+                        <div className="feature-icon"><FaGraduationCap size={26} /></div>
+                        <p className="feature-title">Personalised lessons</p>
+                        <p className="feature-description">Instantly create in-depth lessons on any topic, tailored to your level and style.</p>
+                    </div>
+                    <div className="feature-box">
+                        <div className="feature-icon"><FaBookOpen size={26} /></div>
+                        <p className="feature-title">Subjects & topics</p>
+                        <p className="feature-description">Follow subjects and topics you care about. Your feed fills with lessons that matter to you.</p>
+                    </div>
+                    <div className="feature-box">
+                        <div className="feature-icon"><FaUsers size={26} /></div>
+                        <p className="feature-title">Learn together</p>
+                        <p className="feature-description">Share lessons with a community of curious people and discover what others are learning.</p>
+                    </div>
+                </div>
                 <div className="join-login">
                     <Link to="/login">
                         <button className="button join welcome">Login</button>
