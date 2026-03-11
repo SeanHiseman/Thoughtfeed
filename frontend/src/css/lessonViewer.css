@@ -271,7 +271,6 @@
 .lesson-option:hover:not(:disabled) {
     border-color: rgba(255, 255, 255, 0.2);
     background: rgba(255, 255, 255, 0.05);
-    transform: translateY(-1px);
 }
 .lesson-option-letter {
     display: flex;

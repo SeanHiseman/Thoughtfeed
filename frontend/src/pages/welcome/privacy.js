@@ -18,7 +18,7 @@ const Privacy = () => {
             <div className="team-content" style={{ maxWidth: '900px', margin: '0 auto', marginTop: '20px' }}>
                 <div className="content-card">
                     <p style={{ fontSize: 'clamp(14px, 2vw, 16px)', color: 'rgba(255, 255, 255, 0.7)', marginBottom: '20px' }}>
-                        Last Updated: January 25, 2026
+                        Last Updated: February 25, 2026
                     </p>
                     <p style={{ fontSize: 'clamp(15px, 2.5vw, 18px)', lineHeight: '1.7', marginBottom: '20px' }}>
                         Thoughtfeed ("we," "us," or "our") respects your privacy and is committed to protecting your personal data. This Privacy Policy explains how we collect, use, share, and safeguard your information when you use our platform.
@@ -33,7 +33,6 @@ const Privacy = () => {
                         <li><strong>Account Information:</strong> Username, email address, and password (encrypted)</li>
                         <li><strong>Profile Information:</strong> Profile picture, bio, and other optional details you choose to share</li>
                         <li><strong>Content:</strong> Posts, comments, messages, votes, and other contributions you make to the platform</li>
-                        <li><strong>Connected Accounts:</strong> When you connect external accounts (Bluesky, Mastodon, Reddit), we store access tokens and handle information</li>
                     </ul>
                     <p style={{ fontWeight: '600', fontSize: 'clamp(15px, 2.5vw, 17px)', marginTop: '20px', marginBottom: '10px' }}>
                         1.2 Automatically Collected Information
@@ -41,7 +40,6 @@ const Privacy = () => {
                     <ul style={{ fontSize: 'clamp(14px, 2.2vw, 16px)', lineHeight: '1.7', marginLeft: '20px', color: 'rgba(255, 255, 255, 0.85)' }}>
                         <li><strong>Usage Data:</strong> Your interactions with the platform, including posts viewed, votes cast, and feeds followed</li>
                         <li><strong>Cookies:</strong> Session cookies for authentication</li>
-                        <li><strong>Analytics:</strong> We use content embeddings and sentiment analysis to improve content recommendations</li>
                     </ul>
                     <p style={{ fontWeight: '600', fontSize: 'clamp(15px, 2.5vw, 17px)', marginTop: '20px', marginBottom: '10px' }}>
                         1.3 Third-Party Authentication
@@ -124,7 +122,7 @@ const Privacy = () => {
                         If you have any questions, concerns, or requests regarding this Privacy Policy or your personal data, please contact us at:
                     </p>
                     <p style={{ fontSize: 'clamp(14px, 2.2vw, 16px)', lineHeight: '1.7', marginTop: '10px', color: 'rgba(255, 255, 255, 0.85)' }}>
-                        <strong>Email:</strong> contact@thoughtfeed.net
+                        <strong>Email:</strong> contact@thoughtfeed.org
                     </p>
                 </div>
                 <div className="content-card" style={{ backgroundColor: 'rgba(74, 158, 255, 0.1)', border: '1px solid rgba(74, 158, 255, 0.3)' }}>

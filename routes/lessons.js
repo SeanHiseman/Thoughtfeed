@@ -50,7 +50,10 @@ const VISUAL_MIX_DOC = `Visuals are optional — only include them when they gen
 
 const STRUCTURE_RULES = `Vary structure — avoid rigid patterns. Mix content, visuals, and questions in unique order. Always start with content or visual.`;
 
-const WRITING_STYLE_DOC = `Write in an engaging, conversational tone — like a knowledgeable friend explaining concepts clearly. Use accessible language, vivid examples, and narrative flow that draws the learner in. Avoid dry, textbook-style writing.`;
+const WRITING_STYLE_DOC = {
+    Casual: `Write in an engaging, conversational tone — like a knowledgeable friend explaining concepts clearly. Use accessible language, vivid examples, and narrative flow that draws the learner in. Avoid dry, textbook-style writing.`,
+    Formal: `Write in a clear, professional tone — structured and precise, as you would find in a well-written textbook or academic resource. Use formal language, avoid colloquialisms, and present information methodically with logical progression.`
+};
 
 const sectionSchemaExamples = () => `{ "type": "content", "title": "...", "body": "..." }, { "type": "quiz", "question": "...", "options": ["A","B","C","D"], "correct": 0, "explanation": "..." }`;
 
@@ -418,6 +421,7 @@ router.post('/generate_lesson', authenticateCheck, fileUpload.single('attachment
         }, timeoutMs);
         const prompt = raw.prompt;
         const difficulty = raw.difficulty || 'Intermediate';
+        const tone = raw.tone || 'Casual';
         const lessonLength = raw.lessonLength || 'Medium';
         const sectionLength = raw.sectionLength || 'Medium';
         const courseLength = raw.courseLength;
@@ -539,7 +543,7 @@ router.post('/generate_lesson', authenticateCheck, fileUpload.single('attachment
             const systemPrompt = `Generate educational JSON courses. ${difficulty} difficulty. Body: ${paragraphLength}, plain text, no markdown. ${quizWrittenRule}
 Stay strictly within the practical domain of the topic — teach only what is directly relevant and useful to the learner for that subject. Do not introduce technical depth (physics, engineering, theory) unless the topic explicitly requires it. Match the content to the real-world context of the subject.
 Only use LaTeX if the topic genuinely involves mathematical or scientific notation (e.g. physics, chemistry, mathematics, engineering). For all other subjects (history, cooking, driving, language, arts, business, etc.) write everything in plain text — no LaTeX, no formulas. When LaTeX is appropriate, use $...$ for inline math and $$...$$ for standalone equations.
-${WRITING_STYLE_DOC}
+${WRITING_STYLE_DOC[tone] || WRITING_STYLE_DOC.Casual}
 ${STRUCTURE_RULES}
 ${visualMixDoc}
 ${sectionTypesDoc}
@@ -770,7 +774,7 @@ You MUST follow the exact structure in the user message — do not add or remove
             const systemPrompt = `Generate educational JSON lessons. ${difficulty} difficulty. Body: ${paragraphLength}, plain text, no markdown. ${quizWrittenRule}
 Stay strictly within the practical domain of the topic — teach only what is directly relevant and useful to the learner for that subject. Do not introduce technical depth (physics, engineering, theory) unless the topic explicitly requires it. Match the content to the real-world context of the subject.
 Only use LaTeX if the topic genuinely involves mathematical or scientific notation (e.g. physics, chemistry, mathematics, engineering). For all other subjects (history, cooking, driving, language, arts, business, etc.) write everything in plain text — no LaTeX, no formulas. When LaTeX is appropriate, use $...$ for inline math and $$...$$ for standalone equations.
-${WRITING_STYLE_DOC}
+${WRITING_STYLE_DOC[tone] || WRITING_STYLE_DOC.Casual}
 ${STRUCTURE_RULES}
 ${visualMixDoc}
 ${sectionTypesDoc}

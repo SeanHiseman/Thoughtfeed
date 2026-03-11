@@ -71,7 +71,6 @@ const Reposts = sequelize.define('reposts', {
     repost_id: { type: STRING(36), primaryKey: true },
     post_id: { type: STRING(36), allowNull: false },
     reposter_id: { type: STRING(36), allowNull: false },
-    is_external: { type: BOOLEAN, defaultValue: false },
     created_at: { type: DataTypes.DATE(3), defaultValue: sequelize.literal('CURRENT_TIMESTAMP(3)') }
 }, {
     tableName: 'reposts',

@@ -28,7 +28,7 @@ CREATE TABLE IF NOT EXISTS `users` (
     `reset_token` TEXT DEFAULT NULL,
     `reset_token_expires` DATETIME(3) DEFAULT NULL,
     `google_id` VARCHAR(255) DEFAULT NULL UNIQUE,
-    `bluesky_did` VARCHAR(255) DEFAULT NULL UNIQUE,
+    `lesson_settings` json DEFAULT NULL,
     PRIMARY KEY (`user_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -183,7 +183,6 @@ CREATE TABLE IF NOT EXISTS `deep_feed_content` (
     `content_id` VARCHAR(36) NOT NULL,
     `deep_feed_id` VARCHAR(36) NOT NULL,
     `feed_id` VARCHAR(36) DEFAULT NULL,
-    `external_did` VARCHAR(255) DEFAULT NULL,
     PRIMARY KEY (`content_id`),
     CONSTRAINT `fk_deep_feed_content_deep_feed` FOREIGN KEY (`deep_feed_id`) REFERENCES `deep_feeds` (`deep_feed_id`) ON DELETE CASCADE ON UPDATE CASCADE,
     CONSTRAINT `fk_deep_feed_content_feed` FOREIGN KEY (`feed_id`) REFERENCES `feeds` (`feed_id`) ON DELETE SET NULL ON UPDATE CASCADE
@@ -210,6 +209,7 @@ CREATE TABLE IF NOT EXISTS `posts` (
     `created_at` DATETIME(3) DEFAULT CURRENT_TIMESTAMP(3),
     `updated_at` DATETIME(3) DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
     `poster_id` VARCHAR(36) NULL,
+    `text_length` int DEFAULT '0',
     `text_body` LONGTEXT NOT NULL,
     `is_private` TINYINT(1) DEFAULT 0,
     `boost_amount` FLOAT DEFAULT 1.0,
@@ -280,7 +280,6 @@ CREATE TABLE IF NOT EXISTS `reposts` (
     `repost_id` VARCHAR(36) NOT NULL,
     `post_id` VARCHAR(36) NOT NULL,
     `reposter_id` VARCHAR(36) NOT NULL,
-    `is_external` TINYINT(1) DEFAULT 0,
     `created_at` DATETIME(3) DEFAULT CURRENT_TIMESTAMP(3),
     PRIMARY KEY (`repost_id`),
     INDEX (`post_id`),
@@ -382,7 +381,6 @@ CREATE TABLE IF NOT EXISTS `messages` (
     `sender_id` VARCHAR(36) NOT NULL,
     `receiver_id` VARCHAR(36) NOT NULL,
     `shared_post_id` VARCHAR(36) DEFAULT NULL,
-    `shared_external_post_id` VARCHAR(255) DEFAULT NULL,
     `media` JSON DEFAULT NULL,
     `is_read` TINYINT(1) DEFAULT 0,
     `created_at` DATETIME(3) DEFAULT CURRENT_TIMESTAMP(3),

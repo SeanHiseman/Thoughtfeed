@@ -18,7 +18,7 @@ const Contact = () => {
             <div className="team-content">
                 <div className="content-card">
                     <p className="welcome-box-header" style={{ marginBottom: 'clamp(16px, 3vw, 24px)' }}>Get in touch</p>
-                    <a href="mailto:contact@thoughtfeed.net" style={{
+                    <a href="mailto:contact@thoughtfeed.org" style={{
                         fontSize: 'clamp(16px, 2.8vw, 22px)',
                         fontWeight: '600',
                         color: '#6a6aff',
@@ -28,7 +28,7 @@ const Contact = () => {
                     }}
                     onMouseEnter={(e) => e.target.style.color = '#8a8aff'}
                     onMouseLeave={(e) => e.target.style.color = '#6a6aff'}>
-                        contact@thoughtfeed.net
+                        contact@thoughtfeed.org
                     </a>
                 </div>
             </div>
