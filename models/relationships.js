@@ -3,9 +3,7 @@ import { DeepFeeds, DeepFeedContent, Feeds, FeedChannels, FeedChannelMessages, F
 import { KnowledgeGraphs, KnowledgeNodes, UserNodeProgress } from "./knowledgeGraph.js";
 import { Chats, ConnectRequests, Connections, FeedChats, Messages } from "./messages.js";
 import { Feedback, Users } from "./users.js";
-import { LearningInsights } from "./learningInsights.js";
-import { LessonConversations } from "./lessonConversations.js";
-import { Lessons } from "./lessons.js";
+import { LearningInsights, LessonConversations, Lessons } from "./lessons.js";
 
 Users.hasMany(Feeds, { foreignKey: 'feed_owner' });
 Feeds.belongsTo(Users, { foreignKey: 'feed_owner' });

@@ -450,13 +450,21 @@ CREATE TABLE IF NOT EXISTS `course_progress` (
     CONSTRAINT `fk_course_progress_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`user_id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-CREATE TABLE knowledge_graphs (                                                                                                                                                                              graph_id VARCHAR(36) PRIMARY KEY,                                                                                                                                                                  
-    title VARCHAR(200) NOT NULL,                                                                                                                                                                             description TEXT,                                                                                                                                                                                        subject VARCHAR(500) NOT NULL,                                                                                                                                                                           creator_id VARCHAR(36) NOT NULL,                                                                                                                                                                         node_count INT DEFAULT 0,                                                                                                                                                                                is_public BOOLEAN DEFAULT TRUE,                                                                                                                                                                    
+CREATE TABLE knowledge_graphs (
+    graph_id VARCHAR(36) PRIMARY KEY,
+    title VARCHAR(200) NOT NULL,
+    description TEXT,
+    subject VARCHAR(500) NOT NULL,
+    creator_id VARCHAR(36),
+    topic_id VARCHAR(36),
+    node_count INT DEFAULT 0,
+    is_public BOOLEAN DEFAULT TRUE,
     created_at DATETIME(3) DEFAULT CURRENT_TIMESTAMP(3),
     updated_at DATETIME(3) DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
     INDEX idx_kg_creator (creator_id),
-    INDEX idx_kg_public (is_public)
-) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+    INDEX idx_kg_public (is_public),
+    INDEX idx_kg_topic (topic_id)
+);
 
 CREATE TABLE knowledge_nodes (
     node_id VARCHAR(36) PRIMARY KEY,
@@ -464,15 +472,17 @@ CREATE TABLE knowledge_nodes (
     title VARCHAR(200) NOT NULL,
     description VARCHAR(1000),
     post_id VARCHAR(36),
+    lesson_id VARCHAR(36),
     position_x FLOAT DEFAULT 0,
     position_y FLOAT DEFAULT 0,
     depth INT DEFAULT 0,
-    prerequisites JSON,
+    prerequisites JSON DEFAULT (JSON_ARRAY()),
     is_generating BOOLEAN DEFAULT FALSE,
     created_at DATETIME(3) DEFAULT CURRENT_TIMESTAMP(3),
     INDEX idx_kn_graph (graph_id),
-    INDEX idx_kn_post (post_id)
-) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+    INDEX idx_kn_post (post_id),
+    INDEX idx_kn_lesson (lesson_id)
+);
 
 CREATE TABLE user_node_progress (
     progress_id VARCHAR(36) PRIMARY KEY,
@@ -487,7 +497,7 @@ CREATE TABLE user_node_progress (
     UNIQUE INDEX idx_unp_user_node (user_id, node_id),
     INDEX idx_unp_graph (graph_id),
     INDEX idx_unp_user_graph (user_id, graph_id)
-) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+);
 
 CREATE TABLE learning_insights (
     insight_id VARCHAR(36) PRIMARY KEY,
