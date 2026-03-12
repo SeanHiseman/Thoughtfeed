@@ -14,14 +14,18 @@ const GoogleAuthSuccess = () => {
 
     useEffect(() => {
         const handleGoogleAuth = async () => {
+            console.log('[GOOGLE_AUTH] handleGoogleAuth called');
             const errorParam = searchParams.get('error');
             if (errorParam) {
+                console.error('[GOOGLE_AUTH] Error param in URL:', errorParam);
                 setError('Authentication failed. Please try again.');
                 setTimeout(() => navigate('/login'), 2000);
                 return;
             }
             try {
+                console.log('[GOOGLE_AUTH] Fetching /auth/google/data');
                 const response = await api.get('/auth/google/data');
+                console.log('[GOOGLE_AUTH] Response status:', response.status, 'success:', response.data?.success);
                 if (response.data?.success) {
                     localStorage.setItem("algorithms", JSON.stringify(response.data?.algorithms || []));
                     localStorage.setItem("blueskyFollows", JSON.stringify(response.data?.blueskyFollows || []));
@@ -56,10 +60,12 @@ const GoogleAuthSuccess = () => {
                     }
                     navigate(redirectPath, { replace: true });
                 } else {
+                    console.error('[GOOGLE_AUTH] success was falsy:', response.data);
                     setError('Failed to complete authentication');
                     setTimeout(() => navigate('/login'), 2000);
                 }
             } catch (error) {
+                console.error('[GOOGLE_AUTH] Error fetching /auth/google/data:', error.response?.status, error.response?.data, error.message);
                 setError('Authentication failed. Please try again.');
                 setTimeout(() => navigate('/login'), 2000);
             }

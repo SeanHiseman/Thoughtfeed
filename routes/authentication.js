@@ -138,12 +138,15 @@ router.get('/auth/google',
 
 router.get('/auth/google/callback', passport.authenticate('google', { failureRedirect: '/login' }), async (req, res) => {
     try {
+        const preSessionId = req.session.id;
+        console.log(`[GOOGLE_LOGIN] ${new Date().toISOString()} - Callback received. Pre-regenerate session ID: ${preSessionId}, secure: ${req.secure}, protocol: ${req.protocol}, host: ${req.hostname}, user present: ${!!req.user}`);
         await new Promise((resolve, reject) => {
             req.session.regenerate(error => {
                 if (error) reject(error);
                 else resolve();
             });
         });
+        console.log(`[GOOGLE_LOGIN] Session regenerated. New session ID: ${req.session.id}`);
         const user = req.user;
         const loginTime = new Date();
         const isNewUser = !user.last_active_at;
@@ -228,6 +231,7 @@ router.get('/auth/google/callback', passport.authenticate('google', { failureRed
             { last_active_at: loginTime },
             { where: { user_id: user.user_id } }
         );
+        console.log(`[GOOGLE_LOGIN] Session data set. Session ID: ${req.session.id}, user_id: ${user.user_id}. Redirecting to success page.`);
         req.session.loginData = {
             user: {
                 user_id: user.user_id,
@@ -262,6 +266,7 @@ router.get('/auth/google/callback', passport.authenticate('google', { failureRed
 
 router.get('/auth/google/data', authenticateCheck, async (req, res) => {
     try {
+        console.log(`[GOOGLE_DATA] ${new Date().toISOString()} - Session ID: ${req.session?.id}, user_id: ${req.session?.user_id}, loginData present: ${!!req.session?.loginData}`);
         if (req.session.loginData) {
             const data = req.session.loginData;
             delete req.session.loginData; //Clear after retrieval

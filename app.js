@@ -72,8 +72,8 @@ app.use(session({
 	saveUninitialized: true,
 	cookie: {
 		httpOnly: true,
-		sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax',
-		secure: process.env.NODE_ENV === 'production' //must be true for https
+		sameSite: 'lax', // 'none' requires Secure flag; lax works for same-site and doesn't require it
+		secure: 'auto'   // adds Secure flag only when req.secure is true; always sends the cookie
 	}
 }));
 
