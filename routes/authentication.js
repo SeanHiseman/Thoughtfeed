@@ -252,6 +252,12 @@ router.get('/auth/google/callback', passport.authenticate('google', { failureRed
             recentUpvotes,
             savedChannels
         };
+        await new Promise((resolve, reject) => {
+            req.session.save(err => {
+                if (err) reject(err);
+                else resolve();
+            });
+        });
         res.redirect(`${process.env.FRONTEND_URL}/auth/google/success`);
     }
     catch (error) {
@@ -619,6 +625,12 @@ router.post('/login', loginLimiter, async (req, res) => {
                 { last_active_at: loginTime },
                 { where: { user_id: user.user_id },
             });
+            await new Promise((resolve, reject) => {
+                req.session.save(err => {
+                    if (err) reject(err);
+                    else resolve();
+                });
+            });
             res.status(200).json({
                 success: true,
                 user: {
@@ -759,6 +771,12 @@ router.get('/verify-email', resendLimiter, async (req, res) => {
 		req.session.user_id = user.user_id;
 		req.session.username = user.username;
 		req.session.viewer_id = feed.feed_id;
+		await new Promise((resolve, reject) => {
+			req.session.save(err => {
+				if (err) reject(err);
+				else resolve();
+			});
+		});
 		return res.status(200).json({
 			success: true,
 			message: 'Email verified successfully!',
