@@ -211,7 +211,6 @@ const ChannelList = ({ canReorder = false, channels, feedId, feedName, isChat, i
 		}
 		return (
 			<nav className="channel-list">
-				<p className="channel-header-text" style={{ margin: 0 }}>Topics</p>
 				{errorMessage && <div className="error-message">{errorMessage}</div>}
 				<ul>
 					{orderedChannels.map(channel => {
