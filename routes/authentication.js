@@ -252,12 +252,6 @@ router.get('/auth/google/callback', passport.authenticate('google', { failureRed
             recentUpvotes,
             savedChannels
         };
-        await new Promise((resolve, reject) => {
-            req.session.save(err => {
-                if (err) reject(err);
-                else resolve();
-            });
-        });
         res.redirect(`${process.env.FRONTEND_URL}/auth/google/success`);
     }
     catch (error) {
@@ -296,7 +290,9 @@ router.post('/change_password', resendLimiter, authenticateCheck, async (req, re
 //Checks if user is logged in
 router.get('/check_authentication', async (req, res) => {
     try {
+        console.log(`[CHECK_AUTH] ${new Date().toISOString()} - Session ID: ${req.session?.id}, user_id: ${req.session?.user_id}, cookie header present: ${!!req.headers.cookie}, secure: ${req.secure}, protocol: ${req.protocol}`);
         if (!req.session || !req.session.user_id) {
+            console.log(`[CHECK_AUTH] Not authenticated. Session exists: ${!!req.session}, session ID: ${req.session?.id}, session keys: ${req.session ? Object.keys(req.session).join(',') : 'N/A'}`);
             return res.status(403).json({
                 authenticated: false,
                 feeds: null,
@@ -304,6 +300,7 @@ router.get('/check_authentication', async (req, res) => {
                 currentFeed: null
             });
         }
+        console.log(`[CHECK_AUTH] Authenticated. user_id: ${req.session.user_id}`);
         const user = await Users.findByPk(req.session.user_id);
         if (!user) {
             return res.status(403).json({
@@ -485,12 +482,15 @@ router.post('/join', loginLimiter, async (req, res) => {
 
 router.post('/login', loginLimiter, async (req, res) => {
     try {
+        const preSessionId = req.session.id;
+        console.log(`[LOGIN] ${new Date().toISOString()} - Request received. Pre-regenerate session ID: ${preSessionId}, secure: ${req.secure}, protocol: ${req.protocol}, host: ${req.hostname}, origin: ${req.headers.origin}, cookie header present: ${!!req.headers.cookie}`);
         await new Promise((resolve, reject) => {
             req.session.regenerate(error => {
                 if (error) reject(error);
                 else resolve();
             });
         });
+        console.log(`[LOGIN] Session regenerated. New session ID: ${req.session.id}`);
         const { password, usernameOrEmail } = req.body;
         if (typeof usernameOrEmail !== 'string' || usernameOrEmail.length > 320) {
             return res.status(400).json({ success: false, message: 'Invalid login input' });
@@ -506,6 +506,7 @@ router.post('/login', loginLimiter, async (req, res) => {
             const feed = await Feeds.findOne({ where: { feed_owner: user.user_id, is_group: false }}); //Each user can only own one non-group feed (their own)
             const loginTime = new Date();
             req.session.user_id = user.user_id;
+            console.log(`[LOGIN] Session data set. Session ID: ${req.session.id}, user_id: ${user.user_id}, session contents: ${JSON.stringify({ user_id: req.session.user_id, viewer_id: req.session.viewer_id })}`);
             req.session.username = user.username;
             req.session.email = user.email;
             req.session.has_membership = user.has_membership;
@@ -625,12 +626,7 @@ router.post('/login', loginLimiter, async (req, res) => {
                 { last_active_at: loginTime },
                 { where: { user_id: user.user_id },
             });
-            await new Promise((resolve, reject) => {
-                req.session.save(err => {
-                    if (err) reject(err);
-                    else resolve();
-                });
-            });
+            console.log(`[LOGIN] Sending 200 response. Final session ID: ${req.session.id}, user_id in session: ${req.session.user_id}`);
             res.status(200).json({
                 success: true,
                 user: {
@@ -771,12 +767,6 @@ router.get('/verify-email', resendLimiter, async (req, res) => {
 		req.session.user_id = user.user_id;
 		req.session.username = user.username;
 		req.session.viewer_id = feed.feed_id;
-		await new Promise((resolve, reject) => {
-			req.session.save(err => {
-				if (err) reject(err);
-				else resolve();
-			});
-		});
 		return res.status(200).json({
 			success: true,
 			message: 'Email verified successfully!',

@@ -28,7 +28,9 @@ const Login = () => {
     const handleLogin = async (event) => {
         event.preventDefault();
         try {
+            console.log('[LOGIN] Submitting login request');
             const response = await api.post('/login', { password, usernameOrEmail }); //Username can also be email
+            console.log('[LOGIN] Response status:', response.status, 'success:', response.data?.success);
             if (response.data?.success) {
                 localStorage.setItem("algorithms", JSON.stringify(response.data?.algorithms || []));
                 localStorage.setItem("connections", JSON.stringify(response.data?.connections || []));
@@ -54,9 +56,13 @@ const Login = () => {
                 const stateFrom = location.state?.from;
                 const isStateFromExcluded = excludedPaths.some(path => stateFrom?.startsWith(path));
                 const from = (storedPath && !isExcluded) ? storedPath : (!isStateFromExcluded && stateFrom) || '/explore';
+                console.log('[LOGIN] Navigating to:', from);
                 navigate(from, { replace: true });
+            } else {
+                console.warn('[LOGIN] Response success was falsy:', response.data);
             }
         } catch (error) {
+            console.error('[LOGIN] Error:', error.response?.status, error.response?.data, error.message);
             const message = error.response?.data?.message;
             setErrorMessage(message || 'Error logging in');
             setTimeout(() => setErrorMessage(''), 5000);
