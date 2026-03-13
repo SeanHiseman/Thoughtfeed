@@ -80,55 +80,63 @@
 /* Graph Cards Grid */
 .knowledge-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    grid-template-columns: 1fr 1fr;
     gap: var(--large-margin);
 }
 
 .knowledge-card {
     display: flex;
     flex-direction: column;
-    gap: var(--small-margin);
+    justify-content: space-between;
+    gap: var(--medium-margin);
     padding: var(--large-margin);
     background: var(--dark);
     border: 1px solid var(--border);
     border-radius: 12px;
-    cursor: pointer;
-    transition: all 0.2s;
     text-decoration: none;
     color: inherit;
+    transition: border-color 0.15s, transform 0.15s, box-shadow 0.15s;
 }
 
 .knowledge-card:hover {
-    border-color: var(--color-accent-blue);
+    border-color: var(--lightest);
     transform: translateY(-2px);
-    box-shadow: var(--shadow-lg);
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3);
 }
 
-.knowledge-card h3 {
+.knowledge-card-title {
     font-size: var(--small-text);
-    color: var(--lightest);
     font-weight: 600;
+    color: var(--lightest);
     margin: 0;
+    line-height: 1.35;
 }
 
-.knowledge-card p {
-    font-size: var(--tiny-text);
-    color: var(--light);
-    margin: 0;
-    line-height: 1.4;
-}
-
-.knowledge-card .card-meta {
+.knowledge-card-footer {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    margin-top: auto;
-    padding-top: var(--small-margin);
 }
 
-.knowledge-card .card-meta span {
+.knowledge-card-nodes {
     font-size: var(--tiny-text);
     color: var(--light);
+}
+
+.knowledge-card-arrow {
+    font-size: var(--small-text);
+    color: var(--light);
+    transition: transform 0.15s;
+}
+
+.knowledge-card:hover .knowledge-card-arrow {
+    transform: translateX(3px);
+}
+
+@media (max-width: 600px) {
+    .knowledge-grid {
+        grid-template-columns: 1fr;
+    }
 }
 
 /* Graph Viewer */
@@ -439,10 +447,6 @@
 
 /* Responsive */
 @media (max-width: 768px) {
-    .knowledge-grid {
-        grid-template-columns: 1fr;
-    }
-
     .node-detail-panel {
         left: var(--medium-margin);
         right: var(--medium-margin);

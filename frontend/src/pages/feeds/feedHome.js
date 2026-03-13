@@ -19,50 +19,33 @@ import { useQueryClient } from '@tanstack/react-query';
 import { ValidateTextInput } from '../../functions/validateTextInput';
 
 const SubjectGraphsOverview = ({ channels, knowledgeGraphs, feedName, urlPrefix, navigate }) => {
-    const [openTopicId, setOpenTopicId] = useState(null);
     const nonMain = (channels || []).filter(c => c?.channel_name !== 'Main' && c?.channel_id);
 
     return (
         <div className="channel-feed subject-graphs-overview">
             <h2 className="large-text bold" style={{ padding: 'var(--medium-margin)', marginBottom: 0 }}>Topics</h2>
-            {nonMain.length === 0 && (
+            {nonMain.length === 0 ? (
                 <p className="small-text faded-text" style={{ padding: 'var(--medium-margin)' }}>No topics yet. Add topics from the sidebar.</p>
+            ) : (
+                <div className="subject-graphs-grid">
+                    {nonMain.map(ch => {
+                        const graph = knowledgeGraphs?.[ch.channel_id];
+                        return (
+                            <button
+                                key={ch.channel_id}
+                                className="subject-graph-card"
+                                onClick={() => navigate(`/${urlPrefix}/${feedName}/${ch.channel_name}`)}
+                            >
+                                <span className="subject-graph-card-title">{ch.channel_name}</span>
+                                <span className="subject-graph-card-meta">
+                                    {graph ? `${graph.node_count} nodes` : 'No graph yet'}
+                                </span>
+                                <span className="subject-graph-card-arrow">→</span>
+                            </button>
+                        );
+                    })}
+                </div>
             )}
-            {nonMain.map(ch => {
-                const graph = knowledgeGraphs?.[ch.channel_id];
-                const isOpen = openTopicId === ch.channel_id;
-                return (
-                    <div key={ch.channel_id} className="subject-topic-card">
-                        <button
-                            className="subject-topic-card-header"
-                            onClick={() => setOpenTopicId(isOpen ? null : ch.channel_id)}
-                        >
-                            <span className="large-text">{ch.channel_name}</span>
-                            <span className="small-text faded-text">
-                                {graph ? `${graph.node_count} nodes` : 'No graph yet'}
-                            </span>
-                        </button>
-                        {isOpen && (
-                            <div className="subject-topic-card-body">
-                                {graph ? (
-                                    <GraphViewer
-                                        graph={graph}
-                                        progress={graph.progress || {}}
-                                        setProgress={() => {}}
-                                        feedName={feedName}
-                                        channelName={ch.channel_name}
-                                        onNavigate={() => navigate(`/${urlPrefix}/${feedName}/${ch.channel_name}`)}
-                                    />
-                                ) : (
-                                    <p className="small-text faded-text" style={{ padding: 'var(--medium-margin)' }}>
-                                        Knowledge graph is being generated. Visit the topic to trigger generation.
-                                    </p>
-                                )}
-                            </div>
-                        )}
-                    </div>
-                );
-            })}
         </div>
     );
 };

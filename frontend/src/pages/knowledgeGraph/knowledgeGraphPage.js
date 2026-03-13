@@ -71,16 +71,11 @@ const ListView = ({ navigate }) => {
             ) : (
                 <div className="knowledge-grid">
                     {graphs.map(graph => (
-                        <Link
-                            key={graph.graph_id}
-                            to={`/knowledge/${graph.graph_id}`}
-                            className="knowledge-card"
-                        >
-                            <h3>{graph.title}</h3>
-                            {graph.description && <p>{graph.description}</p>}
-                            <div className="card-meta">
-                                <span>{graph.node_count} topics</span>
-                                <span>{graph.creator_username || 'Anonymous'}</span>
+                        <Link key={graph.graph_id} to={`/knowledge/${graph.graph_id}`} className="knowledge-card">
+                            <h3 className="knowledge-card-title">{graph.title}</h3>
+                            <div className="knowledge-card-footer">
+                                <span className="knowledge-card-nodes">{graph.node_count} nodes</span>
+                                <span className="knowledge-card-arrow">→</span>
                             </div>
                         </Link>
                     ))}

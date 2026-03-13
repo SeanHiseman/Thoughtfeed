@@ -1086,7 +1086,7 @@ const generateLessonAudio = async (postId, lessonContent, title) => {
             model: 'grok-4-1-fast-non-reasoning',
             max_tokens: 2048,
             messages: [
-                { role: 'system', content: 'Convert this lesson into a spoken audio overview. Write in a formal, authoritative tone — clear and precise, as if presenting to an informed audience. Remove all formatting. Keep it to 500-700 words. Use paragraph breaks to separate ideas. Plain text only — no headings, no bullets, no markdown, no word count.' },
+                { role: 'system', content: 'Convert this lesson into a spoken audio overview. Be direct and informative — begin immediately with the subject matter. No introductions, greetings, sign-offs, or filler phrases. No "welcome", "today we explore", "ladies and gentlemen", or any conversational opener. Write as if narrating a documentary: precise, substantive, and authoritative. Remove all formatting. Keep it to 500-700 words. Separate ideas with paragraph breaks (double newline). Plain text only — no headings, no bullets, no markdown, no word count.' },
                 { role: 'user', content: `Lesson: "${title}"\n\n${rawText}` }
             ]
         });
