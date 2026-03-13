@@ -663,9 +663,7 @@ router.post("/create_post", standardLimiter, authenticateCheck, checkStorageLimi
 
 router.post("/explore_posts", standardLimiter, async (req, res) => {
     try {
-        const { followedFeedIds, excludePostIds = [], limit = 50, offset = 0 } = req.body;
-		const userId = req?.session?.user_id || null;
-        const viewerId = req?.session?.viewer_id || null;
+        const { limit = 50, offset = 0 } = req.body;
         const includeOptions = [{
             model: Feeds,
             as: "poster",
@@ -701,23 +699,15 @@ router.post("/explore_posts", standardLimiter, async (req, res) => {
             attributes: ["upvotes", "downvotes"],
             required: false,
         }];
-		const algorithmResult = await ApplyAlgorithm({
-			locationId: 'explore',
-			feedId: null,
-			followedFeedIds,
-			includeOptions: includeOptions,
-			isMain: 'false',
-			limit: limit,
-			offset: offset,
-			userId,
-			viewerId,
-			excludePostIds,
-		});
-		const posts = algorithmResult.posts;
-		const status = algorithmResult.status;
-		const message = algorithmResult.message;
-		const hasMore = posts.length > 0;
-		res.status(200).json({ hasMore, posts: posts, status: status, message: message });
+        const posts = await Posts.findAll({
+            where: { is_private: false },
+            include: includeOptions,
+            order: [['created_at', 'DESC']],
+            limit,
+            offset,
+        });
+        const hasMore = posts.length === limit;
+        res.status(200).json({ hasMore, posts });
     } catch (error) {
         console.error(new Date().toISOString(), '/explore_posts error:', error);
         res.status(500).json({ success: false, message: 'Error fetching explore posts.' });

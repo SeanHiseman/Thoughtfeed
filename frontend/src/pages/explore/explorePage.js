@@ -24,7 +24,7 @@ const ExplorePage = () => {
 	const scrollRef = useRef(null);
 
 	const isMobile = () => window.matchMedia("(max-width:768px)").matches;
-    
+
     const computedRightClasses = [
         rightClasses,
         isMobile() && mobileOpen === "right" ? "open" : ""
@@ -32,31 +32,17 @@ const ExplorePage = () => {
 
 	const fetchPosts = useCallback(async (page = 0) => {
 		try {
-			const followedFeeds = JSON.parse(localStorage.getItem("followedFeeds") || "[]");
-			const recentUpvotes = JSON.parse(localStorage.getItem("recentUpvotes") || "[]");
-			const followedFeedIds = followedFeeds.map(f => f.feed_id);
 			const response = await api.post("/explore_posts", {
 				limit: FETCH_LIMIT,
 				offset: page * FETCH_LIMIT,
-				followedFeedIds,
-				recentUpvotes
 			});
 			const newPosts = Array.isArray(response.data?.posts) ? response.data.posts : [];
-			const status = response.data?.status;
-			const message = response.data?.message;
 			const hasMore = response.data?.hasMore ?? false;
 			setHasMorePosts(hasMore);
-			if (page === 0 && message) {
-				setErrorMessage(message);
-			} else if (page === 0) {
-				setErrorMessage("");
-			}
 			if (page === 0) {
 				setPosts(newPosts);
 			} else {
-				setPosts(prev => {
-					return [...prev, ...newPosts];
-				});
+				setPosts(prev => [...prev, ...newPosts]);
 			}
 		} catch (error) {
 			setErrorMessage(error.response?.data?.message || "Failed to fetch posts");
@@ -71,8 +57,8 @@ const ExplorePage = () => {
 			const excludedFeedIds = cached ? JSON.parse(cached).map(f => f.feed_id) : [];
 			const response = await api.post("/explore_feeds", {
 				limit: 60, //5 posts then 3 feeds
-				offset: page * 60, 
-				exclude: [...excludedFeedIds] 
+				offset: page * 60,
+				exclude: [...excludedFeedIds]
 			});
 			const newFeeds = response.data?.feeds || [];
 			if (newFeeds.length === 0) {
@@ -158,7 +144,7 @@ const ExplorePage = () => {
 			}
 		}
 		return interspersed;
-	}, [filter, feeds]);
+	}, [filter, feeds, posts]);
 
 	//Reset all state on filter change and fetch initial batch
 	useEffect(() => {
@@ -175,7 +161,7 @@ const ExplorePage = () => {
 
 	//Manual refresh trigger
 	useEffect(() => {
-		if (refreshTrigger === 0) return; 
+		if (refreshTrigger === 0) return;
 		setIsLoading(true);
 		setFeedPage(0);
 		setPostPage(0);
@@ -209,7 +195,6 @@ const ExplorePage = () => {
 							<div className="flex flex-col w-99">
 								{combinedItems.map((item, idx) => item?.type === "post" ? (
 									<div key={`post-${item?.data?.post_id}`}>
-										{/* Display parent post above reply if this post is a reply */}
 										{item.data.parentPost && (
 											<ContentWidget post={item.data?.parentPost} showAsParent />
 										)}
@@ -229,7 +214,6 @@ const ExplorePage = () => {
 							<div className="flex flex-col w-99">
 								{posts.map(post => (
 									<div key={post?.post_id}>
-										{/* Display parent post above reply if this post is a reply */}
 										{post?.parentPost && (
 											<ContentWidget post={post.parentPost} showAsParent />
 										)}
