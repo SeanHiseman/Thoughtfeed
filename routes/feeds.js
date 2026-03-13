@@ -332,8 +332,8 @@ router.post('/create_feed', standardLimiter, authenticateCheck, checkProfileStor
                 if (autoGenerateTopics === 'true' && (feedName || description)) {
                     try {
                         const { parsed } = await callGrok(
-                            'You are an expert curriculum designer. Given a subject name and description, generate a list of 5-8 core academic topics that should be studied.',
-                            `Subject: "${feedName}"\nDescription: "${description || feedName}"\n\nReturn JSON: {"topics": ["Topic 1", "Topic 2", ...]}`,
+                            'You are an expert curriculum designer. Given a subject name and description, generate a list of 5-8 core academic topics ordered by expected learning progression, starting with foundational topics first.',
+                            `Subject: "${feedName}"\nDescription: "${description || feedName}"\n\nReturn JSON: {"topics": ["Topic 1", "Topic 2", ...]} where topics are ordered from first to last in a typical learning sequence.`,
                             req.currentUser?.has_membership || false, null, 1024
                         );
                         topicNames = Array.isArray(parsed?.topics) ? parsed.topics.slice(0, 8) : [];
@@ -344,6 +344,7 @@ router.post('/create_feed', standardLimiter, authenticateCheck, checkProfileStor
                     try { topicNames = JSON.parse(topicsJson); } catch {}
                 }
 
+                let displayOrder = 1;
                 for (const name of topicNames) {
                     const trimmed = String(name).trim().slice(0, 50);
                     if (!trimmed) continue;
@@ -353,6 +354,7 @@ router.post('/create_feed', standardLimiter, authenticateCheck, checkProfileStor
                         feed_id: feed.feed_id,
                         is_posts: true,
                         is_chat: true,
+                        display_order: displayOrder++,
                     });
                     topicChannels.push({ channel_id: ch.channel_id, channel_name: ch.channel_name });
                 }

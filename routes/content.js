@@ -702,7 +702,7 @@ router.post("/explore_posts", standardLimiter, async (req, res) => {
         const posts = await Posts.findAll({
             where: { is_private: false },
             include: includeOptions,
-            order: [['created_at', 'DESC']],
+            order: [['rank_hotness', 'DESC'], ['created_at', 'DESC']],
             limit,
             offset,
         });
