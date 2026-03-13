@@ -55,6 +55,14 @@ const ContentWidget = ({ canRemove = false, display = false, feed, isDraft = fal
 	const [views, setViews] = useState(post?.views);
     const channelName = post?.parentChannel?.channel_name;
     const feedName = post?.parentChannel?.feed?.feed_name;
+	const parentFeed = post?.parentChannel?.feed;
+	const [isFollowingFeed, setIsFollowingFeed] = useState(() => {
+		if (!parentFeed?.feed_id) return false;
+		try {
+			const followedFeeds = JSON.parse(localStorage.getItem('followedFeeds') || '[]');
+			return followedFeeds.some(f => f.feed_id === parentFeed.feed_id);
+		} catch { return false; }
+	});
 	const isReply = showAsParent ? false : post?.parent_id !== null; //Read only means not displaying widget as a reply
 	const isViewingOwnPost = post?.poster_id === viewer?.feed_id;
 	const timeAgo = useTimeAgo(post?.created_at);
@@ -237,6 +245,26 @@ const ContentWidget = ({ canRemove = false, display = false, feed, isDraft = fal
 			}
 		} catch {
 			setPostErrorMessage('Failed to update visibility');
+			setTimeout(() => setPostErrorMessage(''), 3000);
+		}
+	};
+
+	const toggleFeedFollow = async () => {
+		if (!isAuthenticated) { setShowLoginModal(true); return; }
+		try {
+			const url = isFollowingFeed ? 'unfollow_feed' : 'follow_feed';
+			await api.post(`/${url}`, { followerId: viewer?.feed_id, followedFeedId: parentFeed?.feed_id });
+			const followed = JSON.parse(localStorage.getItem('followedFeeds') || '[]');
+			if (!isFollowingFeed) {
+				if (!followed.some(f => f.feed_id === parentFeed.feed_id)) followed.push(parentFeed);
+			} else {
+				const idx = followed.findIndex(f => f.feed_id === parentFeed.feed_id);
+				if (idx !== -1) followed.splice(idx, 1);
+			}
+			localStorage.setItem('followedFeeds', JSON.stringify(followed));
+			setIsFollowingFeed(!isFollowingFeed);
+		} catch (error) {
+			setPostErrorMessage(error.response?.data?.message || 'Error updating follow');
 			setTimeout(() => setPostErrorMessage(''), 3000);
 		}
 	};
@@ -500,7 +528,7 @@ const ContentWidget = ({ canRemove = false, display = false, feed, isDraft = fal
 			</div>
 			)}
 			<div className={`content-metadata${!post?.poster_id ? ' no-poster' : ''}`}>
-				{!isDraft && !!post?.poster_id && (
+				{!isDraft && isReply && !!post?.poster_id && (
 					<div className="feed-info">
 						<Link className="feed-link" onClick={() => incrementViews(post?.post_id)} to={display ? '/welcome' : `/u/${post?.poster?.feed_name}`}>
 							<img className="medium-feed-photo" src={`${post?.poster?.feed_photo}`} onError={(e) => e.currentTarget.src = '/media/site_images/blank-profile.png'} loading="lazy" />
@@ -508,10 +536,21 @@ const ContentWidget = ({ canRemove = false, display = false, feed, isDraft = fal
 						</Link>
 					</div>
 				)}
-				{!isDraft && !display && (
-					<Link to={`/${urlPrefix}/${post?.parentChannel?.feed?.feed_name}/${post?.parentChannel?.channel_name}/${post?.post_id}`} onClick={() => incrementViews(post?.post_id)}>
-						<p className="small-text feed-channel-link faded-text">{feedName}/{channelName}</p>
-					</Link>
+				{!isDraft && !isReply && !!parentFeed?.feed_id && (
+					<div className="feed-info">
+						<Link className="feed-link" onClick={() => incrementViews(post?.post_id)} to={display ? '/welcome' : `/${urlPrefix}/${parentFeed?.feed_name}`}>
+							<img className="medium-feed-photo" src={`${parentFeed?.feed_photo}`} onError={(e) => e.currentTarget.src = '/media/site_images/blank-profile.png'} loading="lazy" />
+							<p className="feed-list-text">{parentFeed?.feed_name}</p>
+						</Link>
+						{!display && isAuthenticated && viewer?.feed_id !== parentFeed?.feed_id && (
+							<button className="follow-button" onClick={toggleFeedFollow}>
+								{isFollowingFeed ? 'Unfollow' : 'Follow'}
+							</button>
+						)}
+						{!!post?.poster_id && !isViewingOwnPost && (
+							<p className="small-text faded-text" style={{ margin: 0 }}>posted by {post?.poster?.feed_name}</p>
+						)}
+					</div>
 				)}
 				{!isDraft && (
 					<div className="vote-container" style={{ marginRight: `${display && 0}` }}>
@@ -659,14 +698,7 @@ const ContentWidget = ({ canRemove = false, display = false, feed, isDraft = fal
 						)}
 					</div>
 				)}
-				{!isDraft && !(post?.is_private && isViewingOwnPost) && (
-					<div className="views-container">
-						<p className="small-text faded-text" style={{ margin: '0px', textAlign: 'right' }}>
-							{FormatNumber(views)} {views === 1 ? 'view' : 'views'}
-						</p>
-					</div>
-				)}
-				{!display && (
+					{!display && (
 					<div className="date-container">
 						<p className="small-text faded-text" style={{ margin: '0px', textAlign: 'right' }}>
 							{post_id ? new Date(post?.created_at).toLocaleDateString() : timeAgo}

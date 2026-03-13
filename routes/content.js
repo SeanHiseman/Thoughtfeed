@@ -664,14 +664,15 @@ router.post("/create_post", standardLimiter, authenticateCheck, checkStorageLimi
 router.post("/explore_posts", standardLimiter, async (req, res) => {
     try {
         const { limit = 50, offset = 0 } = req.body;
+        const viewerId = req?.session?.viewer_id || null;
         const includeOptions = [{
             model: Feeds,
             as: "poster",
         },{
             model: FeedChannels,
             as: "parentChannel",
-            attributes: ["channel_id", "channel_name"],
-            include: [{ model: Feeds, required: false }],
+            attributes: ["channel_id", "channel_name", "feed_id"],
+            include: [{ model: Feeds }],
             required: false
         },{
             as: 'quotedPost',
@@ -699,8 +700,10 @@ router.post("/explore_posts", standardLimiter, async (req, res) => {
             attributes: ["upvotes", "downvotes"],
             required: false,
         }];
+        const where = { is_private: false };
+        if (viewerId) where.poster_id = { [Op.ne]: viewerId };
         const posts = await Posts.findAll({
-            where: { is_private: false },
+            where,
             include: includeOptions,
             order: [['rank_hotness', 'DESC'], ['created_at', 'DESC']],
             limit,
