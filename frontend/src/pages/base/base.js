@@ -930,34 +930,34 @@ const BaseLayout = () => {
                             )}
                         </button>
                         <form className="learn-form" onSubmit={handleLearnSubmit}>
-                            <div className="learn-input-wrapper">
-                                <input
-                                    ref={learnFileRef}
-                                    type="file"
-                                    accept="application/pdf,image/png,image/jpeg,image/jpg,image/webp"
-                                    hidden
-                                    onChange={e => {
-                                        const file = e.target.files[0];
-                                        if (file) {
-                                            const allowed = ['application/pdf', 'image/png', 'image/jpeg', 'image/webp'];
-                                            if (!allowed.includes(file.type)) {
-                                                setLearnError('Supported: PDF, PNG, JPG, WebP');
-                                                e.target.value = '';
-                                                return;
-                                            }
-                                            if (file.size > 10 * 1024 * 1024) {
-                                                setLearnError('File must be under 10MB');
-                                                e.target.value = '';
-                                                return;
-                                            }
-                                            setLearnFile(file);
-                                            setLearnError('');
+                            <input
+                                ref={learnFileRef}
+                                type="file"
+                                accept="application/pdf,image/png,image/jpeg,image/jpg,image/webp"
+                                hidden
+                                onChange={e => {
+                                    const file = e.target.files[0];
+                                    if (file) {
+                                        const allowed = ['application/pdf', 'image/png', 'image/jpeg', 'image/webp'];
+                                        if (!allowed.includes(file.type)) {
+                                            setLearnError('Supported: PDF, PNG, JPG, WebP');
+                                            e.target.value = '';
+                                            return;
                                         }
-                                    }}
-                                />
+                                        if (file.size > 10 * 1024 * 1024) {
+                                            setLearnError('File must be under 10MB');
+                                            e.target.value = '';
+                                            return;
+                                        }
+                                        setLearnFile(file);
+                                        setLearnError('');
+                                    }
+                                }}
+                            />
+                            <div className="learn-input-wrapper">
                                 <button
                                     type="button"
-                                    className={`learn-attach-btn${learnFile ? ' has-file' : ''}`}
+                                    className={`learn-attach-btn learn-desktop-only${learnFile ? ' has-file' : ''}`}
                                     onClick={() => hasMembership ? learnFileRef.current?.click() : setShowAttachMembershipModal(true)}
                                     disabled={learnLoading || !isAuthenticated}
                                     title={learnFile ? learnFile.name : 'Attach file (PDF or image)'}
@@ -984,13 +984,51 @@ const BaseLayout = () => {
                                     rows={1}
                                     disabled={learnLoading || !isAuthenticated}
                                 />
-                                <div className="learn-actions">
-                                    <div className="learn-settings-wrapper" ref={settingsRef}>
-                                        <button type="button" className="learn-settings-btn" onClick={() => { setShowSettings(!showSettings); if (showSettings) setShowContentTypes(false); }} title="Lesson settings">
-                                            <FaCog />
-                                        </button>
-                                        {showSettings && (
-                                            <div className="learn-settings-dropdown">
+                                <button
+                                    type="button"
+                                    className={`learn-voice-btn learn-desktop-only${isRecording ? ' recording' : ''}`}
+                                    onClick={toggleVoiceRecording}
+                                    disabled={learnLoading || !isAuthenticated}
+                                    title={isRecording ? 'Stop recording' : 'Voice input'}
+                                >
+                                    {isRecording ? <FaStop /> : <FaMicrophone />}
+                                </button>
+                                <button type="submit" className="learn-submit-btn" disabled={learnLoading || !learnPrompt.trim() || !isAuthenticated} title="Create lesson">
+                                    {learnLoading ? (
+                                        <>
+                                            <div className="learn-spinner" />
+                                            <span className="learn-loading-text">Building lesson</span>
+                                        </>
+                                    ) : (
+                                        <FaArrowRight />
+                                    )}
+                                </button>
+                            </div>
+                            <div className="learn-toolbar">
+                                <button
+                                    type="button"
+                                    className={`learn-attach-btn learn-mobile-only${learnFile ? ' has-file' : ''}`}
+                                    onClick={() => hasMembership ? learnFileRef.current?.click() : setShowAttachMembershipModal(true)}
+                                    disabled={learnLoading || !isAuthenticated}
+                                    title={learnFile ? learnFile.name : 'Attach file (PDF or image)'}
+                                >
+                                    <FaPaperclip />
+                                </button>
+                                <button
+                                    type="button"
+                                    className={`learn-voice-btn learn-mobile-only${isRecording ? ' recording' : ''}`}
+                                    onClick={toggleVoiceRecording}
+                                    disabled={learnLoading || !isAuthenticated}
+                                    title={isRecording ? 'Stop recording' : 'Voice input'}
+                                >
+                                    {isRecording ? <FaStop /> : <FaMicrophone />}
+                                </button>
+                                <div className="learn-settings-wrapper" ref={settingsRef}>
+                                    <button type="button" className="learn-settings-btn" onClick={() => { setShowSettings(!showSettings); if (showSettings) setShowContentTypes(false); }} title="Lesson settings">
+                                        <FaCog />
+                                    </button>
+                                    {showSettings && (
+                                        <div className="learn-settings-dropdown">
                                                 <div className="learn-setting-row">
                                                     <label>Tone</label>
                                                     <select value={lessonSettings.tone ?? 'Casual'} onChange={e => updateLessonSetting('tone', e.target.value)}>
@@ -1090,26 +1128,6 @@ const BaseLayout = () => {
                                                 )}
                                             </div>
                                         )}
-                                    </div>
-                                    <button
-                                        type="button"
-                                        className={`learn-voice-btn${isRecording ? ' recording' : ''}`}
-                                        onClick={toggleVoiceRecording}
-                                        disabled={learnLoading || !isAuthenticated}
-                                        title={isRecording ? 'Stop recording' : 'Voice input'}
-                                    >
-                                        {isRecording ? <FaStop /> : <FaMicrophone />}
-                                    </button>
-                                    <button type="submit" className="learn-submit-btn" disabled={learnLoading || !learnPrompt.trim() || !isAuthenticated} title="Generate">
-                                        {learnLoading ? (
-                                            <>
-                                                <div className="learn-spinner" />
-                                                <span className="learn-loading-text">Building lesson</span>
-                                            </>
-                                        ) : (
-                                            <FaArrowRight />
-                                        )}
-                                    </button>
                                 </div>
                             </div>
                             {learnFile && (

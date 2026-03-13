@@ -25,7 +25,7 @@
   align-items: center;
   background-color: var(--darkest);
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   justify-content: space-between;
   height: var(--header-height);
   margin-left: var(--left-width);
@@ -418,14 +418,20 @@ main {
   flex: 1;
   max-width: 600px;
   margin: 0 var(--medium-margin);
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 4px;
 }
 .learn-input-wrapper {
+  flex: 1;
+  min-width: 0;
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   border: 1px solid var(--border);
   border-radius: 12px;
   background: var(--dark);
-  padding: 4px 4px 4px 4px;
+  padding: 4px;
   transition: border-color 0.2s;
 }
 .learn-attach-btn {
@@ -510,12 +516,17 @@ main {
 .learn-input::placeholder {
   color: var(--light);
 }
-.learn-actions {
+.learn-toolbar {
   display: flex;
   align-items: center;
   gap: 2px;
-  flex-shrink: 0;
-  padding-top: 4px;
+  margin-top: 4px;
+}
+.learn-desktop-only {
+  display: flex !important;
+}
+.learn-mobile-only {
+  display: none !important;
 }
 .learn-settings-wrapper {
   position: relative;
@@ -833,10 +844,20 @@ ul {
   :root {
     --sidebar-mobile-width: 45vw; /* pick any %, 70-80 feels right */
   }
+  :root {
+    --header-height: 105px;
+  }
   .base-header {
     margin-left: 0;
     margin-right: 0;
     width: 100vw;
+    align-items: flex-start;
+    padding-top: 10px;
+    padding-bottom: 10px;
+  }
+  .sidebar-toggle {
+    flex-shrink: 0;
+    margin-top: 6px;
   }
   .left-aside, .right-aside {
     position: fixed;
@@ -850,7 +871,19 @@ ul {
   .learn-form {
     max-width: none;
     flex: 1;
+    min-width: 0;
     margin: 0 var(--small-margin);
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .learn-toolbar {
+    margin-top: 4px;
+  }
+  .learn-desktop-only {
+    display: none !important;
+  }
+  .learn-mobile-only {
+    display: flex !important;
   }
   .learn-settings-dropdown {
     right: -40px;
