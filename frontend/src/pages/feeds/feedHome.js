@@ -994,15 +994,15 @@ const FeedHome = () => {
                             )}
                         </div>
                     )}
-                    {/*{channelMode === 'post' && !showPostForm && !showDrafts && (feed?.is_group || feed?.feed_owner === user?.user_id) && (!isLocked || isAdmin) && isAuthenticated && (
+                    {!feed?.is_group && !showPostForm && !showDrafts && feed?.feed_owner === user?.user_id && isAuthenticated && (
                         <button
                             className="main-button"
-                            onClick={() => setShowLessonModal(true)}
-                            title="Create lesson"
+                            onClick={() => setShowPostForm(true)}
+                            title="Create post"
                         >
-                            <FaGraduationCap /><p className="icon-text">Create lesson</p>
+                            <FaEdit /><p className="icon-text">Create post</p>
                         </button>
-                    )}*/}
+                    )}
                     {channelRender && channelRender.is_posts && channelRender.is_chat && feed?.is_group &&(
                         <div className="option-toggle">
                             <button

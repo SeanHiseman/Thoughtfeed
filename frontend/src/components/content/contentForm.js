@@ -4,7 +4,7 @@ import { Crown } from 'lucide-react';
 import ConfirmModal from '../modals/confirmModal';
 import ContentWidget from './contentWidget';
 import { DragDropContext, Droppable, Draggable } from 'react-beautiful-dnd';
-import { FaAlignCenter, FaArrowCircleUp, FaArrowRight, FaCircleNotch, FaCommentAlt, FaCopy, FaCrop, FaEdit, FaEllipsisV, FaEye, FaFileAlt, FaFont, FaGripVertical, FaImage, FaQuestionCircle, FaReply, FaSave, FaTerminal, FaTimes, FaToolbox, FaTrash, FaVideo } from 'react-icons/fa'
+import { FaAlignCenter, FaArrowCircleUp, FaArrowRight, FaCircleNotch, FaCrop, FaEllipsisV, FaFileAlt, FaFont, FaGripVertical, FaImage, FaQuestionCircle, FaReply, FaSave, FaTimes, FaTrash, FaVideo } from 'react-icons/fa'
 import ReactCrop from 'react-image-crop';
 import 'react-image-crop/dist/ReactCrop.css';
 import GetCroppedImg from '../../functions/getCroppedImg';
@@ -14,7 +14,7 @@ import { useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { v4 } from 'uuid'
 import 'react-quill/dist/quill.snow.css'
 
-const BLOCK_TYPES = { CODE: 'CODE', MEDIA: 'MEDIA', TEXT: 'TEXT' }
+const BLOCK_TYPES = { MEDIA: 'MEDIA', TEXT: 'TEXT' }
 
 //Split compiled post into content blocks
 const parseContentBlocks = htmlString => {
@@ -25,19 +25,7 @@ const parseContentBlocks = htmlString => {
 		const blockClass = div.className
 		const blockId = div.getAttribute('data-blockid')
 		const content = div.innerHTML.trim()
-		if (blockClass.includes('code-block')) {
-            const code = div.getAttribute('data-code') || content || ''
-            result.push({
-                data: {
-                    code,
-                    isBlockLoading: false,
-                    showPrompt: true
-                },
-                id: blockId,
-                isEditing: true,
-                type: BLOCK_TYPES.CODE
-            })
-        } else if (blockClass.includes('text-block')) {
+		if (blockClass.includes('text-block')) {
 			result.push({
 				data: { html: content },
 				id: blockId,
@@ -120,7 +108,6 @@ const ContentForm = ({ channelId, feed, isEdit = false, isGroup, isReply, onPost
     const hasMembership = user?.has_membership
     const isDraft = Boolean(draftId)
     const cropImageRefs = useRef({})
-    const iframeRefs = useRef({})
     const [isPostingDraft, setIsPostingDraft] = useState(false)
     const [isSubmitting, setIsSubmitting] = useState(false)
     const location = useLocation()
@@ -137,8 +124,6 @@ const ContentForm = ({ channelId, feed, isEdit = false, isGroup, isReply, onPost
     const MAX_VIDEO_SIZE = hasMembership ? 10000 * 1024 * 1024 : 100 * 1024 * 1024 //10GB for members, 100MB for non-members
     const TEXT_CHAR_LIMIT = hasMembership ? 100000 : 1000
     const TITLE_CHAR_LIMIT = hasMembership ? 1000 : 100
-    const usageLimit = user?.has_membership ? 25000000 : 2500000 //Token generation limit
-    const limitReached = user?.usage_count >= usageLimit
     const previewPost = isEdit && isReply ? parentPost : post;
 
     useEffect(() => {
@@ -234,7 +219,6 @@ const ContentForm = ({ channelId, feed, isEdit = false, isGroup, isReply, onPost
         allBlocks
             .filter(block => {
                 if (block.type === BLOCK_TYPES.TEXT) return block.data.html?.trim()
-                if (block.type === BLOCK_TYPES.CODE) return block.data.code?.trim()
                 if (block.type === BLOCK_TYPES.MEDIA) return block.data.url?.trim()
                 return false
             })
@@ -247,13 +231,6 @@ const ContentForm = ({ channelId, feed, isEdit = false, isGroup, isReply, onPost
                         ` data-blockid="${block.id}">` +
                         `${processedHtml}` +
                         `</div>`
-                }
-                else if (block.type === BLOCK_TYPES.CODE) {
-                    finalHTML +=
-                        `<div class="content-block code-block"` +
-                        ` data-blockid="${block.id}">` +
-                        `${block.data.code || ''}` +
-                        `</div>`;
                 }
                 else if (block.type === BLOCK_TYPES.MEDIA) {
                     const { align, url, fileType, isImage, isVideo } = block.data
@@ -332,7 +309,6 @@ const ContentForm = ({ channelId, feed, isEdit = false, isGroup, isReply, onPost
 
     const isContentEmpty = useCallback(blocksArray => !blocksArray.some(block => {
         if (block.type === BLOCK_TYPES.TEXT) return block.data.html && block.data.html.trim() !== ''
-        if (block.type === BLOCK_TYPES.CODE) return block.data.code && block.data.code.trim() !== ''
         if (block.type === BLOCK_TYPES.MEDIA) return block.data.url && block.data.url.trim() !== ''
         return false
     }), [])
@@ -371,61 +347,6 @@ const ContentForm = ({ channelId, feed, isEdit = false, isGroup, isReply, onPost
         }
     }, [isEdit])
 
-    const generateCodeBlock = useCallback(async block => {
-		if (!isAuthenticated) return;
-        if (limitReached) {
-            setPostErrorMessage(hasMembership ? "Usage limit reached" : "Usage limit reached. Get membership for more.");
-            setTimeout(() => { setPostErrorMessage(''); }, 10000);
-            return;
-        }
-        try {
-            const prompt = block.data._tempAiPrompt || '';
-            if (!prompt.trim()) {
-                setPostErrorMessage('Prompt cannot be empty.');
-                setTimeout(() => { setPostErrorMessage(''); }, 5000);
-                return;
-            }
-            updateBlock({ ...block, data: { ...block.data, isBlockLoading: true, _tempAiPrompt: '' } });
-            setPostErrorMessage('');
-            const response = await api.post('/generate_content', { 
-                currentCode: block.data.code, 
-                request: prompt, 
-                senderId: user?.user_id,
-            }, {
-                timeout: 120000, //2 minute timeout
-            });
-            if (response.data && response.status === 201) {
-                const { generatedContent } = response.data;
-                updateBlock({ 
-                ...block, 
-                data: { 
-                    ...block.data, 
-                    code: generatedContent, 
-                    isBlockLoading: false, 
-                    _tempAiPrompt: '', 
-                }, 
-                isEditing: false 
-            });
-            } else {
-                updateBlock({ ...block, data: { ...block.data, isBlockLoading: false, _tempAiPrompt: '' } });
-                setPostErrorMessage(response.data?.error || 'Creation error.');
-                setTimeout(() => { setPostErrorMessage(''); }, 5000);
-            }
-        } catch (error) {
-            updateBlock({ ...block, data: { ...block.data, isBlockLoading: false, _tempAiPrompt: '' } });
-            let errorMessage = 'Error creating content.';
-            if (error.code === 'ECONNABORTED' || error.message.includes('timeout')) {
-                errorMessage = 'Request timed out. Please try again.';
-            } else if (error.response?.status === 504) {
-                errorMessage = 'Server timeout. Please try again.';
-            } else if (error.response?.data?.message) {
-                errorMessage = error.response.data.message;
-            }
-            setPostErrorMessage(errorMessage);
-            setTimeout(() => { setPostErrorMessage(''); }, 5000);
-        }
-    }, [hasMembership, limitReached, user, updateBlock, setPostErrorMessage]);
-
     const handleAddBlock = useCallback((type, data = {}) => {
         if (!isAuthenticated) return;
         setBlockLimitError('');
@@ -445,8 +366,6 @@ const ContentForm = ({ channelId, feed, isEdit = false, isGroup, isReply, onPost
                 switch (type) {
                     case BLOCK_TYPES.TEXT:
                         return { html: '' };
-                    case BLOCK_TYPES.CODE:
-                        return { code: '', isBlockLoading: false, showPrompt: true, ...data };
                     case BLOCK_TYPES.MEDIA:
                         return {
                             file: null,
@@ -616,7 +535,6 @@ const ContentForm = ({ channelId, feed, isEdit = false, isGroup, isReply, onPost
 
     const removeBlock = useCallback(async blockId => {
         setBlocks(prev => prev.filter(b => b.id !== blockId))
-        if (iframeRefs.current[blockId]) delete iframeRefs.current[blockId]
     }, [blocks])
 
     //Separate from submitForm since saving does not close the form
@@ -677,8 +595,7 @@ const ContentForm = ({ channelId, feed, isEdit = false, isGroup, isReply, onPost
             const postId = post?.post_id;
             const hasImages = blocks.some(b => b.type === BLOCK_TYPES.MEDIA && b.data.isImage);
             const hasVideos = blocks.some(b => b.type === BLOCK_TYPES.MEDIA && b.data.isVideo);
-            const hasInteractive = blocks.some(b => (b.type === BLOCK_TYPES.CODE));
-            const hasText = blocks.some(b => 
+            const hasText = blocks.some(b =>
                 b.type === BLOCK_TYPES.TEXT && b.data.html?.trim() !== ''
             );
             const imageCount = blocks.filter(b => b.type === BLOCK_TYPES.MEDIA && b.data.isImage).length;
@@ -688,7 +605,6 @@ const ContentForm = ({ channelId, feed, isEdit = false, isGroup, isReply, onPost
                 .reduce((sum, b) => sum + parseFloat(b.data.duration || 0), 0);
             formData.append('has_images', hasImages)
             formData.append('has_videos', hasVideos)
-            formData.append('has_interactive', hasInteractive)
             formData.append('has_text', hasText)
             formData.append('image_count', imageCount)
             formData.append('video_count', videoCount)
@@ -776,12 +692,10 @@ const ContentForm = ({ channelId, feed, isEdit = false, isGroup, isReply, onPost
                         <div className="dropdown-menu" style={{ color: 'var(--lighest)', position: 'absolute', zIndex: 101, left: 0, top: '100%', minWidth: '260px', padding: '12px' }}>
                             <p className="small-text" style={{ fontWeight: 600, marginBottom: '8px' }}>How to use the editor</p>
                             <ul style={{ margin: 0, paddingLeft: '18px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                                <li className="small-text">Use the <b>Add</b> button to insert text, image, video, or custom blocks</li>
+                                <li className="small-text">Use the <b>Add</b> button to insert text, image, or video</li>
                                 <li className="small-text"><b>Drag and drop</b> blocks by the grip handle to reorder them</li>
-                                <li className="small-text">Switch to <b>direct input</b> mode on custom blocks to write code manually</li>
                                 <li className="small-text"><b>Crop</b> and <b>align</b> images using the controls above each media block</li>
                                 <li className="small-text"><b>Save as draft</b> to come back and finish later</li>
-                                <li className="small-text"><b>Custom blocks</b> are AI-generated HTML/CSS/JS from a text prompt</li>
                             </ul>
                         </div>
                     )}
@@ -810,9 +724,6 @@ const ContentForm = ({ channelId, feed, isEdit = false, isGroup, isReply, onPost
                                     </button>
                                     <button className="small-icon" type="button" onClick={() => { setAddContentDropdownOpen(false); document.getElementById('video-input').click(); } }>
                                         <FaVideo /><span className="icon-text">Video</span>
-                                    </button>
-                                    <button className="small-icon" type="button" onClick={() => { setAddContentDropdownOpen(false); handleAddBlock(BLOCK_TYPES.CODE); } }>
-                                        <FaToolbox /><span className="icon-text">Custom</span>
                                     </button>
                                 </div>
                             )}
@@ -916,32 +827,6 @@ const ContentForm = ({ channelId, feed, isEdit = false, isGroup, isReply, onPost
                                                         <div className="block" style={{ flex: 1 }}>
                                                             {type !== BLOCK_TYPES.TEXT && (
                                                                 <div className="block-controls" style={{ display: 'flex', justifyContent: 'space-between' }}>
-                                                                    {type === BLOCK_TYPES.CODE && (
-                                                                        <div style={{ display: 'flex', gap: '10px' }}>
-                                                                            {isEditing && (
-                                                                                <button className="small-icon" onClick={() => updateBlock({ ...block, data: { ...data, showPrompt: !data.showPrompt } })} title={data.showPrompt ? 'Direct input' : 'Prompt'} type="button">
-                                                                                    {data.showPrompt ? <FaTerminal /> : <FaCommentAlt />}
-                                                                                </button>
-                                                                            )}
-                                                                            <button className="small-icon" onClick={toggleEdit} title={isEditing ? 'Preview' : 'Edit'} type="button">{isEditing ? <FaEye /> : <FaEdit />}</button>
-                                                                            <button
-                                                                                className="small-icon"
-                                                                                onClick={() => {
-                                                                                    async function doCopy() {
-                                                                                        await navigator.clipboard.writeText(data.code);
-                                                                                    }
-                                                                                    doCopy().then(() => {
-                                                                                        setPostErrorMessage('Copied');
-                                                                                        setTimeout(() => setPostErrorMessage(''), 2000);
-                                                                                    });
-                                                                                }}
-                                                                                title="Copy"
-                                                                                type="button"
-                                                                            >
-                                                                                <FaCopy />
-                                                                            </button>
-                                                                        </div>
-                                                                    )}
                                                                     {type === BLOCK_TYPES.MEDIA && (
                                                                         <div style={{ display: 'flex', gap: '10px' }}>
                                                                             {data.isImage && (
@@ -966,7 +851,7 @@ const ContentForm = ({ channelId, feed, isEdit = false, isGroup, isReply, onPost
                                                                         </div>
                                                                     )}
                                                                     <div style={{ position: 'relative', marginLeft: 'auto' }}>
-                                                                        {(type === BLOCK_TYPES.MEDIA || type === BLOCK_TYPES.CODE) && (
+                                                                        {type === BLOCK_TYPES.MEDIA && (
                                                                             <button className="small-icon" onClick={() => removeBlock(id)} title="Delete" type="button"><FaTrash /></button>
                                                                         )}
                                                                     </div>
@@ -1015,49 +900,6 @@ const ContentForm = ({ channelId, feed, isEdit = false, isGroup, isReply, onPost
                                                                             <FaTrash />
                                                                         </button>
                                                                     </div>
-                                                                </div>
-                                                            )}
-                                                            {type === BLOCK_TYPES.CODE && (
-                                                                <div className="block-content">
-                                                                    {isEditing && (
-                                                                        <div className="ai-generator">
-                                                                            <textarea className="ai-prompt"
-                                                                                disabled={limitReached || data.isBlockLoading}
-                                                                                onChange={(e) => {
-                                                                                    const input = e.target.value;
-                                                                                    if (input.length <= TEXT_CHAR_LIMIT) {
-                                                                                        updateBlock({ ...block, data: { ...data, _tempAiPrompt: input } });
-                                                                                        setPostErrorMessage('');
-                                                                                    } else {
-                                                                                        updateBlock({ ...block, data: { ...data, _tempAiPrompt: input } });
-                                                                                        setPostErrorMessage('Too long.', !user?.has_membership && 'Get membership for more.');
-                                                                                    }
-                                                                                }}
-                                                                                placeholder={limitReached ? (user?.has_membership ? "Limit reached. Buy new membership to reset"
-                                                                                    : "Limit reached. Get membership for more.")
-                                                                                    : data.isBlockLoading ? "Creating post... may take up to a minute"
-                                                                                        : "Describe your custom post..."}
-                                                                                value={data.isBlockLoading ? '' : (data._tempAiPrompt || '')} />
-                                                                            <button className={data.isBlockLoading || !data._tempAiPrompt?.trim() || limitReached ? 'small-icon disabled' : 'small-icon'}
-                                                                                disabled={data.isBlockLoading || !data._tempAiPrompt?.trim() || limitReached}
-                                                                                onClick={() => generateCodeBlock(block)}
-                                                                                title={limitReached ? (user?.has_membership ? "Usage limit reached"
-                                                                                    : "Limit reached. Get membership for more.")
-                                                                                    : data.isBlockLoading ? 'Creating...'
-                                                                                        : !data._tempAiPrompt?.trim() ? 'Enter a prompt'
-                                                                                            : 'Create'}
-                                                                                type="button">
-                                                                                {data.isBlockLoading ? <FaCircleNotch className="spinner" /> : <FaArrowCircleUp />}
-                                                                            </button>
-                                                                        </div>
-                                                                    )}
-                                                                    {data.code.trim() ? (
-                                                                        <div className="code-preview">
-                                                                            <iframe ref={el => { iframeRefs.current[id] = el; }} sandbox="allow-scripts allow-same-origin" srcDoc={data.code} style={{ border: 'none', width: '100%', height: '50vh' }} title={`code-preview-${id}`} />
-                                                                        </div>
-                                                                    ) : (
-                                                                        <p className="small-text faded-text">Nothing to preview</p>
-                                                                    )}
                                                                 </div>
                                                             )}
                                                             {type === BLOCK_TYPES.MEDIA && (
