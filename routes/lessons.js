@@ -55,6 +55,8 @@ const WRITING_STYLE_DOC = {
     Formal: `Write in a clear, professional tone — structured and precise, as you would find in a well-written textbook or academic resource. Use formal language, avoid colloquialisms, and present information methodically with logical progression.`
 };
 
+const SOURCES_RULE = `Each lesson/part MUST include a "sources" array of 2-4 real, verifiable references relevant to the content — e.g. Wikipedia articles, official documentation, reputable educational sites, or academic resources. Format: [{"title":"...","url":"https://..."}]. URLs must be real and directly relevant — no placeholders.`;
+
 const LATEX_RULE = `Only use LaTeX if the topic genuinely involves mathematical or scientific notation (e.g. physics, chemistry, mathematics, engineering). For all other subjects (history, cooking, driving, language, arts, business, etc.) write everything in plain text — no LaTeX, no formulas. When LaTeX is required, ALL mathematical notation MUST use LaTeX delimiters — never write math as plain text. Use $...$ for inline expressions (fractions, roots, subscripts, superscripts, Greek letters, operators, e.g. $\\frac{1}{\\sqrt{d_k}}$) and $$...$$ for standalone block equations. Every formula, variable with a subscript/superscript, or symbolic expression must be wrapped in the appropriate delimiter.`;
 
 const sectionSchemaExamples = () => `{ "type": "content", "title": "...", "body": "..." }, { "type": "quiz", "question": "...", "options": ["A","B","C","D"], "correct": 0, "explanation": "..." }`;
@@ -662,11 +664,12 @@ ${WRITING_STYLE_DOC[tone] || WRITING_STYLE_DOC.Casual}
 ${STRUCTURE_RULES}
 ${visualMixDoc}
 ${sectionTypesDoc}
+${SOURCES_RULE}
 For image and video search_query fields: write specific, descriptive search terms that will find a directly relevant result — include the topic name and the specific concept being illustrated. Avoid generic terms.
 You MUST follow the exact structure in the user message — do not add or remove parts.${attachmentInstruction}`;
 
             // Build explicit part keys so the model knows exactly how many to generate
-            const partKeys = Array.from({ length: partCount }, (_, i) => `"${i + 1}":{"title":"...","sections":[<${sectionCount} sections>]}`).join(',');
+            const partKeys = Array.from({ length: partCount }, (_, i) => `"${i + 1}":{"title":"...","sections":[<${sectionCount} sections>],"sources":[{"title":"...","url":"https://..."}]}`).join(',');
             const outlineKeys = Array.from({ length: partCount }, (_, i) => `{"part_number":${i + 1},"title":"..."}`).join(',');
             const userPrompt = `Course: "${prompt}"
 {"title":"...","outline":[${outlineKeys}],"parts":{${partKeys}}}`;
@@ -901,10 +904,11 @@ ${WRITING_STYLE_DOC[tone] || WRITING_STYLE_DOC.Casual}
 ${STRUCTURE_RULES}
 ${visualMixDoc}
 ${sectionTypesDoc}
+${SOURCES_RULE}
 For image and video search_query fields: write specific, descriptive search terms that will find a directly relevant result — include the topic name and the specific concept being illustrated. Avoid generic terms.${attachmentInstruction}`;
 
             const userPrompt = `"${prompt}"
-{"title":"...","sections":[<${sectionCount} sections>]}`;
+{"title":"...","sections":[<${sectionCount} sections>],"sources":[{"title":"...","url":"https://..."}]}`;
 
             const lessonTokenBudget = estimateTokenBudget(sectionCount, sectionLength, 0);
             log(`Calling Grok API (budget: ${lessonTokenBudget} tokens, model: ${lessonModel})...`);

@@ -139,6 +139,28 @@ const AutoResizeIframe = ({ html, title }) => {
     );
 };
 
+const SourcesList = ({ sources }) => {
+    const [open, setOpen] = useState(false);
+    if (!sources?.length) return null;
+    return (
+        <div className="lesson-sources">
+            <button className="lesson-sources-toggle" onClick={() => setOpen(o => !o)}>
+                <span>Sources</span>
+                <span className="lesson-sources-chevron">{open ? '▲' : '▼'}</span>
+            </button>
+            {open && (
+                <ol className="lesson-sources-list">
+                    {sources.map((src, i) => (
+                        <li key={i}>
+                            <a href={src.url} target="_blank" rel="noopener noreferrer">{src.title}</a>
+                        </li>
+                    ))}
+                </ol>
+            )}
+        </div>
+    );
+};
+
 const SectionRenderer = ({ sections, lessonTitle, answers, setAnswers, writtenAnswers, setWrittenAnswers, assessments, setAssessments, assessing, setAssessing, score, setScore, user }) => {
     useEffect(() => {
         mermaid.initialize({
@@ -985,6 +1007,7 @@ const LessonContent = ({ lessonContent, postId, channelId, feedId, initialChatMe
                     score={score} setScore={setScore}
                     user={user}
                 />
+                <SourcesList sources={lessonContent?.sources} />
                 {allAnswered && (
                     <div className="lesson-complete">
                         <div className="lesson-complete-card">
@@ -1167,7 +1190,7 @@ const LessonContent = ({ lessonContent, postId, channelId, feedId, initialChatMe
             {loadingPart && (
                 <div className="course-loading">
                     <div className="course-loading-spinner" />
-                    <p className="faded-text">{viewingFinalTest ? 'Generating final test...' : `Generating Part ${currentPart}...`}</p>
+                    <p className="faded-text">{viewingFinalTest ? 'Creating final test...' : `Creating Part ${currentPart}...`}</p>
                 </div>
             )}
 
@@ -1261,7 +1284,7 @@ const LessonContent = ({ lessonContent, postId, channelId, feedId, initialChatMe
                                                             )}
                                                         </div>
                                                         {isGenerating
-                                                            ? <span className="lesson-next-generating">Building lesson...</span>
+                                                            ? <span className="lesson-next-generating">Creating lesson...</span>
                                                             : hasLesson
                                                                 ? <FaArrowRight className="lesson-next-arrow" />
                                                                 : <span className="lesson-next-badge">Get lesson</span>
@@ -1294,6 +1317,7 @@ const LessonContent = ({ lessonContent, postId, channelId, feedId, initialChatMe
                         score={score} setScore={setScore}
                         user={user}
                     />
+                    <SourcesList sources={currentPartData?.sources} />
                     {currentAllAnswered && !completedParts.includes(currentPart) && (
                         <div className="lesson-complete">
                             <div className="lesson-complete-card">

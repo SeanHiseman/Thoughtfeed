@@ -3,6 +3,7 @@
 /media/posts
 /media/feed_images
 /media/messages
+/media/audio
 /node_modules
 .env
 .qodo
