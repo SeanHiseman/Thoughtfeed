@@ -46,14 +46,16 @@ const SECTION_TYPES_DOC = `Section types (JSON schemas):
 - video: {"type":"video","search_query":"YouTube search phrase","title":"...","alt":"...","videoId":null}
 - takeaways: {"type":"takeaways","items":["Key insight 1","Key insight 2",...]} — 3-5 bullet points summarising the most important insights; always place as the final section of each lesson/part`;
 
-const VISUAL_MIX_DOC = `Visuals are optional — only include them when they genuinely add value. Add a video if one would meaningfully help the learner. Add a chart only if real comparative or trend data exists and a chart communicates it better than text. Add a diagram only if a process or structure benefits from visual representation. Add an interactive only for technical/quantitative concepts that benefit from hands-on exploration (max 1). Never include a visual just to fill space. Vary section order — avoid rigid patterns. Start with content, never a question.`;
+const VISUAL_MIX_DOC = `Visuals are optional — only include them when they genuinely add value. Add a video if one would meaningfully help the learner. Add a chart only if real comparative or trend data exists and a chart communicates it better than text. Add a diagram only if a process or structure benefits from visual representation. Add at most ONE interactive across the entire lesson — only for technical/quantitative concepts that benefit from hands-on exploration. Never include a visual just to fill space. Vary section order — avoid rigid patterns. Start with content, never a question. An interactive section must never be the first section in a lesson or part.`;
 
-const STRUCTURE_RULES = `Vary structure — avoid rigid patterns. Mix content, visuals, and questions in unique order. Always start with content or visual.`;
+const STRUCTURE_RULES = `Vary structure — avoid rigid patterns. Mix content, visuals, and questions in unique order. Always start with content or visual. An interactive section must never be the first section in a lesson or part. Include at most ONE interactive section across the entire lesson.`;
 
 const WRITING_STYLE_DOC = {
     Casual: `Write in an engaging, conversational tone — like a knowledgeable friend explaining concepts clearly. Use accessible language, vivid examples, and narrative flow that draws the learner in. Avoid dry, textbook-style writing.`,
     Formal: `Write in a clear, professional tone — structured and precise, as you would find in a well-written textbook or academic resource. Use formal language, avoid colloquialisms, and present information methodically with logical progression.`
 };
+
+const LATEX_RULE = `Only use LaTeX if the topic genuinely involves mathematical or scientific notation (e.g. physics, chemistry, mathematics, engineering). For all other subjects (history, cooking, driving, language, arts, business, etc.) write everything in plain text — no LaTeX, no formulas. When LaTeX is required, ALL mathematical notation MUST use LaTeX delimiters — never write math as plain text. Use $...$ for inline expressions (fractions, roots, subscripts, superscripts, Greek letters, operators, e.g. $\\frac{1}{\\sqrt{d_k}}$) and $$...$$ for standalone block equations. Every formula, variable with a subscript/superscript, or symbolic expression must be wrapped in the appropriate delimiter.`;
 
 const sectionSchemaExamples = () => `{ "type": "content", "title": "...", "body": "..." }, { "type": "quiz", "question": "...", "options": ["A","B","C","D"], "correct": 0, "explanation": "..." }`;
 
@@ -113,7 +115,125 @@ const fetchYouTubeVideo = async (query) => {
     }
 };
 
-/** Resolve all image, video, and interactive sections in parallel. */
+/** Generate HTML for a single interactive section via Claude. Returns the html string or null. */
+const generateSingleInteractiveHtml = async (section, lessonTitle) => {
+    const userPrompt = `Lesson: "${lessonTitle || 'Untitled'}"\n\nBuild this interactive: ${section.title}\n\n${section.description}\n\nREMINDER: The page must show a rich, fully-rendered initial state the instant it loads — never a blank canvas or empty frame.`;
+    console.log(`[interactive] Generating "${section.title}" via Claude...`);
+    const start = Date.now();
+    const msg = await claude.messages.create({
+        model: 'claude-sonnet-4-6',
+        max_tokens: 16000,
+        messages: [{ role: 'user', content: userPrompt }],
+        system: INTERACTIVE_SYSTEM_PROMPT
+    });
+    const rawText = msg.content[0]?.text?.trim();
+    console.log(`[interactive] Done in ${((Date.now() - start) / 1000).toFixed(1)}s — stop=${msg.stop_reason}, length=${rawText?.length || 0}, tokens in=${msg.usage?.input_tokens} out=${msg.usage?.output_tokens}`);
+    if (!rawText) return null;
+    if (rawText.startsWith('<!DOCTYPE') || rawText.startsWith('<html')) return rawText;
+    const match = rawText.match(/```html?\s*([\s\S]*?)```/);
+    if (match) return match[1].trim();
+    return rawText;
+};
+
+/** After lesson is saved, generate HTML for all interactive sections in the background and save each result to the DB. */
+const generateInteractiveSectionsBackground = (postId, lessonTitle) => {
+    (async () => {
+        try {
+            const post = await Posts.findByPk(postId, { attributes: ['lesson_content'] });
+            if (!post) return;
+
+            // Collect all interactive sections that need HTML
+            const lc = post.lesson_content;
+            const tasks = [];
+            if (lc.sections) {
+                lc.sections.forEach((s, i) => { if (s.type === 'interactive' && !s.html) tasks.push({ loc: 'sections', index: i, section: s }); });
+            }
+            if (lc.parts) {
+                for (const key of Object.keys(lc.parts)) {
+                    (lc.parts[key]?.sections || []).forEach((s, i) => { if (s.type === 'interactive' && !s.html) tasks.push({ loc: 'parts', partKey: key, index: i, section: s }); });
+                }
+            }
+
+            for (const task of tasks) {
+                try {
+                    const html = await generateSingleInteractiveHtml(task.section, lessonTitle);
+                    if (!html) continue;
+                    // Re-read, patch, write — avoids stale overwrites
+                    const cur = await Posts.findByPk(postId, { attributes: ['lesson_content'] });
+                    if (!cur) continue;
+                    const content = { ...cur.lesson_content };
+                    if (task.loc === 'sections') {
+                        content.sections = content.sections.map((s, i) => i === task.index ? { ...s, html } : s);
+                    } else {
+                        content.parts = { ...content.parts, [task.partKey]: { ...content.parts[task.partKey], sections: content.parts[task.partKey].sections.map((s, i) => i === task.index ? { ...s, html } : s) } };
+                    }
+                    await Posts.update({ lesson_content: content }, { where: { post_id: postId } });
+                    console.log(`[interactive] Saved HTML for "${task.section.title}" (post ${postId})`);
+                } catch (err) {
+                    console.error(`[interactive] Failed for "${task.section.title}":`, err.message);
+                }
+            }
+        } catch (err) {
+            console.error(`[interactive] Background task failed for post ${postId}:`, err.message);
+        } finally {
+            // Always clear the pending flag
+            try {
+                const cur = await Posts.findByPk(postId, { attributes: ['lesson_content'] });
+                if (cur?.lesson_content) {
+                    const content = { ...cur.lesson_content };
+                    delete content._interactive_pending;
+                    await Posts.update({ lesson_content: content }, { where: { post_id: postId } });
+                }
+            } catch {}
+        }
+    })();
+};
+
+/** Generate the final test for a course as a separate API call and save it to the post. */
+const generateFinalTestBackground = (postId, courseTitle, partCount, includeQuiz, includeWritten, difficulty, paragraphLength, tone, hasMembership) => {
+    (async () => {
+        try {
+            const questionCount = partCount + 2;
+            const finalTestType = includeQuiz && includeWritten ? 'quiz and written' : includeQuiz ? 'quiz' : 'written';
+            let rule = '';
+            if (includeQuiz && includeWritten) rule = 'Include both quiz and written response questions';
+            else if (includeQuiz) rule = 'Only quiz (multiple choice) questions — no written response';
+            else if (includeWritten) rule = 'Only written response questions — no multiple choice';
+            const systemPrompt = `Generate a JSON final test for an educational course. ${difficulty} difficulty. ${rule}. Return ONLY this JSON: {"title":"Final Test","sections":[...]}. Sections must be quiz or written type only — no content sections.`;
+            const userPrompt = `Final test for the course "${courseTitle}". ${questionCount} questions covering all parts of the course.
+{"title":"Final Test","sections":[<${questionCount} ${finalTestType} questions>]}`;
+
+            const tokenBudget = questionCount * 80 + 200;
+            const completion = await grok.chat.completions.create({
+                model: 'grok-4-1-fast-non-reasoning',
+                max_tokens: tokenBudget,
+                response_format: { type: 'json_object' },
+                messages: [{ role: 'system', content: systemPrompt }, { role: 'user', content: userPrompt }]
+            });
+            const parsed = JSON.parse(completion.choices[0].message.content.trim());
+            if (!parsed?.sections?.length) throw new Error('Empty final test returned');
+
+            const cur = await Posts.findByPk(postId, { attributes: ['lesson_content'] });
+            if (!cur) return;
+            const content = { ...cur.lesson_content, final_test: parsed };
+            delete content._final_test_pending;
+            await Posts.update({ lesson_content: content }, { where: { post_id: postId } });
+            console.log(`[final_test] Saved final test for post ${postId} (${parsed.sections.length} questions)`);
+        } catch (err) {
+            console.error(`[final_test] Failed for post ${postId}:`, err.message);
+            try {
+                const cur = await Posts.findByPk(postId, { attributes: ['lesson_content'] });
+                if (cur?.lesson_content) {
+                    const content = { ...cur.lesson_content };
+                    delete content._final_test_pending;
+                    await Posts.update({ lesson_content: content }, { where: { post_id: postId } });
+                }
+            } catch {}
+        }
+    })();
+};
+
+/** Resolve all image and video sections in parallel. Interactive HTML is generated separately in the background. */
 const resolveAllSections = async (sections, lessonTitle) => {
     if (!Array.isArray(sections) || sections.length === 0) return sections;
 
@@ -121,7 +241,6 @@ const resolveAllSections = async (sections, lessonTitle) => {
         if (section.type === 'image') return null; // images removed
         if (section.type === 'video') {
             const searchTerm = section.search_query || section.title || '';
-            console.log(`[resolveAll] Resolving video: title="${section.title}", search_query="${section.search_query}"`);
             const result = await fetchYouTubeVideo(searchTerm);
             if (result) {
                 section.videoId = result.videoId;
@@ -130,35 +249,9 @@ const resolveAllSections = async (sections, lessonTitle) => {
                 return section;
             }
             console.log(`[resolveAll] Dropping video section "${section.title}" — no YouTube result`);
-            return null; // drop
+            return null;
         }
-        if (section.type === 'interactive' && !section.html) {
-            try {
-                const userPrompt = `Lesson: "${lessonTitle || 'Untitled'}"\n\nBuild this interactive: ${section.title}\n\n${section.description}\n\nREMINDER: The page must show a rich, fully-rendered initial state the instant it loads — never a blank canvas or empty frame.`;
-                console.log(`[resolveAll] Generating interactive "${section.title}" via Claude...`);
-                console.log(`[resolveAll] Interactive prompt: ${userPrompt}`);
-                const start = Date.now();
-                const msg = await claude.messages.create({
-                    model: 'claude-sonnet-4-6-20250627',
-                    max_tokens: 16000,
-                    messages: [{ role: 'user', content: userPrompt }],
-                    system: INTERACTIVE_SYSTEM_PROMPT
-                });
-                const html = msg.content[0]?.text?.trim();
-                console.log(`[resolveAll] Claude usage: input=${msg.usage?.input_tokens}, output=${msg.usage?.output_tokens}`);
-                if (html && html.startsWith('<!DOCTYPE')) {
-                    section.html = html;
-                } else if (html) {
-                    const match = html.match(/```html?\s*([\s\S]*?)```/);
-                    section.html = match ? match[1].trim() : html;
-                }
-                console.log(`[resolveAll] Interactive done (${((Date.now() - start) / 1000).toFixed(1)}s, ${html?.length || 0} chars)`);
-            } catch (err) {
-                console.error(`[resolveAll] Interactive failed for "${section.title}":`, err.message);
-            }
-            return section;
-        }
-        return section;
+        return section; // interactive sections passed through with html: null, generated in background
     }));
 
     return results.filter(Boolean);
@@ -173,7 +266,7 @@ Rules:
 - All CSS and JS must be inline (no external libraries, no CDN imports).
 - Design: dark background (#0f1117), light text (#e0e0e0), subtle borders (#2a2a3a), accent colors (#5cb832 green, #6a9eff blue, #f4a261 orange). Polished UI: border-radius 8px+, subtle box-shadows, smooth transitions.
 - Use system-ui, sans-serif font throughout.
-- Place ALL JavaScript in a single <script> tag at the end of <body>, wrapped in window.addEventListener('DOMContentLoaded', () => { ... }).
+- Place ALL JavaScript in a single <script> tag at the end of <body>. Do NOT wrap in DOMContentLoaded — execute directly, as the DOM is already parsed by the time end-of-body scripts run.
 - Query elements by ID (document.getElementById). Give every interactive element a unique id.
 - CANVAS RULES: Set canvas width/height attributes explicitly (e.g. width="600" height="400"). Also set matching CSS width/height. Always call draw() or render() immediately after setup to show the initial state — never leave a canvas blank on load. If you use requestAnimationFrame, start the loop immediately.
 - SVG RULES: Set explicit width/height on the SVG element. Populate all SVG content in JS, not HTML, so it reflects initial state correctly.
@@ -190,20 +283,22 @@ const LESSON_LENGTH_MAP = { Short: 3, Medium: 5, Long: 8 };
 const SECTION_LENGTH_MAP = { Short: '1-2 short paragraphs (2-3 sentences each)', Medium: '1-2 paragraphs (3-4 sentences each)', Long: '2-3 paragraphs (3-4 sentences each)' };
 const COURSE_LENGTH_MAP = { Short: 3, Medium: 5, Long: 8 };
 
-// Tokens per section varies by detail level: Short ~150, Medium ~250, Long ~400
-const TOKENS_PER_SECTION = { Short: 150, Medium: 250, Long: 400 };
+// Per-section token cost covers: content body text (the expensive part) + quiz (~75 tokens) + amortised visual overhead
+// Content body: ~300-850 tokens depending on detail; quiz JSON is cheap (~75 tokens)
+const TOKENS_PER_SECTION = { Short: 420, Medium: 650, Long: 980 };
 
 /** Estimate a right-sized max_tokens budget for the generation. */
 const estimateTokenBudget = (sectionCount, sectionLength, partCount) => {
-    const perSection = TOKENS_PER_SECTION[sectionLength] || 250;
+    const perSection = TOKENS_PER_SECTION[sectionLength] || 650;
     if (partCount > 0) {
-        // Course: sections per part × parts + final test (~500 tokens) + outline overhead (~200)
-        const base = (sectionCount * perSection * partCount) + 700;
-        return Math.min(Math.ceil(base * 1.5), 32768); // 1.5x headroom, cap at 32k
+        // Course: (sections × cost) per part × parts + final test questions + overhead
+        const finalTestTokens = (partCount + 2) * 75; // quiz = question + 4 options + explanation, ~75 tokens
+        const base = (sectionCount * perSection * partCount) + finalTestTokens + 1000;
+        return Math.min(Math.ceil(base * 1.5), 65536);
     }
-    // Single lesson
-    const base = sectionCount * perSection + 200;
-    return Math.min(Math.ceil(base * 1.5), 16384);
+    // Single lesson — use 2× headroom since it's a single JSON blob that must parse cleanly
+    const base = sectionCount * perSection + 600;
+    return Math.min(Math.ceil(base * 2.0), 32768);
 };
 
 const trackUsage = async (completion, session) => {
@@ -483,11 +578,11 @@ router.post('/generate_lesson', authenticateCheck, fileUpload.single('attachment
 
         let quizWrittenRule = '';
         if (includeQuiz && includeWritten) {
-            quizWrittenRule = `- Include a mix of quizzes and written questions where appropriate`;
+            quizWrittenRule = `- Every content section MUST be followed by at least one quiz or written question — no content section should appear without a question after it. Mix quizzes and written questions throughout`;
         } else if (includeQuiz) {
-            quizWrittenRule = `- Include quiz questions where appropriate but do NOT include written response questions`;
+            quizWrittenRule = `- Every content section MUST be followed by at least one quiz question — no content section should appear without a quiz after it. Do NOT include written response questions`;
         } else if (includeWritten) {
-            quizWrittenRule = `- Include written response questions where appropriate but do NOT include multiple choice quizzes`;
+            quizWrittenRule = `- Every content section MUST be followed by at least one written response question — no content section should appear without a question after it. Do NOT include multiple choice quizzes`;
         } else {
             quizWrittenRule = `- Do NOT include any quiz or written response questions`;
         }
@@ -534,6 +629,26 @@ router.post('/generate_lesson', authenticateCheck, fileUpload.single('attachment
         if (!includeInteractive) disabledTypes.add('interactive');
         const filterSections = (sections) => sections ? sections.filter(s => !disabledTypes.has(s.type)) : sections;
 
+        // Enforce max 1 interactive across the whole lesson/course
+        const capInteractiveSections = (lessonObj) => {
+            let found = false;
+            const cap = (sections) => {
+                if (!sections) return sections;
+                return sections.map(s => {
+                    if (s.type !== 'interactive') return s;
+                    if (!found) { found = true; return s; }
+                    return null; // remove extra interactives
+                }).filter(Boolean);
+            };
+            if (lessonObj.sections) lessonObj.sections = cap(lessonObj.sections);
+            if (lessonObj.parts) {
+                for (const key of Object.keys(lessonObj.parts)) {
+                    if (lessonObj.parts[key]?.sections) lessonObj.parts[key].sections = cap(lessonObj.parts[key].sections);
+                }
+            }
+            return lessonObj;
+        };
+
         let lesson;
         let completion;
 
@@ -542,7 +657,7 @@ router.post('/generate_lesson', authenticateCheck, fileUpload.single('attachment
 
             const systemPrompt = `Generate educational JSON courses. ${difficulty} difficulty. Body: ${paragraphLength}, plain text, no markdown. ${quizWrittenRule}
 Stay strictly within the practical domain of the topic — teach only what is directly relevant and useful to the learner for that subject. Do not introduce technical depth (physics, engineering, theory) unless the topic explicitly requires it. Match the content to the real-world context of the subject.
-Only use LaTeX if the topic genuinely involves mathematical or scientific notation (e.g. physics, chemistry, mathematics, engineering). For all other subjects (history, cooking, driving, language, arts, business, etc.) write everything in plain text — no LaTeX, no formulas. When LaTeX is appropriate, use $...$ for inline math and $$...$$ for standalone equations.
+${LATEX_RULE}
 ${WRITING_STYLE_DOC[tone] || WRITING_STYLE_DOC.Casual}
 ${STRUCTURE_RULES}
 ${visualMixDoc}
@@ -554,7 +669,7 @@ You MUST follow the exact structure in the user message — do not add or remove
             const partKeys = Array.from({ length: partCount }, (_, i) => `"${i + 1}":{"title":"...","sections":[<${sectionCount} sections>]}`).join(',');
             const outlineKeys = Array.from({ length: partCount }, (_, i) => `{"part_number":${i + 1},"title":"..."}`).join(',');
             const userPrompt = `Course: "${prompt}"
-{"title":"...","outline":[${outlineKeys}],"parts":{${partKeys}},"final_test":{"title":"Final Test","sections":[<${partCount + 2} quiz/written questions>]}}`;
+{"title":"...","outline":[${outlineKeys}],"parts":{${partKeys}}}`;
 
             const courseTokenBudget = estimateTokenBudget(sectionCount, sectionLength, partCount);
             const courseModel = 'grok-4-1-fast-non-reasoning';
@@ -693,17 +808,25 @@ You MUST follow the exact structure in the user message — do not add or remove
                             content.parts[key] = fullParsed.parts[key];
                         }
 
-                        // Resolve final_test media
-                        if (fullParsed.final_test?.sections) {
-                            fullParsed.final_test.sections = await resolveAllSections(fullParsed.final_test.sections, title);
-                            if (disabledTypes.size > 0) fullParsed.final_test.sections = filterSections(fullParsed.final_test.sections);
-                        }
-                        content.final_test = fullParsed.final_test || null;
                         content.outline = fullParsed.outline || content.outline;
                         delete content._streaming;
+                        content._final_test_pending = true;
+
+                        // Enforce max 1 interactive across the whole course
+                        capInteractiveSections(content);
+
+                        const courseHasInteractive = Object.values(content.parts || {}).some(p =>
+                            (p?.sections || []).some(s => s.type === 'interactive')
+                        );
+                        if (courseHasInteractive) content._interactive_pending = true;
 
                         await Posts.update({ lesson_content: content }, { where: { post_id: postId } });
                         log(`[bg] Course fully saved — ${Date.now() - startTime}ms total`);
+
+                        if (courseHasInteractive) {
+                            generateInteractiveSectionsBackground(postId, content.title || '');
+                        }
+                        generateFinalTestBackground(postId, title, partCount, includeQuiz, includeWritten, difficulty, paragraphLength, tone, sessionData.has_membership);
 
                         if (usage) {
                             await trackUsage({ usage: { prompt_tokens: usage.prompt_tokens, completion_tokens: usage.completion_tokens } }, sessionData);
@@ -773,7 +896,7 @@ You MUST follow the exact structure in the user message — do not add or remove
 
             const systemPrompt = `Generate educational JSON lessons. ${difficulty} difficulty. Body: ${paragraphLength}, plain text, no markdown. ${quizWrittenRule}
 Stay strictly within the practical domain of the topic — teach only what is directly relevant and useful to the learner for that subject. Do not introduce technical depth (physics, engineering, theory) unless the topic explicitly requires it. Match the content to the real-world context of the subject.
-Only use LaTeX if the topic genuinely involves mathematical or scientific notation (e.g. physics, chemistry, mathematics, engineering). For all other subjects (history, cooking, driving, language, arts, business, etc.) write everything in plain text — no LaTeX, no formulas. When LaTeX is appropriate, use $...$ for inline math and $$...$$ for standalone equations.
+${LATEX_RULE}
 ${WRITING_STYLE_DOC[tone] || WRITING_STYLE_DOC.Casual}
 ${STRUCTURE_RULES}
 ${visualMixDoc}
@@ -802,6 +925,8 @@ For image and video search_query fields: write specific, descriptive search term
             }
             log(`Filtered disabled types: ${[...disabledTypes].join(', ')}`);
         }
+        // Enforce max 1 interactive across the whole lesson
+        capInteractiveSections(lesson);
 
         // Build an HTML summary from lesson content (part 1 for courses, all sections for lessons)
         const sectionsForHtml = isCourse ? (lesson.parts?.["1"]?.sections || []) : (lesson.sections || []);
@@ -852,6 +977,8 @@ For image and video search_query fields: write specific, descriptive search term
 
         // Create post + fetch feed/channel names in parallel
         if (hasMembership) lesson.audio_auto_generated = true;
+        const hasInteractive = (lesson.sections || []).some(s => s.type === 'interactive');
+        if (hasInteractive) lesson._interactive_pending = true;
         const postId = v4();
         const [,, feedRecord, channelRecord] = await Promise.all([
             Posts.create({
@@ -887,6 +1014,9 @@ For image and video search_query fields: write specific, descriptive search term
             channel_name: channelRecord?.channel_name
         });
 
+        if (hasInteractive) {
+            generateInteractiveSectionsBackground(postId, lesson.title || '');
+        }
         if (hasMembership) {
             generateLessonAudio(postId, lesson, lesson.title || '').catch(err =>
                 console.error(`[lesson_audio_bg] Flat lesson audio failed for ${postId}:`, err.message)

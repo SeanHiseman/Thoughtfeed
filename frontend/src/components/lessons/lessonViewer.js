@@ -121,7 +121,12 @@ const AutoResizeIframe = ({ html, title }) => {
         return () => window.removeEventListener('message', handleMessage);
     }, []);
 
-    const injectedHtml = html ? html.replace('</body>', RESIZE_SCRIPT + '</body>') : html;
+    let injectedHtml = html || null;
+    if (injectedHtml) {
+        injectedHtml = injectedHtml.includes('</body>')
+            ? injectedHtml.replace('</body>', RESIZE_SCRIPT + '</body>')
+            : injectedHtml + RESIZE_SCRIPT;
+    }
 
     return (
         <iframe
@@ -405,7 +410,10 @@ const SectionRenderer = ({ sections, lessonTitle, answers, setAnswers, writtenAn
                         <div className="lesson-content-section">
                             <h2 className="lesson-section-title">{section.title}</h2>
                             <div className="lesson-interactive-container">
-                                <AutoResizeIframe html={section.html} title={section.title} />
+                                {section.html
+                                    ? <AutoResizeIframe html={section.html} title={section.title} />
+                                    : <div className="lesson-audio-loading"><div className="lesson-audio-spinner" /><p className="small-text faded-text">Creating demo...</p></div>
+                                }
                             </div>
                         </div>
                     )}
@@ -777,8 +785,15 @@ const LessonContent = ({ lessonContent, postId, channelId, feedId, initialChatMe
         if (lessonContent?.final_test) setFinalTest(lessonContent.final_test);
     }, [lessonContent]);
 
+    // For flat lessons — use state so interactive HTML can be patched in
+    const [sections, setSections] = useState(lessonContent?.sections || []);
+    useEffect(() => {
+        if (lessonContent?.sections) setSections(lessonContent.sections);
+    }, [lessonContent]);
+
     // Track streaming state — poll for remaining parts when course is still generating
     const [streaming, setStreaming] = useState(lessonContent?._streaming === true);
+    const [finalTestPending, setFinalTestPending] = useState(lessonContent?._final_test_pending === true);
 
     useEffect(() => {
         if (!streaming || !postId) return;
@@ -788,9 +803,9 @@ const LessonContent = ({ lessonContent, postId, channelId, feedId, initialChatMe
                 if (data.success && data.lesson_content) {
                     const lc = data.lesson_content;
                     if (lc.parts) setParts(lc.parts);
-                    if (lc.final_test) setFinalTest(lc.final_test);
                     if (!lc._streaming) {
                         setStreaming(false);
+                        if (lc._final_test_pending) setFinalTestPending(true);
                         clearInterval(interval);
                     }
                 }
@@ -801,8 +816,49 @@ const LessonContent = ({ lessonContent, postId, channelId, feedId, initialChatMe
         return () => clearInterval(interval);
     }, [streaming, postId]);
 
-    // For flat lessons
-    const sections = lessonContent?.sections || [];
+    // Poll for final test after streaming ends
+    useEffect(() => {
+        if (!finalTestPending || !postId) return;
+        const interval = setInterval(async () => {
+            try {
+                const { data } = await api.get(`/lesson_content/${postId}`);
+                if (data.success && data.lesson_content) {
+                    const lc = data.lesson_content;
+                    if (lc.final_test) setFinalTest(lc.final_test);
+                    if (!lc._final_test_pending) {
+                        setFinalTestPending(false);
+                        clearInterval(interval);
+                    }
+                }
+            } catch (err) {
+                console.error('[LessonContent] Final test poll error:', err);
+            }
+        }, 2000);
+        return () => clearInterval(interval);
+    }, [finalTestPending, postId]);
+
+    // Poll while interactive sections are still being built in the background
+    const [interactivePending, setInteractivePending] = useState(lessonContent?._interactive_pending === true);
+    useEffect(() => {
+        if (!interactivePending || !postId) return;
+        const interval = setInterval(async () => {
+            try {
+                const { data } = await api.get(`/lesson_content/${postId}`);
+                if (data.success && data.lesson_content) {
+                    const lc = data.lesson_content;
+                    if (lc.sections) setSections(lc.sections);
+                    if (lc.parts) setParts(lc.parts);
+                    if (!lc._interactive_pending) {
+                        setInteractivePending(false);
+                        clearInterval(interval);
+                    }
+                }
+            } catch (err) {
+                console.error('[LessonContent] Interactive poll error:', err);
+            }
+        }, 3000);
+        return () => clearInterval(interval);
+    }, [interactivePending, postId]);
     const requiredQuizzes = sections.filter(s => s.type === 'quiz').length;
     const requiredAnswered = sections.reduce((count, s, idx) => count + (s.type === 'quiz' && answers[idx] !== undefined ? 1 : 0), 0);
     const allAnswered = requiredAnswered === requiredQuizzes && requiredQuizzes > 0;
@@ -970,7 +1026,7 @@ const LessonContent = ({ lessonContent, postId, channelId, feedId, initialChatMe
                                                         )}
                                                     </div>
                                                     {isGenerating
-                                                        ? <span className="lesson-next-generating">Building lesson...</span>
+                                                        ? <span className="lesson-next-generating">Creating lesson...</span>
                                                         : hasLesson
                                                             ? <FaArrowRight className="lesson-next-arrow" />
                                                             : <span className="lesson-next-badge">Create lesson</span>
@@ -1089,10 +1145,10 @@ const LessonContent = ({ lessonContent, postId, channelId, feedId, initialChatMe
                     );
                 })}
                 <button
-                    className={`course-part-btn final-test-btn ${viewingFinalTest ? 'current' : ''} ${isCompleted ? 'completed' : ''} ${!allPartsCompleted || (streaming && !finalTest) ? 'locked' : ''}`}
-                    onClick={() => allPartsCompleted && finalTest && navigateToFinalTest()}
-                    disabled={!allPartsCompleted || (streaming && !finalTest)}
-                    title={streaming && !finalTest ? 'Final Test (generating...)' : allPartsCompleted ? 'Final Test' : 'Complete all parts to unlock'}
+                    className={`course-part-btn final-test-btn ${viewingFinalTest ? 'current' : ''} ${isCompleted ? 'completed' : ''} ${!allPartsCompleted || (finalTestPending && !finalTest) ? 'locked' : ''}`}
+                    onClick={() => allPartsCompleted && navigateToFinalTest()}
+                    disabled={!allPartsCompleted || !finalTest}
+                    title={!allPartsCompleted ? 'Complete all parts to unlock' : finalTestPending && !finalTest ? 'Creating final test...' : !finalTest ? 'Final test unavailable' : 'Final Test'}
                 >
                     {isCompleted ? <FaTrophy className="course-part-check" /> : !allPartsCompleted ? <FaLock className="course-part-lock" /> : null}
                     <span>Final</span>
@@ -1140,6 +1196,13 @@ const LessonContent = ({ lessonContent, postId, channelId, feedId, initialChatMe
                             You can review any part by clicking on it above.
                         </p>
                     </div>
+                </div>
+            )}
+
+            {/* Final test unavailable */}
+            {!loadingPart && viewingFinalTest && !finalTest && (
+                <div className="course-loading">
+                    <p className="faded-text">{(streaming || finalTestPending) ? 'Creating final test...' : 'Final test unavailable.'}</p>
                 </div>
             )}
 

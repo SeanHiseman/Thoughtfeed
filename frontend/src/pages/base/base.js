@@ -1030,13 +1030,6 @@ const BaseLayout = () => {
                                     {showSettings && (
                                         <div className="learn-settings-dropdown">
                                                 <div className="learn-setting-row">
-                                                    <label>Tone</label>
-                                                    <select value={lessonSettings.tone ?? 'Casual'} onChange={e => updateLessonSetting('tone', e.target.value)}>
-                                                        <option value="Casual">Casual</option>
-                                                        <option value="Formal">Formal</option>
-                                                    </select>
-                                                </div>
-                                                <div className="learn-setting-row">
                                                     <label>Difficulty</label>
                                                     <select value={lessonSettings.difficulty} onChange={e => updateLessonSetting('difficulty', e.target.value)}>
                                                         <option value="Beginner">Beginner</option>
@@ -1066,6 +1059,13 @@ const BaseLayout = () => {
                                                         <option value="Short">Short (3)</option>
                                                         <option value="Medium">Medium (5)</option>
                                                         <option value="Long">Long (8)</option>
+                                                    </select>
+                                                </div>
+                                                <div className="learn-setting-row">
+                                                    <label>Tone</label>
+                                                    <select value={lessonSettings.tone ?? 'Casual'} onChange={e => updateLessonSetting('tone', e.target.value)}>
+                                                        <option value="Casual">Casual</option>
+                                                        <option value="Formal">Formal</option>
                                                     </select>
                                                 </div>
                                                 <button type="button" className={`learn-content-types-toggle ${showContentTypes ? 'open' : ''}`} onClick={() => setShowContentTypes(!showContentTypes)}>
