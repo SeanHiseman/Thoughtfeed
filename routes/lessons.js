@@ -66,6 +66,31 @@ const sectionSchemaExamples = () => `{ "type": "content", "title": "...", "body"
 // Shared helpers
 // ============================================================
 
+// Shuffle quiz options so the correct answer isn't always in the same position
+const shuffleQuizOptions = (lesson) => {
+    const shuffle = (sections) => {
+        if (!Array.isArray(sections)) return;
+        for (const s of sections) {
+            if (s.type === 'quiz' && Array.isArray(s.options) && typeof s.correct === 'number') {
+                const correctText = s.options[s.correct];
+                for (let i = s.options.length - 1; i > 0; i--) {
+                    const j = Math.floor(Math.random() * (i + 1));
+                    [s.options[i], s.options[j]] = [s.options[j], s.options[i]];
+                }
+                s.correct = s.options.indexOf(correctText);
+            }
+        }
+    };
+    if (lesson.sections) shuffle(lesson.sections);
+    if (lesson.parts) {
+        for (const part of Object.values(lesson.parts)) {
+            if (part.sections) shuffle(part.sections);
+        }
+    }
+    if (lesson.final_test?.sections) shuffle(lesson.final_test.sections);
+    return lesson;
+};
+
 // Score how well a candidate title matches the query keywords (0-1)
 const relevanceScore = (candidateTitle, query) => {
     const words = query.toLowerCase().split(/\s+/).filter(w => w.length > 2);
@@ -215,6 +240,7 @@ const generateFinalTestBackground = (postId, courseTitle, partCount, includeQuiz
             });
             const parsed = JSON.parse(jsonrepair(completion.choices[0].message.content.trim()));
             if (!parsed?.sections?.length) throw new Error('Empty final test returned');
+            shuffleQuizOptions(parsed);
 
             const cur = await Posts.findByPk(postId, { attributes: ['lesson_content'] });
             if (!cur) return;
@@ -360,6 +386,7 @@ const callGrok = async (systemPrompt, userPrompt, hasMembership, imageAttachment
         }
     }
     await Promise.all(resolvePromises);
+    shuffleQuizOptions(parsed);
     return { parsed, completion };
 };
 
@@ -485,6 +512,7 @@ const callGrokStreaming = async (systemPrompt, userPrompt, hasMembership, imageA
         }
         streamDone = true;
         const parsed = JSON.parse(jsonrepair(fullText.trim()));
+        shuffleQuizOptions(parsed);
         if (!firstPartResolved) {
             resolveFirstPart({ type: 'complete', data: { parsed, usage } });
         }
