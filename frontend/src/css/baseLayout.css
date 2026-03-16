@@ -422,6 +422,7 @@ main {
   flex-direction: row;
   align-items: center;
   gap: 4px;
+  position: relative;
 }
 .learn-input-wrapper {
   flex: 1;
@@ -461,14 +462,19 @@ main {
   cursor: default;
 }
 .learn-file-chip {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
   display: flex;
   align-items: center;
   gap: 6px;
-  margin-top: 4px;
-  padding: 2px 8px 2px 10px;
-  background: rgba(255,255,255,0.06);
+  padding: 3px 8px 3px 10px;
+  background: var(--darkest);
+  border: 1px solid var(--border);
   border-radius: 8px;
   max-width: fit-content;
+  z-index: 10;
+  white-space: nowrap;
 }
 .learn-file-name {
   font-size: 11px;
