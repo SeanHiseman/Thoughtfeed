@@ -749,7 +749,7 @@ You MUST follow the exact structure in the user message — do not add or remove
                         content: contentUrl,
                         text_body: textBody,
                         is_lesson: true,
-                        is_private: true,
+                        is_private: false,
                         lesson_content: partialLesson,
                         rank_hotness: 0.1,
                         boost_amount: 1.0
@@ -995,7 +995,7 @@ For image and video search_query fields: write specific, descriptive search term
                 content: contentUrl,
                 text_body: textBody,
                 is_lesson: true,
-                is_private: true,
+                is_private: false,
                 lesson_content: lesson,
                 rank_hotness: 0.1,
                 boost_amount: 1.0
