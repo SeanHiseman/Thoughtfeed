@@ -994,7 +994,7 @@ const LessonContent = ({ lessonContent, postId, channelId, feedId, initialChatMe
     }, [interactivePending, postId]);
     const requiredQuizzes = sections.filter(s => s.type === 'quiz').length;
     const requiredAnswered = sections.reduce((count, s, idx) => count + (s.type === 'quiz' && answers[idx] !== undefined ? 1 : 0), 0);
-    const allAnswered = requiredAnswered === requiredQuizzes && requiredQuizzes > 0;
+    const allAnswered = requiredQuizzes === 0 || requiredAnswered === requiredQuizzes;
 
     const handleRedo = () => {
         setAnswers({});
@@ -1127,12 +1127,6 @@ const LessonContent = ({ lessonContent, postId, channelId, feedId, initialChatMe
                                 <span className="lesson-complete-score-divider">/</span>
                                 <span className="lesson-complete-score-total">{requiredQuizzes}</span>
                             </div>
-                            <h2>Lesson complete</h2>
-                            <p className="faded-text">
-                                {score === requiredQuizzes ? 'Perfect score!' :
-                                 score >= requiredQuizzes * 0.7 ? 'Great job!' :
-                                 'Keep learning!'}
-                            </p>
                             <div className="lesson-complete-actions">
                                 <button className="lesson-action-button review" onClick={handleRedo}>
                                     <FaRedo />
@@ -1229,7 +1223,7 @@ const LessonContent = ({ lessonContent, postId, channelId, feedId, initialChatMe
     const currentRequiredQuizzes = currentSections.filter(s => s.type === 'quiz').length;
     const currentRequiredAnswered = currentSections.reduce((count, s, idx) => count + (s.type === 'quiz' && answers[idx] !== undefined ? 1 : 0), 0);
 
-    const currentAllAnswered = currentRequiredAnswered === currentRequiredQuizzes && currentRequiredQuizzes > 0;
+    const currentAllAnswered = currentRequiredQuizzes === 0 || currentRequiredAnswered === currentRequiredQuizzes;
 
     // Overall progress
     const overallProgress = partCount > 0 ? (completedParts.length / (partCount + 1)) * 100 : 0; // +1 for final test
@@ -1306,7 +1300,7 @@ const LessonContent = ({ lessonContent, postId, channelId, feedId, initialChatMe
             )}
 
             {/* Course complete card */}
-            {isCompleted && !viewingFinalTest && !loadingPart && (
+            {isCompleted && !viewingFinalTest && !loadingPart && !streaming && (
                 <div className="lesson-complete">
                     <div className="course-complete-card">
                         <FaTrophy className="course-complete-trophy" />
@@ -1341,7 +1335,7 @@ const LessonContent = ({ lessonContent, postId, channelId, feedId, initialChatMe
             )}
 
             {/* Part content */}
-            {!loadingPart && !isCompleted && viewingFinalTest && finalTest && (
+            {!loadingPart && viewingFinalTest && finalTest && (
                 <>
                     <div className="final-test-banner">Final Test</div>
                     <SectionRenderer
