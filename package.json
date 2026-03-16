@@ -46,6 +46,7 @@
     "express-session": "^1.17.3",
     "ioredis": "^5.8.2",
     "json-stringify-safe": "^5.0.1",
+    "jsonrepair": "^3.13.3",
     "jsonwebtoken": "^9.0.2",
     "lodash.debounce": "^4.0.8",
     "lucide-react": "^0.511.0",

@@ -1,4 +1,4 @@
-import { useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import ReactDOM from 'react-dom';
 import { Link, useNavigate } from 'react-router-dom';
 import { AuthContext } from '../authContext';
@@ -49,37 +49,57 @@ const MathText = ({ text }) => {
 const CHART_COLORS = ['#5cb832', '#6a9eff', '#e89b3e', '#a855f7', '#ef4444', '#06b6d4', '#f97316', '#ec4899'];
 
 // Strip characters that break the Mermaid parser from inside node labels
+const sanitizeLabel = (inner) =>
+    inner
+        .replace(/[()[\]{}"|<>&]/g, '')
+        .replace(/,/g, ' -')
+        .replace(/[^\x20-\x7E]/g, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+
 const sanitizeMermaid = (source) => {
     if (!source) return source;
-    // Replace content inside [...] node labels — remove parentheses, commas, special chars
-    return source.replace(/\[([^\]\[]*)\]/g, (_, inner) =>
-        '[' + inner
-            .replace(/[()[\]{}]/g, '')   // remove bracket-like chars
-            .replace(/,/g, ' -')         // commas → dash
-            .replace(/[^\x20-\x7E]/g, '') // non-ASCII
-            .replace(/\s+/g, ' ')
-            .trim() + ']'
-    );
+    return source.split('\n').map(line => {
+        if (/^\s*click\s/.test(line)) return line;
+
+        // Save multi-char shapes as placeholders so single-char regexes don't re-match
+        // their inner delimiters (e.g. rect regex re-processing [(cylinder)] into [text])
+        const saved = [];
+        const save = (s) => { const k = `\x01${saved.push(s) - 1}\x01`; return k; };
+        const restore = (s) => s.replace(/\x01(\d+)\x01/g, (_, i) => saved[Number(i)]);
+
+        line = line.replace(/\[\(([^)\n]*)\)\]/g, (_, i) => save(`[(${sanitizeLabel(i)})]`)); // cylinder
+        line = line.replace(/\(\(([^)\n]*)\)\)/g, (_, i) => save(`((${sanitizeLabel(i)}))`)); // circle
+
+        line = line.replace(/\[([^\][\n]*)\]/g, (_, i) => `[${sanitizeLabel(i)}]`);           // rect
+        line = line.replace(/\{([^}\n]*)\}/g,    (_, i) => `{${sanitizeLabel(i)}}`);           // diamond
+        line = line.replace(/\(([^)\n]*)\)/g,    (_, i) => `(${sanitizeLabel(i)})`);           // rounded
+
+        return restore(line);
+    }).join('\n');
 };
 
-const MermaidDiagram = ({ chart }) => {
+const MermaidDiagram = ({ chart, tooltips, links }) => {
     const containerRef = useRef(null);
     const [svg, setSvg] = useState('');
     const [error, setError] = useState(null);
+    const wrapperRef = useRef(null);
+    const [activeNode, setActiveNode] = useState(null); // { text, nodeId, x, y }
 
     useEffect(() => {
         if (!chart) return;
         let cancelled = false;
         const renderDiagram = async () => {
             const id = `mermaid-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-            const sanitized = sanitizeMermaid(chart);
+            const stripped = chart.split('\n').filter(l => !/^\s*click\s/.test(l)).join('\n');
+            const sanitized = sanitizeMermaid(stripped);
+            const repaired = sanitized.replace(/\[\(([^)\n]*)\)(?!\])/g, (_, inner) => `[(${inner})]`);
             try {
-                const { svg: renderedSvg } = await mermaid.render(id, sanitized);
+                const { svg: renderedSvg } = await mermaid.render(id, repaired);
                 if (!cancelled) setSvg(renderedSvg);
             } catch (err) {
-                // Mermaid injects error elements into the DOM on failure — clean them up
                 document.querySelectorAll(`[id*="${id}"]`).forEach(el => el.remove());
-                console.error('[MermaidDiagram] render failed:', err?.message || err, '\nSanitized source:\n', sanitized);
+                console.error('[MermaidDiagram] render failed:', err?.message || err, '\nRepaired source:\n', repaired);
                 if (!cancelled) setError('Failed to render diagram');
             }
         };
@@ -87,9 +107,82 @@ const MermaidDiagram = ({ chart }) => {
         return () => { cancelled = true; };
     }, [chart]);
 
+    // Inject clickable info icons into SVG nodes that have tooltips
+    useLayoutEffect(() => {
+        if (!svg || !containerRef.current || !tooltips) return;
+        const container = containerRef.current;
+        const svgNS = 'http://www.w3.org/2000/svg';
+        for (const [nodeId, text] of Object.entries(tooltips)) {
+            const nodeEl = container.querySelector(`[id*="flowchart-${nodeId}-"]`);
+            if (!nodeEl) continue;
+            const shape = nodeEl.querySelector('rect, circle, ellipse, polygon, path');
+            if (!shape) continue;
+            let bbox;
+            try { bbox = shape.getBBox(); } catch { continue; }
+
+            const cx = bbox.x + bbox.width;
+            const cy = bbox.y;
+
+            const dot = document.createElementNS(svgNS, 'circle');
+            dot.setAttribute('cx', String(cx));
+            dot.setAttribute('cy', String(cy));
+            dot.setAttribute('r', '9');
+            dot.setAttribute('fill', '#6a9eff');
+            dot.setAttribute('cursor', 'pointer');
+
+            const lbl = document.createElementNS(svgNS, 'text');
+            lbl.setAttribute('x', String(cx));
+            lbl.setAttribute('y', String(cy + 4));
+            lbl.setAttribute('text-anchor', 'middle');
+            lbl.setAttribute('font-size', '10');
+            lbl.setAttribute('font-weight', 'bold');
+            lbl.setAttribute('fill', '#fff');
+            lbl.setAttribute('pointer-events', 'none');
+            lbl.textContent = 'i';
+
+            nodeEl.appendChild(dot);
+            nodeEl.appendChild(lbl);
+
+            dot.addEventListener('click', (e) => {
+                e.stopPropagation();
+                setActiveNode(prev => {
+                    if (prev?.nodeId === nodeId) return null;
+                    const dotRect = dot.getBoundingClientRect();
+                    const wrapperRect = wrapperRef.current?.getBoundingClientRect();
+                    const x = dotRect.left - (wrapperRect?.left ?? 0) + dotRect.width / 2;
+                    const y = dotRect.bottom - (wrapperRect?.top ?? 0) + 6;
+                    return { text, nodeId, x, y };
+                });
+            });
+        }
+    }, [svg, tooltips]);
+
     if (error) return <p className="small-text faded-text">{error}</p>;
     if (!svg) return <p className="small-text faded-text">Rendering diagram...</p>;
-    return <div ref={containerRef} className="lesson-diagram-render" dangerouslySetInnerHTML={{ __html: svg }} />;
+    return (
+        <div ref={wrapperRef} className="lesson-diagram-wrapper" onClick={() => setActiveNode(null)}>
+            <div ref={containerRef} className="lesson-diagram-render" dangerouslySetInnerHTML={{ __html: svg }} />
+            {activeNode && (
+                <div
+                    className="diagram-node-popup"
+                    style={{ left: activeNode.x, top: activeNode.y }}
+                    onClick={e => e.stopPropagation()}
+                >
+                    <p>{activeNode.text}</p>
+                </div>
+            )}
+            {links?.length > 0 && (
+                <div className="diagram-links">
+                    <span className="diagram-links-label">References</span>
+                    {links.map((link, i) => (
+                        <a key={i} href={link.url} target="_blank" rel="noopener noreferrer" className="diagram-link">
+                            {link.title}
+                        </a>
+                    ))}
+                </div>
+            )}
+        </div>
+    );
 };
 
 const RESIZE_SCRIPT = `<script>
@@ -174,7 +267,7 @@ const SectionRenderer = ({ sections, lessonTitle, answers, setAnswers, writtenAn
                 secondaryColor: '#2a1a3e',
                 tertiaryColor: '#1a2a1a',
                 fontFamily: 'inherit',
-                fontSize: '14px'
+                fontSize: '13px'
             }
         });
     }, []);
@@ -424,7 +517,7 @@ const SectionRenderer = ({ sections, lessonTitle, answers, setAnswers, writtenAn
                     {section.type === 'diagram' && (
                         <div className="lesson-content-section">
                             <h2 className="lesson-section-title">{section.title}</h2>
-                            <MermaidDiagram chart={section.mermaid} />
+                            <MermaidDiagram chart={section.mermaid} tooltips={section.tooltips} links={section.links} />
                         </div>
                     )}
 
@@ -678,6 +771,15 @@ const FlashcardsModal = ({ postId, user, onClose, initialFlashcards }) => {
                 ) : flashcards.length > 0 ? (
                     <>
                         <div className="lesson-flashcard-scene" onClick={() => setFlipped(f => !f)}>
+                            {/* Invisible sizers — drive grid cell height to fit the taller face */}
+                            <div className="lesson-flashcard-sizer" aria-hidden="true">
+                                <span className="lesson-flashcard-label">Term</span>
+                                <p>{flashcards[index]?.term}</p>
+                            </div>
+                            <div className="lesson-flashcard-sizer" aria-hidden="true">
+                                <span className="lesson-flashcard-label">Definition</span>
+                                <p>{flashcards[index]?.definition}</p>
+                            </div>
                             <div className={`lesson-flashcard${flipped ? ' flipped' : ''}`}>
                                 <div className="lesson-flashcard-face lesson-flashcard-front">
                                     <span className="lesson-flashcard-label">Term</span>

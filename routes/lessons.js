@@ -1,3 +1,4 @@
+import { jsonrepair } from 'jsonrepair';
 import authenticateCheck from '../functions/checks/authenticateCheck.js';
 import { ContentAnalyser } from '../functions/contentAnalyser.js';
 import dotenv from 'dotenv';
@@ -41,7 +42,7 @@ const SECTION_TYPES_DOC = `Section types (JSON schemas):
 - quiz: {"type":"quiz","question":"...","options":["A","B","C","D"],"correct":0,"explanation":"..."}
 - written: {"type":"written","question":"...","expected_answer":"..."} — focused, 1-3 sentence answers
 - chart: {"type":"chart","chart_type":"bar|line|pie","title":"...","data":[5-10 objects with real data],"xKey":"name","dataKeys":["value"],"xLabel":"X axis label","yLabel":"Y axis label","source":"Source name","sourceUrl":"https://..."} — use realistic numbers, never placeholders; always include xLabel and yLabel for bar/line charts; always include source and sourceUrl citing where the data comes from
-- diagram: {"type":"diagram","title":"...","mermaid":"graph TD\\n A[...]-->B[...]"} — simple graph TD/LR, 4-8 nodes; node labels must use ASCII only — NO Unicode, symbols (★✦°²), subscripts, superscripts, parentheses with operators, or LaTeX; use plain words only (e.g. "Rp/Rstar" not "(Rp/R★)²")
+- diagram: {"type":"diagram","title":"...","mermaid":"graph TD\\n A[...]-->B[...]","tooltips":{"A":"Detailed explanation of this node..."},"links":[{"title":"...","url":"https://..."}]} — 6-14 nodes; use branching paths, decision points, and cycles — never a plain linear chain; use varied node shapes: [rect] for steps, (rounded) for processes, {diamond} for decisions, ((circle)) for endpoints; tooltips MUST include an entry for every node — 2-3 sentences explaining what it is, why it matters, and how it connects to the broader concept; include 2-4 reference links; node labels must be short (1-4 words), ASCII only — NO Unicode, symbols, or LaTeX; every opening bracket/paren MUST have a matching close on the same line
 - interactive: {"type":"interactive","title":"...","description":"Precise build spec — state exactly: (1) what is visible on load with concrete initial values/data, (2) what the user can interact with and how it changes the display, (3) any formulas or algorithms to implement accurately","html":null} — max 1 per lesson/part, only for technical/quantitative topics where hands-on exploration adds real value
 - video: {"type":"video","search_query":"YouTube search phrase","title":"...","alt":"...","videoId":null}
 - takeaways: {"type":"takeaways","items":["Key insight 1","Key insight 2",...]} — 3-5 bullet points summarising the most important insights; always place as the final section of each lesson/part`;
@@ -212,7 +213,7 @@ const generateFinalTestBackground = (postId, courseTitle, partCount, includeQuiz
                 response_format: { type: 'json_object' },
                 messages: [{ role: 'system', content: systemPrompt }, { role: 'user', content: userPrompt }]
             });
-            const parsed = JSON.parse(completion.choices[0].message.content.trim());
+            const parsed = JSON.parse(jsonrepair(completion.choices[0].message.content.trim()));
             if (!parsed?.sections?.length) throw new Error('Empty final test returned');
 
             const cur = await Posts.findByPk(postId, { attributes: ['lesson_content'] });
@@ -340,7 +341,7 @@ const callGrok = async (systemPrompt, userPrompt, hasMembership, imageAttachment
             { role: 'user', content: userContent }
         ]
     });
-    const parsed = JSON.parse(completion.choices[0].message.content.trim());
+    const parsed = JSON.parse(jsonrepair(completion.choices[0].message.content.trim()));
     const title = parsed.title || '';
     // Resolve all media sections (images, videos, interactives) in parallel
     const resolvePromises = [];
@@ -483,7 +484,7 @@ const callGrokStreaming = async (systemPrompt, userPrompt, hasMembership, imageA
             }
         }
         streamDone = true;
-        const parsed = JSON.parse(fullText.trim());
+        const parsed = JSON.parse(jsonrepair(fullText.trim()));
         if (!firstPartResolved) {
             resolveFirstPart({ type: 'complete', data: { parsed, usage } });
         }
@@ -1331,7 +1332,7 @@ const generateLessonFlashcards = async (postId, lessonContent, title) => {
                 { role: 'user', content: `Lesson: "${title}"\n\n${rawText}` }
             ]
         });
-        const parsed = JSON.parse(completion.choices[0].message.content.trim());
+        const parsed = JSON.parse(jsonrepair(completion.choices[0].message.content.trim()));
         const flashcards = parsed.flashcards || [];
         if (!flashcards.length) { console.log(`[generateLessonFlashcards] No flashcards returned for ${postId}`); return; }
 
