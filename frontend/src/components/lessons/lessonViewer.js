@@ -266,7 +266,6 @@ const SectionRenderer = ({ sections, lessonTitle, answers, setAnswers, writtenAn
                 lineColor: '#6a9eff',
                 secondaryColor: '#2a1a3e',
                 tertiaryColor: '#1a2a1a',
-                edgeLabelBackground: 'transparent',
                 fontFamily: 'inherit',
                 fontSize: '13px'
             }
