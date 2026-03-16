@@ -93,7 +93,6 @@ const Prompts = sequelize.define('prompts', {
 const CourseProgress = sequelize.define('course_progress', {
     progress_id: { type: STRING(36), primaryKey: true },
     post_id: { type: STRING(36), allowNull: false },
-    lesson_id: { type: STRING(36), allowNull: true },
     user_id: { type: STRING(36), allowNull: false },
     current_part: { type: INTEGER, allowNull: false, defaultValue: 1 },
     completed_parts: { type: DataTypes.JSON, allowNull: false, defaultValue: [] },

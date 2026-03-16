@@ -814,7 +814,7 @@ const FlashcardsModal = ({ postId, user, onClose, initialFlashcards }) => {
     return ReactDOM.createPortal(modal, document.body);
 };
 
-const LessonContent = ({ lessonContent, postId, channelId, feedId, initialChatMessages, nextLessons: nextLessonsProp }) => {
+const LessonContent = ({ lessonContent, postId, channelId, feedId, initialChatMessages, nextLessons: nextLessonsProp, courseProgress: initialCourseProgress }) => {
     const { user, viewer } = useContext(AuthContext) || {};
     const navigate = useNavigate();
     const [generatingNode, setGeneratingNode] = useState(null);
@@ -864,22 +864,32 @@ const LessonContent = ({ lessonContent, postId, channelId, feedId, initialChatMe
 
     // Course state
     const isCourse = lessonContent?.is_course === true;
-    const [currentPart, setCurrentPart] = useState(1);
-    const [completedParts, setCompletedParts] = useState([]);
-    const [partScores, setPartScores] = useState({});
+    const [currentPart, setCurrentPart] = useState(initialCourseProgress?.current_part || 1);
+    const [completedParts, setCompletedParts] = useState(initialCourseProgress?.completed_parts || []);
+    const [partScores, setPartScores] = useState(initialCourseProgress?.part_scores || {});
     const [parts, setParts] = useState(lessonContent?.parts || {});
     const [finalTest, setFinalTest] = useState(lessonContent?.final_test || null);
-    const [finalTestScore, setFinalTestScore] = useState(null);
-    const [isCompleted, setIsCompleted] = useState(false);
+    const [finalTestScore, setFinalTestScore] = useState(initialCourseProgress?.final_test_score || null);
+    const [isCompleted, setIsCompleted] = useState(initialCourseProgress?.is_completed || false);
     const [loadingPart, setLoadingPart] = useState(false);
     const [viewingFinalTest, setViewingFinalTest] = useState(false);
-    const [progressLoaded, setProgressLoaded] = useState(!isCourse);
+    const [progressLoaded, setProgressLoaded] = useState(!isCourse || !!initialCourseProgress);
     const partTopRef = useRef(null);
 
 
     // Load course progress on mount, then load the current part if needed
     useEffect(() => {
         if (!isCourse || !postId) {
+            return;
+        }
+        // If progress was already included in the feed response, use it directly
+        if (initialCourseProgress) {
+            setCurrentPart(initialCourseProgress.current_part || 1);
+            setCompletedParts(initialCourseProgress.completed_parts || []);
+            setPartScores(initialCourseProgress.part_scores || {});
+            setFinalTestScore(initialCourseProgress.final_test_score || null);
+            setIsCompleted(initialCourseProgress.is_completed || false);
+            setProgressLoaded(true);
             return;
         }
         const loadProgress = async () => {
@@ -892,7 +902,6 @@ const LessonContent = ({ lessonContent, postId, channelId, feedId, initialChatMe
                     setPartScores(data.progress.part_scores || {});
                     setFinalTestScore(data.progress.final_test_score || null);
                     setIsCompleted(data.progress.is_completed || false);
-
                 }
             } catch (err) {
                 console.error('Failed to load course progress:', err);

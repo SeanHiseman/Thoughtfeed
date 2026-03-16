@@ -460,7 +460,7 @@ const ContentWidget = ({ canRemove = false, display = false, feed, isDraft = fal
 						<span>{showFullLesson ? 'Show less' : 'Show more'}</span>
 					</button>
 					<div className={`lesson-clip ${showFullLesson ? 'lesson-clip-expanded' : ''}`}>
-						<LessonContent lessonContent={post.lesson_content} postId={post.post_id} channelId={post.channel_id} feedId={post.poster_id} initialChatMessages={post.chat_messages} nextLessons={post.next_lessons} />
+						<LessonContent lessonContent={post.lesson_content} postId={post.post_id} channelId={post.channel_id} feedId={post.poster_id} initialChatMessages={post.chat_messages} nextLessons={post.next_lessons} courseProgress={post.course_progress} />
 						{!showFullLesson && <div className="lesson-clip-fade" />}
 					</div>
 				</div>

@@ -566,6 +566,7 @@ router.post('/deep_feed_posts', standardLimiter, authenticateCheck, async (req, 
             if (lessonPostIds.length) {
                 const progressRows = await CourseProgress.findAll({
                     where: { user_id: userId, post_id: { [Op.in]: lessonPostIds } },
+                    attributes: ['progress_id', 'post_id', 'user_id', 'current_part', 'completed_parts', 'part_scores', 'final_test_score', 'is_completed'],
                     raw: true
                 });
                 const progressMap = new Map(progressRows.map(p => [p.post_id, p]));
@@ -576,20 +577,13 @@ router.post('/deep_feed_posts', standardLimiter, authenticateCheck, async (req, 
                     }
                     return p;
                 });
-                // Sort: in-progress courses first (have progress, not completed), then new lessons, then completed
+                // Remove completed lessons
+                posts = posts.filter(p => !p.course_progress?.is_completed);
+                // Sort: in-progress courses first, then new lessons
                 posts.sort((a, b) => {
-                    const aProgress = a.course_progress;
-                    const bProgress = b.course_progress;
-                    const aInProgress = aProgress && !aProgress.is_completed ? 1 : 0;
-                    const bInProgress = bProgress && !bProgress.is_completed ? 1 : 0;
-                    const aCompleted = aProgress?.is_completed ? 1 : 0;
-                    const bCompleted = bProgress?.is_completed ? 1 : 0;
-                    // In-progress first
-                    if (aInProgress !== bInProgress) return bInProgress - aInProgress;
-                    // Completed last
-                    if (aCompleted !== bCompleted) return aCompleted - bCompleted;
-                    // Otherwise keep original order (by created_at DESC)
-                    return 0;
+                    const aInProgress = a.course_progress && !a.course_progress.is_completed ? 1 : 0;
+                    const bInProgress = b.course_progress && !b.course_progress.is_completed ? 1 : 0;
+                    return bInProgress - aInProgress;
                 });
             }
         }

@@ -1,6 +1,6 @@
 import authenticateCheck from '../functions/checks/authenticateCheck.js';
 import { standardLimiter } from '../functions/checks/limiters.js';
-import { Feeds, FeedChannels, KnowledgeGraphs, KnowledgeNodes, Lessons, Posts, UserNodeProgress, Users } from '../models/relationships.js';
+import { Feeds, FeedChannels, KnowledgeGraphs, KnowledgeNodes, Posts, UserNodeProgress, Users } from '../models/relationships.js';
 import { callGrok, SECTION_TYPES_DOC, VISUAL_MIX_DOC, STRUCTURE_RULES, resolveAllSections, generateLessonAudio, generateLessonFlashcards } from './lessons.js';
 import { Router } from 'express';
 import { v4 } from 'uuid';
