@@ -123,7 +123,22 @@ const MermaidDiagram = ({ chart, notes, tooltips, links }) => {
             }
             try {
                 const { svg: renderedSvg } = await mermaid.render(id, source);
-                if (!cancelled) setSvg(renderedSvg);
+                if (!cancelled) {
+                    // Scale down SVG if taller than MAX_H, preserving aspect ratio
+                    const MAX_H = 480;
+                    const wMatch = renderedSvg.match(/\s+width="([\d.]+)"/);
+                    const hMatch = renderedSvg.match(/\s+height="([\d.]+)"/);
+                    const w = wMatch ? parseFloat(wMatch[1]) : null;
+                    const h = hMatch ? parseFloat(hMatch[1]) : null;
+                    let finalSvg = renderedSvg;
+                    if (h && h > MAX_H) {
+                        const scale = MAX_H / h;
+                        finalSvg = renderedSvg
+                            .replace(/(\s+width=")[\d.]+(")/,  `$1${w ? Math.round(w * scale) : '100%'}$2`)
+                            .replace(/(\s+height=")[\d.]+(")/,`$1${MAX_H}$2`);
+                    }
+                    setSvg(finalSvg);
+                }
             } catch (err) {
                 document.querySelectorAll(`[id*="${id}"]`).forEach(el => el.remove());
                 console.error('[MermaidDiagram] render failed:', err?.message || err, '\nSource:\n', source);
@@ -228,6 +243,7 @@ const SectionRenderer = ({ sections, lessonTitle, answers, setAnswers, writtenAn
         mermaid.initialize({
             startOnLoad: false,
             theme: 'dark',
+            flowchart: { nodeSpacing: 30, rankSpacing: 35, padding: 8 },
             themeVariables: {
                 primaryColor: '#1a2332',
                 primaryTextColor: '#e0e0e0',
@@ -236,7 +252,7 @@ const SectionRenderer = ({ sections, lessonTitle, answers, setAnswers, writtenAn
                 secondaryColor: '#2a1a3e',
                 tertiaryColor: '#1a2a1a',
                 fontFamily: 'inherit',
-                fontSize: '13px'
+                fontSize: '11px'
             }
         });
     }, []);
