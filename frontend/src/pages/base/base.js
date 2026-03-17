@@ -792,9 +792,9 @@ const BaseLayout = () => {
                                 </Link>
                             </div>
                             <div className="text-left w-90">
-                                <Link to="/help">
+                                {/*<Link to="/help">
                                     <p className="small-text faded-text underline">Help</p>
-                                </Link>
+                                </Link>*/}
                                 <Link to="/feedback">
                                     <p className="small-text faded-text underline">Give feedback</p>
                                 </Link>
