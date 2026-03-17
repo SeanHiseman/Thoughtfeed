@@ -44,12 +44,13 @@ const SECTION_TYPES_DOC = `Section types (JSON schemas):
 - chart: {"type":"chart","chart_type":"bar|line|pie","title":"...","data":[5-10 objects with real data],"xKey":"name","dataKeys":["value"],"xLabel":"X axis label","yLabel":"Y axis label","source":"Source name","sourceUrl":"https://..."} — use realistic numbers, never placeholders; always include xLabel and yLabel for bar/line charts; always include source and sourceUrl citing where the data comes from
 - diagram: {"type":"diagram","title":"...","mermaid":"graph TD\\n A[...]-->B[...]","tooltips":{"A":"Detailed explanation of this node..."},"links":[{"title":"...","url":"https://..."}]} — 6-14 nodes; use branching paths, decision points, and cycles — never a plain linear chain; use varied node shapes: [rect] for steps, (rounded) for processes, {diamond} for decisions, ((circle)) for endpoints; tooltips MUST include an entry for every node — 2-3 sentences explaining what it is, why it matters, and how it connects to the broader concept; include 2-4 reference links; node labels must be short (1-4 words), ASCII only — NO Unicode, symbols, or LaTeX; every opening bracket/paren MUST have a matching close on the same line
 - interactive: {"type":"interactive","title":"...","description":"Precise build spec — state exactly: (1) what is visible on load with concrete initial values/data, (2) what the user can interact with and how it changes the display, (3) any formulas or algorithms to implement accurately","html":null} — max 1 per lesson/part, only for technical/quantitative topics where hands-on exploration adds real value
+- image: {"type":"image","title":"...","search_query":"2-4 word search term","source_hint":"wikimedia|nasa|met","alt":"...","url":null,"caption":null} — source_hint: "nasa" for space/astronomy/Earth-observation imagery, "met" for fine art/antiquities/historical artefacts, "wikimedia" for everything else; search_query must be 2-4 words using the most identifying nouns for the subject; omit if no relevant image is likely to exist
 - video: {"type":"video","search_query":"YouTube search phrase","title":"...","alt":"...","videoId":null}
 - takeaways: {"type":"takeaways","items":["Key insight 1","Key insight 2",...]} — 3-5 bullet points summarising the most important insights; always place as the final section of each lesson/part`;
 
-const VISUAL_MIX_DOC = `Visuals are optional — only include them when they genuinely add value. Add a video if one would meaningfully help the learner. Add a chart only if real comparative or trend data exists and a chart communicates it better than text. Add a diagram only if a process or structure benefits from visual representation. Add at most ONE interactive across the entire lesson — only for technical/quantitative concepts that benefit from hands-on exploration. Never include a visual just to fill space. Vary section order — avoid rigid patterns. Start with content, never a question. An interactive section must never be the first section in a lesson or part.`;
+const VISUAL_MIX_DOC = `Each lesson or part SHOULD include at least one visual section where it genuinely adds value — do not default to all-content sections. Add an image when a specific photograph, diagram, artwork, or map would directly illustrate the topic; skip if only a generic image would match. Add a video when a demonstration would meaningfully help the learner. Add a chart when real comparative or trend data exists. Add at most ONE diagram across the entire lesson, only when a process or structure genuinely benefits from visual representation. Add at most ONE interactive across the entire lesson — only for technical/quantitative concepts. Never add a visual just to fill space. Vary section order. Start with content or a visual, never a question. An interactive must never be the first section.`;
 
-const STRUCTURE_RULES = `Vary structure — avoid rigid patterns. Mix content, visuals, and questions in unique order. Always start with content or visual. An interactive section must never be the first section in a lesson or part. Include at most ONE interactive section across the entire lesson.`;
+const STRUCTURE_RULES = `Vary structure — avoid rigid patterns. Mix content, visuals, and questions in unique order. Always start with content or visual. An interactive section must never be the first section in a lesson or part. Include at most ONE interactive and at most ONE diagram across the entire lesson.`;
 
 const WRITING_STYLE_DOC = {
     Casual: `Write in an engaging, conversational tone — like a knowledgeable friend explaining concepts clearly. Use accessible language, vivid examples, and narrative flow that draws the learner in. Avoid dry, textbook-style writing.`,
@@ -60,7 +61,7 @@ const SOURCES_RULE = `Each lesson/part MUST include a "sources" array of 2-4 rea
 
 const LATEX_RULE = `Only use LaTeX if the topic genuinely involves mathematical or scientific notation (e.g. physics, chemistry, mathematics, engineering). For all other subjects (history, cooking, driving, language, arts, business, etc.) write everything in plain text — no LaTeX, no formulas. When LaTeX is required, ALL mathematical notation MUST use LaTeX delimiters — never write math as plain text. Use $...$ for inline expressions (fractions, roots, subscripts, superscripts, Greek letters, operators, e.g. $\\frac{1}{\\sqrt{d_k}}$) and $$...$$ for standalone block equations. Every formula, variable with a subscript/superscript, or symbolic expression must be wrapped in the appropriate delimiter.`;
 
-const sectionSchemaExamples = () => `{ "type": "content", "title": "...", "body": "..." }, { "type": "quiz", "question": "...", "options": ["A","B","C","D"], "correct": 0, "explanation": "..." }`;
+const sectionSchemaExamples = () => `{ "type": "content", "title": "...", "body": "..." }, { "type": "image", "title": "...", "search_query": "...", "source_hint": "wikimedia|nasa|met", "alt": "...", "url": null, "caption": null }, { "type": "video", "search_query": "...", "title": "...", "alt": "...", "videoId": null }, { "type": "quiz", "question": "...", "options": ["A","B","C","D"], "correct": 0, "explanation": "..." }`;
 
 // ============================================================
 // Shared helpers
@@ -262,12 +263,130 @@ const generateFinalTestBackground = (postId, courseTitle, partCount, includeQuiz
     })();
 };
 
+const fetchWikimediaImage = async (query) => {
+    const ALLOWED_MIME = ['image/jpeg', 'image/png', 'image/webp', 'image/svg+xml', 'image/gif'];
+
+    const tryQuery = async (q) => {
+        try {
+            const params = new URLSearchParams({
+                action: 'query', generator: 'search', gsrnamespace: '6', gsrsearch: q,
+                gsrlimit: '10', prop: 'imageinfo', iiprop: 'url|mime|width|height|extmetadata|thumburl',
+                iiextmetadatafilter: 'ImageDescription', iithumburlwidth: '900', format: 'json', origin: '*'
+            });
+            const resp = await fetch(`https://commons.wikimedia.org/w/api.php?${params}`);
+            if (!resp.ok) return null;
+            const data = await resp.json();
+            const pages = Object.values(data?.query?.pages || {});
+            console.log(`[fetchWikimediaImage] "${q}" — ${pages.length} candidates`);
+            for (const page of pages) {
+                const info = page.imageinfo?.[0];
+                if (!info || !ALLOWED_MIME.includes(info.mime)) continue;
+                const url = info.mime === 'image/svg+xml' ? (info.thumburl || info.url) : info.url;
+                if (!url) continue;
+                const rawCaption = info.extmetadata?.ImageDescription?.value || null;
+                const caption = rawCaption ? rawCaption.replace(/<[^>]+>/g, '').slice(0, 200) : null;
+                console.log(`[fetchWikimediaImage] found: ${page.title}`);
+                return {
+                    url, alt: page.title?.replace('File:', '') || query, caption,
+                    source: 'Wikimedia Commons',
+                    sourceUrl: `https://commons.wikimedia.org/wiki/${encodeURIComponent(page.title)}`
+                };
+            }
+            return null;
+        } catch (err) { console.error('[fetchWikimediaImage] error:', err.message); return null; }
+    };
+
+    // Try full query, then progressively shorter versions
+    const words = query.trim().split(/\s+/);
+    const queries = [query];
+    if (words.length > 3) queries.push(words.slice(0, 3).join(' '));
+    if (words.length > 2) queries.push(words.slice(0, 2).join(' '));
+
+    for (const q of queries) {
+        const result = await tryQuery(q);
+        if (result) return result;
+    }
+    console.log(`[fetchWikimediaImage] no usable result for "${query}"`);
+    return null;
+};
+
+const fetchNASAImage = async (query) => {
+    const tryQuery = async (q) => {
+        try {
+            const params = new URLSearchParams({ q, media_type: 'image', page_size: '5' });
+            console.log(`[fetchNASAImage] Searching for: "${q}"`);
+            const resp = await fetch(`https://images-api.nasa.gov/search?${params}`);
+            if (!resp.ok) { console.log(`[fetchNASAImage] HTTP ${resp.status} for "${q}"`); return null; }
+            const data = await resp.json();
+            const items = data?.collection?.items || [];
+            if (!items.length) { console.log(`[fetchNASAImage] no results for "${q}"`); return null; }
+            const item = items[0];
+            const imgUrl = item.links?.find(l => l.rel === 'preview')?.href;
+            if (!imgUrl) return null;
+            const nasaId = item.data?.[0]?.nasa_id;
+            return {
+                url: imgUrl, alt: item.data?.[0]?.title || query,
+                caption: item.data?.[0]?.description?.slice(0, 200) || null,
+                source: 'NASA', sourceUrl: nasaId ? `https://images.nasa.gov/details/${nasaId}` : 'https://images.nasa.gov'
+            };
+        } catch (err) { console.error('[fetchNASAImage] error:', err.message); return null; }
+    };
+
+    const words = query.trim().split(/\s+/);
+    const queries = [query];
+    if (words.length > 3) queries.push(words.slice(0, 3).join(' '));
+    if (words.length > 2) queries.push(words.slice(0, 2).join(' '));
+
+    for (const q of queries) {
+        const result = await tryQuery(q);
+        if (result) return result;
+    }
+    return null;
+};
+
+const fetchMetImage = async (query) => {
+    try {
+        const searchParams = new URLSearchParams({ q: query, hasImages: 'true' });
+        const searchResp = await fetch(`https://collectionapi.metmuseum.org/public/collection/v1/search?${searchParams}`);
+        if (!searchResp.ok) return null;
+        const searchData = await searchResp.json();
+        const objectIds = (searchData?.objectIDs || []).slice(0, 5);
+        for (const id of objectIds) {
+            const objResp = await fetch(`https://collectionapi.metmuseum.org/public/collection/v1/objects/${id}`);
+            if (!objResp.ok) continue;
+            const obj = await objResp.json();
+            if (!obj.primaryImage) continue;
+            const caption = [obj.artistDisplayName, obj.objectDate, obj.medium].filter(Boolean).join(' · ').slice(0, 200) || null;
+            return {
+                url: obj.primaryImage, alt: obj.title || query, caption,
+                source: 'The Metropolitan Museum of Art', sourceUrl: obj.objectURL
+            };
+        }
+        return null;
+    } catch (err) { console.error('[fetchMetImage] error:', err.message); return null; }
+};
+
+const IMAGE_FETCHERS = { nasa: fetchNASAImage, met: fetchMetImage, wikimedia: fetchWikimediaImage };
+
 /** Resolve all image and video sections in parallel. Interactive HTML is generated separately in the background. */
 const resolveAllSections = async (sections, lessonTitle) => {
     if (!Array.isArray(sections) || sections.length === 0) return sections;
 
     const results = await Promise.all(sections.map(async (section) => {
-        if (section.type === 'image') return null; // images removed
+        if (section.type === 'image') {
+            const hint = section.source_hint || 'wikimedia';
+            const primary = IMAGE_FETCHERS[hint] || fetchWikimediaImage;
+            let result = await primary(section.search_query || section.title || '');
+            // One fallback to Wikimedia if primary failed and wasn't already Wikimedia
+            if (!result && hint !== 'wikimedia') {
+                result = await fetchWikimediaImage(section.search_query || section.title || '');
+            }
+            if (!result) {
+                console.log(`[resolveAll] Dropping image section "${section.title}" — no result`);
+                return null;
+            }
+            return { ...section, ...result };
+        }
         if (section.type === 'video') {
             const searchTerm = section.search_query || section.title || '';
             const result = await fetchYouTubeVideo(searchTerm);
@@ -660,15 +779,15 @@ router.post('/generate_lesson', authenticateCheck, fileUpload.single('attachment
         if (!includeInteractive) disabledTypes.add('interactive');
         const filterSections = (sections) => sections ? sections.filter(s => !disabledTypes.has(s.type)) : sections;
 
-        // Enforce max 1 interactive across the whole lesson/course
-        const capInteractiveSections = (lessonObj) => {
+        // Enforce max 1 of a given type across the whole lesson/course
+        const capSectionType = (lessonObj, type) => {
             let found = false;
             const cap = (sections) => {
                 if (!sections) return sections;
                 return sections.map(s => {
-                    if (s.type !== 'interactive') return s;
+                    if (s.type !== type) return s;
                     if (!found) { found = true; return s; }
-                    return null; // remove extra interactives
+                    return null;
                 }).filter(Boolean);
             };
             if (lessonObj.sections) lessonObj.sections = cap(lessonObj.sections);
@@ -679,6 +798,8 @@ router.post('/generate_lesson', authenticateCheck, fileUpload.single('attachment
             }
             return lessonObj;
         };
+        const capInteractiveSections = (lessonObj) => capSectionType(lessonObj, 'interactive');
+        const capDiagramSections = (lessonObj) => capSectionType(lessonObj, 'diagram');
 
         let lesson;
         let completion;
@@ -694,11 +815,11 @@ ${STRUCTURE_RULES}
 ${visualMixDoc}
 ${sectionTypesDoc}
 ${SOURCES_RULE}
-For image and video search_query fields: write specific, descriptive search terms that will find a directly relevant result — include the topic name and the specific concept being illustrated. Avoid generic terms.
+For image and video search_query fields: use 2-4 words — the most identifying nouns for the subject. Avoid descriptive phrases.
 You MUST follow the exact structure in the user message — do not add or remove parts.${attachmentInstruction}`;
 
             // Build explicit part keys so the model knows exactly how many to generate
-            const partKeys = Array.from({ length: partCount }, (_, i) => `"${i + 1}":{"title":"...","sections":[<${sectionCount} sections>],"sources":[{"title":"...","url":"https://..."}]}`).join(',');
+            const partKeys = Array.from({ length: partCount }, (_, i) => `"${i + 1}":{"title":"...","sections":[<${sectionCount} sections: mix of content, visual (image/video/diagram/chart where appropriate), quiz>],"sources":[{"title":"...","url":"https://..."}]}`).join(',');
             const outlineKeys = Array.from({ length: partCount }, (_, i) => `{"part_number":${i + 1},"title":"..."}`).join(',');
             const userPrompt = `Course: "${prompt}"
 {"title":"...","outline":[${outlineKeys}],"parts":{${partKeys}}}`;
@@ -844,8 +965,9 @@ You MUST follow the exact structure in the user message — do not add or remove
                         delete content._streaming;
                         content._final_test_pending = true;
 
-                        // Enforce max 1 interactive across the whole course
+                        // Enforce max 1 interactive and max 1 diagram across the whole course
                         capInteractiveSections(content);
+                        capDiagramSections(content);
 
                         const courseHasInteractive = Object.values(content.parts || {}).some(p =>
                             (p?.sections || []).some(s => s.type === 'interactive')
@@ -934,10 +1056,10 @@ ${STRUCTURE_RULES}
 ${visualMixDoc}
 ${sectionTypesDoc}
 ${SOURCES_RULE}
-For image and video search_query fields: write specific, descriptive search terms that will find a directly relevant result — include the topic name and the specific concept being illustrated. Avoid generic terms.${attachmentInstruction}`;
+For image and video search_query fields: use 2-4 words — the most identifying nouns for the subject. Avoid descriptive phrases.${attachmentInstruction}`;
 
             const userPrompt = `"${prompt}"
-{"title":"...","sections":[<${sectionCount} sections>],"sources":[{"title":"...","url":"https://..."}]}`;
+{"title":"...","sections":[<${sectionCount} sections: mix of content, visual (image/video/diagram/chart where appropriate), quiz>],"sources":[{"title":"...","url":"https://..."}]}`;
 
             const lessonTokenBudget = estimateTokenBudget(sectionCount, sectionLength, 0);
             log(`Calling Grok API (budget: ${lessonTokenBudget} tokens, model: ${lessonModel})...`);
@@ -958,8 +1080,9 @@ For image and video search_query fields: write specific, descriptive search term
             }
             log(`Filtered disabled types: ${[...disabledTypes].join(', ')}`);
         }
-        // Enforce max 1 interactive across the whole lesson
+        // Enforce max 1 interactive and max 1 diagram across the whole lesson
         capInteractiveSections(lesson);
+        capDiagramSections(lesson);
 
         // Build an HTML summary from lesson content (part 1 for courses, all sections for lessons)
         const sectionsForHtml = isCourse ? (lesson.parts?.["1"]?.sections || []) : (lesson.sections || []);

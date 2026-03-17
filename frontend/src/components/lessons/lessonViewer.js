@@ -309,7 +309,7 @@ const SectionRenderer = ({ sections, lessonTitle, answers, setAnswers, writtenAn
 
     return (
         <div className="lesson-sections">
-            {sections.filter(s => s.type !== 'image').map((section, idx) => (
+            {sections.map((section, idx) => (
                 <div key={idx} className="lesson-section">
                     {section.type === 'content' && (
                         <div className="lesson-content-section">
@@ -492,6 +492,25 @@ const SectionRenderer = ({ sections, lessonTitle, answers, setAnswers, writtenAn
                         );
                     })()}
 
+
+                    {section.type === 'image' && section.url && (
+                        <div className="lesson-content-section">
+                            <h2 className="lesson-section-title">{section.title}</h2>
+                            <div className="lesson-image-wrapper">
+                                <img src={section.url} alt={section.alt || section.title} className="lesson-image" />
+                            </div>
+                            {(section.caption || section.source) && (
+                                <p className="lesson-image-credit">
+                                    {section.caption && <span>{section.caption}</span>}
+                                    {section.caption && section.source && <span> · </span>}
+                                    {section.source && section.sourceUrl
+                                        ? <a href={section.sourceUrl} target="_blank" rel="noopener noreferrer">{section.source}</a>
+                                        : section.source && <span>{section.source}</span>
+                                    }
+                                </p>
+                            )}
+                        </div>
+                    )}
 
                     {section.type === 'video' && section.videoId && (
                         <div className="lesson-content-section">
