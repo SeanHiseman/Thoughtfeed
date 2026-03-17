@@ -1,4 +1,4 @@
-import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import ReactDOM from 'react-dom';
 import { Link, useNavigate } from 'react-router-dom';
 import { AuthContext } from '../authContext';
@@ -79,27 +79,54 @@ const sanitizeMermaid = (source) => {
     }).join('\n');
 };
 
-const MermaidDiagram = ({ chart, tooltips, links }) => {
+const DiagramNotes = ({ notes }) => {
+    const [open, setOpen] = useState(false);
+    if (!notes?.length) return null;
+    return (
+        <div className="diagram-notes">
+            <button className="diagram-notes-toggle" onClick={() => setOpen(o => !o)}>
+                <span>Notes</span>
+                <span className="diagram-notes-chevron">{open ? '▲' : '▼'}</span>
+            </button>
+            {open && (
+                <dl className="diagram-notes-list">
+                    {notes.map((note, i) => (
+                        <div key={i} className="diagram-note-item">
+                            <dt className="diagram-note-label">{note.label}</dt>
+                            <dd className="diagram-note-detail">{note.detail}</dd>
+                        </div>
+                    ))}
+                </dl>
+            )}
+        </div>
+    );
+};
+
+const MermaidDiagram = ({ chart, notes, tooltips, links }) => {
     const containerRef = useRef(null);
     const [svg, setSvg] = useState('');
     const [error, setError] = useState(null);
-    const wrapperRef = useRef(null);
-    const [activeNode, setActiveNode] = useState(null); // { text, nodeId, x, y }
+
+    // Support legacy tooltips object (converted to notes array)
+    const notesData = notes || (tooltips ? Object.entries(tooltips).map(([label, detail]) => ({ label, detail })) : null);
+    const isFlowchart = !chart || /^\s*(graph|flowchart)\s/i.test(chart);
 
     useEffect(() => {
         if (!chart) return;
         let cancelled = false;
         const renderDiagram = async () => {
             const id = `mermaid-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-            const stripped = chart.split('\n').filter(l => !/^\s*click\s/.test(l)).join('\n');
-            const sanitized = sanitizeMermaid(stripped);
-            const repaired = sanitized.replace(/\[\(([^)\n]*)\)(?!\])/g, (_, inner) => `[(${inner})]`);
+            let source = chart.split('\n').filter(l => !/^\s*click\s/.test(l)).join('\n');
+            if (isFlowchart) {
+                source = sanitizeMermaid(source);
+                source = source.replace(/\[\(([^)\n]*)\)(?!\])/g, (_, inner) => `[(${inner})]`);
+            }
             try {
-                const { svg: renderedSvg } = await mermaid.render(id, repaired);
+                const { svg: renderedSvg } = await mermaid.render(id, source);
                 if (!cancelled) setSvg(renderedSvg);
             } catch (err) {
                 document.querySelectorAll(`[id*="${id}"]`).forEach(el => el.remove());
-                console.error('[MermaidDiagram] render failed:', err?.message || err, '\nRepaired source:\n', repaired);
+                console.error('[MermaidDiagram] render failed:', err?.message || err, '\nSource:\n', source);
                 if (!cancelled) setError('Failed to render diagram');
             }
         };
@@ -107,70 +134,12 @@ const MermaidDiagram = ({ chart, tooltips, links }) => {
         return () => { cancelled = true; };
     }, [chart]);
 
-    // Inject clickable info icons into SVG nodes that have tooltips
-    useLayoutEffect(() => {
-        if (!svg || !containerRef.current || !tooltips) return;
-        const container = containerRef.current;
-        const svgNS = 'http://www.w3.org/2000/svg';
-        for (const [nodeId, text] of Object.entries(tooltips)) {
-            const nodeEl = container.querySelector(`[id*="flowchart-${nodeId}-"]`);
-            if (!nodeEl) continue;
-            const shape = nodeEl.querySelector('rect, circle, ellipse, polygon, path');
-            if (!shape) continue;
-            let bbox;
-            try { bbox = shape.getBBox(); } catch { continue; }
-
-            const cx = bbox.x + bbox.width;
-            const cy = bbox.y;
-
-            const dot = document.createElementNS(svgNS, 'circle');
-            dot.setAttribute('cx', String(cx));
-            dot.setAttribute('cy', String(cy));
-            dot.setAttribute('r', '9');
-            dot.setAttribute('fill', '#6a9eff');
-            dot.setAttribute('cursor', 'pointer');
-
-            const lbl = document.createElementNS(svgNS, 'text');
-            lbl.setAttribute('x', String(cx));
-            lbl.setAttribute('y', String(cy + 4));
-            lbl.setAttribute('text-anchor', 'middle');
-            lbl.setAttribute('font-size', '10');
-            lbl.setAttribute('font-weight', 'bold');
-            lbl.setAttribute('fill', '#fff');
-            lbl.setAttribute('pointer-events', 'none');
-            lbl.textContent = 'i';
-
-            nodeEl.appendChild(dot);
-            nodeEl.appendChild(lbl);
-
-            dot.addEventListener('click', (e) => {
-                e.stopPropagation();
-                setActiveNode(prev => {
-                    if (prev?.nodeId === nodeId) return null;
-                    const dotRect = dot.getBoundingClientRect();
-                    const wrapperRect = wrapperRef.current?.getBoundingClientRect();
-                    const x = dotRect.left - (wrapperRect?.left ?? 0) + dotRect.width / 2;
-                    const y = dotRect.bottom - (wrapperRect?.top ?? 0) + 6;
-                    return { text, nodeId, x, y };
-                });
-            });
-        }
-    }, [svg, tooltips]);
-
     if (error) return <p className="small-text faded-text">{error}</p>;
     if (!svg) return <p className="small-text faded-text">Rendering diagram...</p>;
     return (
-        <div ref={wrapperRef} className="lesson-diagram-wrapper" onClick={() => setActiveNode(null)}>
+        <div className="lesson-diagram-wrapper">
             <div ref={containerRef} className="lesson-diagram-render" dangerouslySetInnerHTML={{ __html: svg }} />
-            {activeNode && (
-                <div
-                    className="diagram-node-popup"
-                    style={{ left: activeNode.x, top: activeNode.y }}
-                    onClick={e => e.stopPropagation()}
-                >
-                    <p>{activeNode.text}</p>
-                </div>
-            )}
+            {notesData?.length > 0 && <DiagramNotes notes={notesData} />}
             {links?.length > 0 && (
                 <div className="diagram-links">
                     <span className="diagram-links-label">References</span>
@@ -536,7 +505,7 @@ const SectionRenderer = ({ sections, lessonTitle, answers, setAnswers, writtenAn
                     {section.type === 'diagram' && (
                         <div className="lesson-content-section">
                             <h2 className="lesson-section-title">{section.title}</h2>
-                            <MermaidDiagram chart={section.mermaid} tooltips={section.tooltips} links={section.links} />
+                            <MermaidDiagram chart={section.mermaid} notes={section.notes} tooltips={section.tooltips} links={section.links} />
                         </div>
                     )}
 

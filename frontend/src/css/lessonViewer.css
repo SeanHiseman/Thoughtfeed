@@ -988,10 +988,8 @@
     border: 1px solid rgba(168, 85, 247, 0.12);
 }
 .lesson-diagram-wrapper {
-    position: relative;
     display: flex;
     flex-direction: column;
-    gap: 0;
 }
 .lesson-diagram-render {
     display: flex;
@@ -1005,24 +1003,57 @@
     max-width: 100%;
     height: auto;
 }
-.diagram-node-popup {
-    position: absolute;
-    z-index: 100;
-    transform: translateX(-50%);
-    max-width: 240px;
-    padding: 8px 12px;
-    background: var(--dark, #111820);
-    border: 1px solid rgba(106, 158, 255, 0.35);
-    border-radius: 8px;
+.diagram-notes {
+    background: rgba(255, 255, 255, 0.02);
+    border-top: 1px solid var(--border);
+}
+.diagram-notes-toggle {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    padding: 10px 12px;
+    background: none;
+    border: none;
+    color: var(--faded);
+    font-size: var(--small-text);
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    cursor: pointer;
+    transition: color 0.15s;
+}
+.diagram-notes-toggle:hover {
+    color: var(--light);
+}
+.diagram-notes-chevron {
+    font-size: 10px;
+    opacity: 0.6;
+}
+.diagram-notes-list {
+    margin: 0;
+    padding: 0 12px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+.diagram-note-item {
+    padding: 8px 10px;
+    background: rgba(255,255,255,0.03);
+    border-radius: 6px;
+    border-left: 2px solid rgba(168, 85, 247, 0.4);
+}
+.diagram-note-label {
+    font-size: var(--small-text);
+    font-weight: 700;
+    color: #c084fc;
+    margin-bottom: 3px;
+}
+.diagram-note-detail {
     font-size: var(--small-text);
     color: var(--light);
     line-height: 1.5;
-    box-shadow: 0 4px 14px rgba(0,0,0,0.45);
-    pointer-events: auto;
-}
-.diagram-node-popup p {
     margin: 0;
-    color: var(--lightest);
 }
 .diagram-links {
     display: flex;
