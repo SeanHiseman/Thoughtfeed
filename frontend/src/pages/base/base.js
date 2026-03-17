@@ -955,15 +955,15 @@ const BaseLayout = () => {
                                 }}
                             />
                             <div className="learn-input-wrapper">
-                                <button
+                                {isAuthenticated && <button
                                     type="button"
                                     className={`learn-attach-btn learn-desktop-only${learnFile ? ' has-file' : ''}`}
                                     onClick={() => hasMembership ? learnFileRef.current?.click() : setShowAttachMembershipModal(true)}
-                                    disabled={learnLoading || !isAuthenticated}
+                                    disabled={learnLoading}
                                     title={learnFile ? learnFile.name : 'Attach file (PDF or image)'}
                                 >
                                     <FaPaperclip />
-                                </button>
+                                </button>}
                                 <textarea
                                     ref={learnRef}
                                     className="learn-input"
@@ -984,15 +984,15 @@ const BaseLayout = () => {
                                     rows={1}
                                     disabled={learnLoading || !isAuthenticated}
                                 />
-                                <button
+                                {isAuthenticated && <button
                                     type="button"
                                     className={`learn-voice-btn learn-desktop-only${isRecording ? ' recording' : ''}`}
                                     onClick={toggleVoiceRecording}
-                                    disabled={learnLoading || !isAuthenticated}
+                                    disabled={learnLoading}
                                     title={isRecording ? 'Stop recording' : 'Voice input'}
                                 >
                                     {isRecording ? <FaStop /> : <FaMicrophone />}
-                                </button>
+                                </button>}
                                 <button type="submit" className="learn-submit-btn" disabled={learnLoading || !learnPrompt.trim() || !isAuthenticated} title="Create lesson">
                                     {learnLoading ? (
                                         <>
@@ -1005,25 +1005,25 @@ const BaseLayout = () => {
                                 </button>
                             </div>
                             <div className="learn-toolbar">
-                                <button
+                                {isAuthenticated && <button
                                     type="button"
                                     className={`learn-attach-btn learn-mobile-only${learnFile ? ' has-file' : ''}`}
                                     onClick={() => hasMembership ? learnFileRef.current?.click() : setShowAttachMembershipModal(true)}
-                                    disabled={learnLoading || !isAuthenticated}
+                                    disabled={learnLoading}
                                     title={learnFile ? learnFile.name : 'Attach file (PDF or image)'}
                                 >
                                     <FaPaperclip />
-                                </button>
-                                <button
+                                </button>}
+                                {isAuthenticated && <button
                                     type="button"
                                     className={`learn-voice-btn learn-mobile-only${isRecording ? ' recording' : ''}`}
                                     onClick={toggleVoiceRecording}
-                                    disabled={learnLoading || !isAuthenticated}
+                                    disabled={learnLoading}
                                     title={isRecording ? 'Stop recording' : 'Voice input'}
                                 >
                                     {isRecording ? <FaStop /> : <FaMicrophone />}
-                                </button>
-                                <div className="learn-settings-wrapper" ref={settingsRef}>
+                                </button>}
+                                {isAuthenticated && <div className="learn-settings-wrapper" ref={settingsRef}>
                                     <button type="button" className="learn-settings-btn" onClick={() => { setShowSettings(!showSettings); if (showSettings) setShowContentTypes(false); }} title="Lesson settings">
                                         <FaCog />
                                     </button>
@@ -1128,7 +1128,7 @@ const BaseLayout = () => {
                                                 )}
                                             </div>
                                         )}
-                                </div>
+                                </div>}
                             </div>
                             {learnFile && (
                                 <div className="learn-file-chip">
