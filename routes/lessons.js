@@ -50,7 +50,7 @@ const SECTION_TYPES_DOC = `Section types (JSON schemas):
 
 const VISUAL_MIX_DOC = `Each lesson or part SHOULD include at least one visual section where it genuinely adds value — do not default to all-content sections. Add an image when a specific photograph, diagram, artwork, or map would directly illustrate the topic; skip if only a generic image would match. Add a video when a demonstration would meaningfully help the learner. Add a chart when real comparative or trend data exists — prefer multi-series charts over single-series when comparing across groups or time periods adds insight. Include ONE diagram in most lessons — the default is yes unless the topic is purely abstract or narrative with no process, hierarchy, relationship, sequence, or structure worth visualising; choose the diagram type that best fits the content. Add at most ONE interactive across the entire lesson — only for technical/quantitative concepts. Never add a visual just to fill space. Vary section order. Start with content or a visual, never a question. An interactive must never be the first section.`;
 
-const STRUCTURE_RULES = `Vary structure — avoid rigid patterns. Mix content, visuals, and questions in unique order. Always start with content or visual. An interactive section must never be the first section in a lesson or part. Include at most ONE interactive and at most ONE diagram across the entire lesson. For most lessons, include exactly one diagram — skip only when no structural, relational, or sequential element exists in the content.`;
+const STRUCTURE_RULES = `Vary structure — avoid rigid patterns. Mix content, visuals, and questions in unique order. Always start with content or visual. An interactive section must never be the first section in a lesson or part. Include at most ONE interactive and at most ONE diagram across the entire lesson. For most lessons, include exactly one diagram — skip only when no structural, relational, or sequential element exists in the content. The takeaways section MUST always be the absolute last section — no quiz, written, or any other section may appear after it.`;
 
 const WRITING_STYLE_DOC = {
     Casual: `Write in an engaging, conversational tone — like a knowledgeable friend explaining concepts clearly. Use accessible language, vivid examples, and narrative flow that draws the learner in. Avoid dry, textbook-style writing.`,
@@ -72,8 +72,10 @@ const shuffleQuizOptions = (lesson) => {
     const shuffle = (sections) => {
         if (!Array.isArray(sections)) return;
         for (const s of sections) {
-            if (s.type === 'quiz' && Array.isArray(s.options) && typeof s.correct === 'number') {
-                const correctText = s.options[s.correct];
+            if (s.type === 'quiz' && Array.isArray(s.options) && s.options.length > 0) {
+                const correctIdx = Number(s.correct);
+                if (isNaN(correctIdx) || correctIdx < 0 || correctIdx >= s.options.length) continue;
+                const correctText = s.options[correctIdx];
                 for (let i = s.options.length - 1; i > 0; i--) {
                     const j = Math.floor(Math.random() * (i + 1));
                     [s.options[i], s.options[j]] = [s.options[j], s.options[i]];
@@ -862,6 +864,22 @@ router.post('/generate_lesson', authenticateCheck, fileUpload.single('attachment
         };
         const capInteractiveSections = (lessonObj) => capSectionType(lessonObj, 'interactive');
         const capDiagramSections = (lessonObj) => capSectionType(lessonObj, 'diagram');
+        // Ensure takeaways is always the last section in every section array
+        const fixTakeawaysOrder = (lessonObj) => {
+            const fix = (sections) => {
+                if (!Array.isArray(sections)) return sections;
+                const takeaways = sections.filter(s => s.type === 'takeaways');
+                const rest = sections.filter(s => s.type !== 'takeaways');
+                return takeaways.length ? [...rest, ...takeaways] : rest;
+            };
+            if (lessonObj.sections) lessonObj.sections = fix(lessonObj.sections);
+            if (lessonObj.parts) {
+                for (const key of Object.keys(lessonObj.parts)) {
+                    if (lessonObj.parts[key]?.sections) lessonObj.parts[key].sections = fix(lessonObj.parts[key].sections);
+                }
+            }
+            return lessonObj;
+        };
 
         let lesson;
         let completion;
@@ -1030,6 +1048,7 @@ You MUST follow the exact structure in the user message — do not add or remove
                         // Enforce max 1 interactive and max 1 diagram across the whole course
                         capInteractiveSections(content);
                         capDiagramSections(content);
+                        fixTakeawaysOrder(content);
 
                         const courseHasInteractive = Object.values(content.parts || {}).some(p =>
                             (p?.sections || []).some(s => s.type === 'interactive')
@@ -1119,10 +1138,11 @@ ${STRUCTURE_RULES}
 ${visualMixDoc}
 ${sectionTypesDoc}
 ${SOURCES_RULE}
-For image and video search_query fields: use 2-4 words — the most identifying nouns for the subject. Avoid descriptive phrases.${attachmentInstruction}`;
+For image and video search_query fields: use 2-4 words — the most identifying nouns for the subject. Avoid descriptive phrases.
+further_learning: include 3-5 topics the learner could explore next to deepen or broaden their understanding. Each needs a short title and a 1-2 sentence description of what it covers and why it follows naturally from this lesson.${attachmentInstruction}`;
 
             const userPrompt = `"${prompt}"
-{"title":"...","sections":[<${sectionCount} sections: mix of content, visual (image/video/diagram/chart where appropriate), quiz>],"sources":[]}`;
+{"title":"...","sections":[<${sectionCount} sections: mix of content, visual (image/video/diagram/chart where appropriate), quiz>],"sources":[],"further_learning":[{"title":"...","description":"..."}]}`;
 
             const lessonTokenBudget = estimateTokenBudget(sectionCount, sectionLength, 0);
             log(`Calling Grok API (budget: ${lessonTokenBudget} tokens, model: ${lessonModel})...`);
@@ -1146,6 +1166,7 @@ For image and video search_query fields: use 2-4 words — the most identifying 
         // Enforce max 1 interactive and max 1 diagram across the whole lesson
         capInteractiveSections(lesson);
         capDiagramSections(lesson);
+        fixTakeawaysOrder(lesson);
 
         // Build an HTML summary from lesson content (part 1 for courses, all sections for lessons)
         const sectionsForHtml = isCourse ? (lesson.parts?.["1"]?.sections || []) : (lesson.sections || []);

@@ -645,6 +645,31 @@
     color: var(--light);
     font-style: italic;
 }
+.lesson-further-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+.lesson-further-item {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    padding: 8px 12px;
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid var(--border);
+    border-left: 2px solid rgba(106, 158, 255, 0.4);
+    border-radius: 6px;
+}
+.lesson-further-title {
+    font-size: var(--small-text);
+    font-weight: 600;
+    color: var(--light);
+}
+.lesson-further-desc {
+    font-size: var(--small-text);
+    color: var(--faded);
+    line-height: 1.45;
+}
 
 /* ============================================================
    COURSE NAVIGATOR

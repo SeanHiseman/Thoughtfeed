@@ -125,7 +125,7 @@ const MermaidDiagram = ({ chart, notes, tooltips, links }) => {
                 const { svg: renderedSvg } = await mermaid.render(id, source);
                 if (!cancelled) {
                     // Scale down SVG if taller than MAX_H, preserving aspect ratio
-                    const MAX_H = 480;
+                    const MAX_H = 400;
                     const wMatch = renderedSvg.match(/\s+width="([\d.]+)"/);
                     const hMatch = renderedSvg.match(/\s+height="([\d.]+)"/);
                     const w = wMatch ? parseFloat(wMatch[1]) : null;
@@ -243,7 +243,7 @@ const SectionRenderer = ({ sections, lessonTitle, answers, setAnswers, writtenAn
         mermaid.initialize({
             startOnLoad: false,
             theme: 'dark',
-            flowchart: { nodeSpacing: 30, rankSpacing: 35, padding: 8 },
+            flowchart: { nodeSpacing: 18, rankSpacing: 22, padding: 5 },
             themeVariables: {
                 primaryColor: '#1a2332',
                 primaryTextColor: '#e0e0e0',
@@ -252,23 +252,38 @@ const SectionRenderer = ({ sections, lessonTitle, answers, setAnswers, writtenAn
                 secondaryColor: '#2a1a3e',
                 tertiaryColor: '#1a2a1a',
                 fontFamily: 'inherit',
-                fontSize: '11px'
+                fontSize: '10px'
             }
         });
     }, []);
 
+    // Client-side shuffle so positions are fresh on every new section set.
+    // Also handles cases where the model emits correct as a string instead of a number.
+    const displaySections = useMemo(() => sections.map(s => {
+        if (s.type !== 'quiz' || !Array.isArray(s.options) || s.options.length === 0) return s;
+        const correctIdx = Number(s.correct);
+        if (isNaN(correctIdx) || correctIdx < 0 || correctIdx >= s.options.length) return s;
+        const correctText = s.options[correctIdx];
+        const opts = [...s.options];
+        for (let i = opts.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [opts[i], opts[j]] = [opts[j], opts[i]];
+        }
+        return { ...s, options: opts, correct: opts.indexOf(correctText) };
+    }), [sections]);
+
     const handleAnswer = useCallback((sectionIdx, optionIdx) => {
         if (answers[sectionIdx] !== undefined) return;
-        const section = sections[sectionIdx];
+        const section = displaySections[sectionIdx];
         const isCorrect = optionIdx === section.correct;
         setAnswers(prev => ({ ...prev, [sectionIdx]: optionIdx }));
         if (isCorrect) setScore(prev => prev + 1);
-    }, [answers, sections, setAnswers, setScore]);
+    }, [answers, displaySections, setAnswers, setScore]);
 
     const handleWrittenSubmit = async (sectionIdx) => {
         const text = writtenAnswers[sectionIdx]?.trim();
         if (!text || assessing[sectionIdx]) return;
-        const section = sections[sectionIdx];
+        const section = displaySections[sectionIdx];
         setAssessing(prev => ({ ...prev, [sectionIdx]: true }));
         try {
             const { data } = await api.post('/assess_answer', {
@@ -294,7 +309,7 @@ const SectionRenderer = ({ sections, lessonTitle, answers, setAnswers, writtenAn
 
     return (
         <div className="lesson-sections">
-            {sections.map((section, idx) => (
+            {displaySections.map((section, idx) => (
                 <div key={idx} className="lesson-section">
                     {section.type === 'content' && (
                         <div className="lesson-content-section">
@@ -311,7 +326,7 @@ const SectionRenderer = ({ sections, lessonTitle, answers, setAnswers, writtenAn
                         <div className="lesson-quiz-section">
                             <p className="lesson-question"><MathText text={section.question} /></p>
                             <div className="lesson-options">
-                                {section.options.map((option, i) => {
+                                {(section.options || []).map((option, i) => {
                                     const answered = answers[idx] !== undefined;
                                     const isSelected = answers[idx] === i;
                                     const isCorrect = i === section.correct;
@@ -1009,6 +1024,8 @@ const LessonContent = ({ lessonContent, postId, channelId, feedId, initialChatMe
     };
 
     const nextLessons = nextLessonsProp || [];
+    const isKnowledgeGraph = nextLessons.some(l => l.graph_id);
+    const furtherLearning = !isKnowledgeGraph ? (lessonContent?.further_learning || []) : [];
 
     const handleGenerateLesson = async (lesson) => {
         if (!lesson.graph_id || !lesson.node_id) return;
@@ -1137,7 +1154,7 @@ const LessonContent = ({ lessonContent, postId, channelId, feedId, initialChatMe
                                     <span>Redo lesson</span>
                                 </button>
                             </div>
-                            {nextLessons.length > 0 && (
+                            {isKnowledgeGraph && nextLessons.length > 0 && (
                                 <div className="lesson-next-options">
                                     <h3>Continue learning</h3>
                                     <div className="lesson-next-list">
@@ -1166,6 +1183,21 @@ const LessonContent = ({ lessonContent, postId, channelId, feedId, initialChatMe
                                                 </button>
                                             );
                                         })}
+                                    </div>
+                                </div>
+                            )}
+                            {!isKnowledgeGraph && furtherLearning.length > 0 && (
+                                <div className="lesson-next-options">
+                                    <h3>Further learning</h3>
+                                    <div className="lesson-further-list">
+                                        {furtherLearning.map((item, i) => (
+                                            <div key={i} className="lesson-further-item">
+                                                <span className="lesson-further-title">{item.title}</span>
+                                                {item.description && (
+                                                    <span className="lesson-further-desc">{item.description}</span>
+                                                )}
+                                            </div>
+                                        ))}
                                     </div>
                                 </div>
                             )}
@@ -1262,14 +1294,14 @@ const LessonContent = ({ lessonContent, postId, channelId, feedId, initialChatMe
                     let btnClass = 'course-part-btn';
                     if (isComplete) btnClass += ' completed';
                     if (isCurrent) btnClass += ' current';
-                    if (!isAvailable && streaming) btnClass += ' generating';
+                    if (!isAvailable && streaming) btnClass += ' creating';
                     return (
                         <button
                             key={item.part_number}
                             className={btnClass}
                             onClick={() => isAvailable && navigateToPart(item.part_number)}
                             disabled={!isAvailable && streaming}
-                            title={!isAvailable && streaming ? `${item.title} (generating...)` : item.title}
+                            title={!isAvailable && streaming ? `${item.title} (creating...)` : item.title}
                         >
                             {isComplete ? <FaCheck className="course-part-check" /> : null}
                             <span>{item.part_number}</span>
@@ -1291,7 +1323,7 @@ const LessonContent = ({ lessonContent, postId, channelId, feedId, initialChatMe
             {streaming && (
                 <div className="course-streaming-banner">
                     <div className="course-streaming-dot" />
-                    <span>Generating remaining parts...</span>
+                    <span>Creating remaining parts...</span>
                 </div>
             )}
 
@@ -1372,7 +1404,7 @@ const LessonContent = ({ lessonContent, postId, channelId, feedId, initialChatMe
                                         <span>Complete course</span>
                                     </button>
                                 </div>
-                                {nextLessons.length > 0 && (
+                                {isKnowledgeGraph && nextLessons.length > 0 && (
                                     <div className="lesson-next-options">
                                         <h3>Continue learning</h3>
                                         <div className="lesson-next-list">
@@ -1436,11 +1468,6 @@ const LessonContent = ({ lessonContent, postId, channelId, feedId, initialChatMe
                                     <span className="lesson-complete-score-total">{currentRequiredQuizzes}</span>
                                 </div>
                                 <h2>Part {currentPart} complete</h2>
-                                <p className="faded-text">
-                                    {score === currentRequiredQuizzes ? 'Perfect score!' :
-                                     score >= currentRequiredQuizzes * 0.7 ? 'Great job!' :
-                                     'Keep learning!'}
-                                </p>
                                 <div className="lesson-complete-actions">
                                     {currentPart < partCount ? (
                                         <button className="lesson-action-button review" onClick={async () => {
