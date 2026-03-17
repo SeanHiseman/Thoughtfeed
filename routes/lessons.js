@@ -41,23 +41,23 @@ const SECTION_TYPES_DOC = `Section types (JSON schemas):
 - content: {"type":"content","title":"...","body":"..."}
 - quiz: {"type":"quiz","question":"...","options":["A","B","C","D"],"correct":0,"explanation":"..."}
 - written: {"type":"written","question":"...","expected_answer":"..."} — focused, 1-3 sentence answers
-- chart: {"type":"chart","chart_type":"bar|line|pie","title":"...","data":[5-10 objects with real data],"xKey":"name","dataKeys":["value"],"xLabel":"X axis label","yLabel":"Y axis label","source":"Source name","sourceUrl":"https://..."} — use realistic numbers, never placeholders; always include xLabel and yLabel for bar/line charts; always include source and sourceUrl citing where the data comes from
+- chart: {"type":"chart","chart_type":"bar|line|pie","title":"...","data":[5+ objects with real data],"xKey":"name","dataKeys":["value"],"xLabel":"X axis label","yLabel":"Y axis label","source":"Source name","sourceUrl":"https://..."} — use realistic, specific numbers from real-world data — never placeholders or round estimates; use multiple dataKeys for multi-series charts when comparing two or more categories over the same axis (e.g. ["male","female"] or ["2010","2020","2023"]) adds meaningful insight; always include xLabel and yLabel for bar/line; source and sourceUrl are MANDATORY — cite the real dataset, report, or institution the numbers come from.
 - diagram: {"type":"diagram","title":"...","diagram_type":"flowchart|mindmap|classDiagram|erDiagram|sequenceDiagram|stateDiagram-v2|timeline|quadrantChart","mermaid":"<valid mermaid syntax for the chosen diagram_type>","notes":[{"label":"...","detail":"2-3 sentence explanation"}],"links":[{"title":"...","url":"https://..."}]} — choose diagram_type to best represent the content: flowchart for processes/workflows/decisions, mindmap for concept hierarchies/overviews, classDiagram for category or object relationships, erDiagram for data entity relationships, sequenceDiagram for step-by-step interactions between parties, stateDiagram-v2 for lifecycle or state flows, timeline for chronological events, quadrantChart for two-axis comparisons; notes MUST include an entry for every major element — 2-3 sentences explaining what it is, why it matters, and how it connects to the broader concept; include 2-4 reference links; for flowchart: use varied shapes ([rect] steps, (rounded) processes, {diamond} decisions, ((circle)) endpoints), 6-14 nodes with branching paths and cycles, short ASCII-only labels (1-4 words), every bracket must close on the same line; for all types: write valid Mermaid syntax for the chosen diagram_type
 - interactive: {"type":"interactive","title":"...","description":"Precise build spec — state exactly: (1) what is visible on load with concrete initial values/data, (2) what the user can interact with and how it changes the display, (3) any formulas or algorithms to implement accurately","html":null} — max 1 per lesson/part, only for technical/quantitative topics where hands-on exploration adds real value
 - image: {"type":"image","title":"...","search_query":"2-4 word search term","source_hint":"wikimedia|nasa|met","alt":"...","url":null,"caption":null} — source_hint: "nasa" for space/astronomy/Earth-observation imagery, "met" for fine art/antiquities/historical artefacts, "wikimedia" for everything else; search_query must be 2-4 words using the most identifying nouns for the subject; omit if no relevant image is likely to exist
 - video: {"type":"video","search_query":"YouTube search phrase","title":"...","alt":"...","videoId":null}
 - takeaways: {"type":"takeaways","items":["Key insight 1","Key insight 2",...]} — 3-5 bullet points summarising the most important insights; always place as the final section of each lesson/part`;
 
-const VISUAL_MIX_DOC = `Each lesson or part SHOULD include at least one visual section where it genuinely adds value — do not default to all-content sections. Add an image when a specific photograph, diagram, artwork, or map would directly illustrate the topic; skip if only a generic image would match. Add a video when a demonstration would meaningfully help the learner. Add a chart when real comparative or trend data exists. Add at most ONE diagram across the entire lesson, only when a concept, process, relationship, or structure genuinely benefits from visual representation — choose the diagram type that best suits the content. Add at most ONE interactive across the entire lesson — only for technical/quantitative concepts. Never add a visual just to fill space. Vary section order. Start with content or a visual, never a question. An interactive must never be the first section.`;
+const VISUAL_MIX_DOC = `Each lesson or part SHOULD include at least one visual section where it genuinely adds value — do not default to all-content sections. Add an image when a specific photograph, diagram, artwork, or map would directly illustrate the topic; skip if only a generic image would match. Add a video when a demonstration would meaningfully help the learner. Add a chart when real comparative or trend data exists — prefer multi-series charts over single-series when comparing across groups or time periods adds insight. Include ONE diagram in most lessons — the default is yes unless the topic is purely abstract or narrative with no process, hierarchy, relationship, sequence, or structure worth visualising; choose the diagram type that best fits the content. Add at most ONE interactive across the entire lesson — only for technical/quantitative concepts. Never add a visual just to fill space. Vary section order. Start with content or a visual, never a question. An interactive must never be the first section.`;
 
-const STRUCTURE_RULES = `Vary structure — avoid rigid patterns. Mix content, visuals, and questions in unique order. Always start with content or visual. An interactive section must never be the first section in a lesson or part. Include at most ONE interactive and at most ONE diagram across the entire lesson.`;
+const STRUCTURE_RULES = `Vary structure — avoid rigid patterns. Mix content, visuals, and questions in unique order. Always start with content or visual. An interactive section must never be the first section in a lesson or part. Include at most ONE interactive and at most ONE diagram across the entire lesson. For most lessons, include exactly one diagram — skip only when no structural, relational, or sequential element exists in the content.`;
 
 const WRITING_STYLE_DOC = {
     Casual: `Write in an engaging, conversational tone — like a knowledgeable friend explaining concepts clearly. Use accessible language, vivid examples, and narrative flow that draws the learner in. Avoid dry, textbook-style writing.`,
     Formal: `Write in a clear, professional tone — structured and precise, as you would find in a well-written textbook or academic resource. Use formal language, avoid colloquialisms, and present information methodically with logical progression.`
 };
 
-const SOURCES_RULE = `Each lesson/part MUST include a "sources" array of 2-4 real, verifiable references relevant to the content — e.g. Wikipedia articles, official documentation, reputable educational sites, or academic resources. Format: [{"title":"...","url":"https://..."}]. URLs must be real and directly relevant — no placeholders.`;
+const SOURCES_RULE = `Each lesson/part MUST include a "sources" array as an empty array: "sources": []. Real sources will be resolved automatically via web search after generation — do not attempt to generate URLs.`;
 
 const LATEX_RULE = `Only use LaTeX if the topic genuinely involves mathematical or scientific notation (e.g. physics, chemistry, mathematics, engineering). For all other subjects (history, cooking, driving, language, arts, business, etc.) write everything in plain text — no LaTeX, no formulas. When LaTeX is required, ALL mathematical notation MUST use LaTeX delimiters — never write math as plain text. Use $...$ for inline expressions (fractions, roots, subscripts, superscripts, Greek letters, operators, e.g. $\\frac{1}{\\sqrt{d_k}}$) and $$...$$ for standalone block equations. Every formula, variable with a subscript/superscript, or symbolic expression must be wrapped in the appropriate delimiter.`;
 
@@ -403,6 +403,68 @@ const resolveAllSections = async (sections, lessonTitle) => {
     }));
 
     return results.filter(Boolean);
+};
+
+/** Use Grok live search to find real verified sources for a topic. Returns array or null on failure. */
+const resolveSourcesWithSearch = async (topic) => {
+    try {
+        const result = await grok.chat.completions.create({
+            model: 'grok-2-1212',
+            max_tokens: 500,
+            messages: [{
+                role: 'user',
+                content: `Search the web and find 3-4 authoritative online sources for learning about: "${topic}". Return ONLY a JSON array with no markdown fences: [{"title":"...","url":"https://..."}]. Every URL must be a real page you have confirmed exists.`
+            }],
+            search_parameters: { mode: 'on' }
+        });
+        const text = result.choices[0]?.message?.content?.trim();
+        if (!text) return null;
+        const cleaned = text.replace(/^```json?\s*/i, '').replace(/\s*```$/i, '').trim();
+        const parsed = JSON.parse(jsonrepair(cleaned));
+        const arr = Array.isArray(parsed) ? parsed : (parsed.sources || parsed.references || []);
+        const valid = arr.filter(s => s?.title && typeof s.url === 'string' && s.url.startsWith('http'));
+        return valid.length >= 1 ? valid : null;
+    } catch (err) {
+        console.error(`[resolveSourcesWithSearch] failed for "${topic}":`, err.message);
+        return null;
+    }
+};
+
+/** Resolve sources for a saved lesson in the background and patch the DB record. */
+const resolveSourcesBackground = (postId, lessonTitle, isCourse) => {
+    (async () => {
+        try {
+            const post = await Posts.findByPk(postId, { attributes: ['lesson_content'] });
+            if (!post?.lesson_content) return;
+            const lc = post.lesson_content;
+
+            if (!isCourse) {
+                const sources = await resolveSourcesWithSearch(lessonTitle);
+                if (!sources) return;
+                const cur = await Posts.findByPk(postId, { attributes: ['lesson_content'] });
+                if (!cur) return;
+                await Posts.update({ lesson_content: { ...cur.lesson_content, sources } }, { where: { post_id: postId } });
+                console.log(`[sources] Resolved ${sources.length} sources for post ${postId}`);
+            } else {
+                const partKeys = Object.keys(lc.parts || {}).sort((a, b) => Number(a) - Number(b));
+                const results = await Promise.all(
+                    partKeys.map(key => resolveSourcesWithSearch(`${lessonTitle} — ${lc.parts[key]?.title || ''}`))
+                );
+                const cur = await Posts.findByPk(postId, { attributes: ['lesson_content'] });
+                if (!cur) return;
+                const content = { ...cur.lesson_content, parts: { ...cur.lesson_content.parts } };
+                for (let i = 0; i < partKeys.length; i++) {
+                    if (results[i]) {
+                        content.parts[partKeys[i]] = { ...content.parts[partKeys[i]], sources: results[i] };
+                    }
+                }
+                await Posts.update({ lesson_content: content }, { where: { post_id: postId } });
+                console.log(`[sources] Resolved sources for ${partKeys.length} parts of post ${postId}`);
+            }
+        } catch (err) {
+            console.error(`[resolveSourcesBackground] failed for post ${postId}:`, err.message);
+        }
+    })();
 };
 
 const INTERACTIVE_SYSTEM_PROMPT = `You are an expert front-end developer building educational interactive mini-apps. You will receive a lesson title and a description of what to build. Generate a single, complete, self-contained HTML page that will be rendered inside an iframe.
@@ -819,7 +881,7 @@ For image and video search_query fields: use 2-4 words — the most identifying 
 You MUST follow the exact structure in the user message — do not add or remove parts.${attachmentInstruction}`;
 
             // Build explicit part keys so the model knows exactly how many to generate
-            const partKeys = Array.from({ length: partCount }, (_, i) => `"${i + 1}":{"title":"...","sections":[<${sectionCount} sections: mix of content, visual (image/video/diagram/chart where appropriate), quiz>],"sources":[{"title":"...","url":"https://..."}]}`).join(',');
+            const partKeys = Array.from({ length: partCount }, (_, i) => `"${i + 1}":{"title":"...","sections":[<${sectionCount} sections: mix of content, visual (image/video/diagram/chart where appropriate), quiz>],"sources":[]}`).join(',');
             const outlineKeys = Array.from({ length: partCount }, (_, i) => `{"part_number":${i + 1},"title":"..."}`).join(',');
             const userPrompt = `Course: "${prompt}"
 {"title":"...","outline":[${outlineKeys}],"parts":{${partKeys}}}`;
@@ -994,6 +1056,7 @@ You MUST follow the exact structure in the user message — do not add or remove
                         generateLessonFlashcards(postId, content, content.title || '').catch(err =>
                             console.error(`[lesson_flashcards_bg] Course flashcards failed for ${postId}:`, err.message)
                         );
+                        resolveSourcesBackground(postId, title, true);
                     } catch (err) {
                         console.error('[generate_lesson:bg] Error:', err);
                         try {
@@ -1059,7 +1122,7 @@ ${SOURCES_RULE}
 For image and video search_query fields: use 2-4 words — the most identifying nouns for the subject. Avoid descriptive phrases.${attachmentInstruction}`;
 
             const userPrompt = `"${prompt}"
-{"title":"...","sections":[<${sectionCount} sections: mix of content, visual (image/video/diagram/chart where appropriate), quiz>],"sources":[{"title":"...","url":"https://..."}]}`;
+{"title":"...","sections":[<${sectionCount} sections: mix of content, visual (image/video/diagram/chart where appropriate), quiz>],"sources":[]}`;
 
             const lessonTokenBudget = estimateTokenBudget(sectionCount, sectionLength, 0);
             log(`Calling Grok API (budget: ${lessonTokenBudget} tokens, model: ${lessonModel})...`);
@@ -1181,6 +1244,7 @@ For image and video search_query fields: use 2-4 words — the most identifying 
         generateLessonFlashcards(postId, lesson, lesson.title || '').catch(err =>
             console.error(`[lesson_flashcards_bg] Flat lesson flashcards failed for ${postId}:`, err.message)
         );
+        resolveSourcesBackground(postId, lesson.title || '', false);
     } catch (error) {
         clearTimeout(timeout);
         console.error(new Date().toISOString(), '/generate_lesson error:', error);
