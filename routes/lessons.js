@@ -41,8 +41,8 @@ const SECTION_TYPES_DOC = `Section types (JSON schemas):
 - content: {"type":"content","title":"...","body":"..."}
 - quiz: {"type":"quiz","question":"...","options":["A","B","C","D"],"correct":0,"explanation":"..."}
 - written: {"type":"written","question":"...","expected_answer":"..."} — focused, 1-3 sentence answers
-- chart: {"type":"chart","chart_type":"bar|line|pie","title":"...","data":[5+ objects with real data],"xKey":"name","dataKeys":["value"],"xLabel":"X axis label","yLabel":"Y axis label","source":"Source name","sourceUrl":"https://..."} — use realistic, specific numbers from real-world data — never placeholders or round estimates; use multiple dataKeys for multi-series charts when comparing two or more categories over the same axis (e.g. ["male","female"] or ["2010","2020","2023"]) adds meaningful insight; always include xLabel and yLabel for bar/line; source and sourceUrl are MANDATORY — cite the real dataset, report, or institution the numbers come from.
-- diagram: {"type":"diagram","title":"...","diagram_type":"flowchart|mindmap|classDiagram|erDiagram|sequenceDiagram|stateDiagram-v2|timeline|quadrantChart","mermaid":"<valid mermaid syntax for the chosen diagram_type>","notes":[{"label":"...","detail":"2-3 sentence explanation"}],"links":[{"title":"...","url":"https://..."}]} — choose diagram_type to best represent the content: flowchart for processes/workflows/decisions, mindmap for concept hierarchies/overviews, classDiagram for category or object relationships, erDiagram for data entity relationships, sequenceDiagram for step-by-step interactions between parties, stateDiagram-v2 for lifecycle or state flows, timeline for chronological events, quadrantChart for two-axis comparisons; notes MUST include an entry for every major element — 2-3 sentences explaining what it is, why it matters, and how it connects to the broader concept; include 2-4 reference links; for flowchart: use varied shapes ([rect] steps, (rounded) processes, {diamond} decisions, ((circle)) endpoints), 6-14 nodes with branching paths and cycles, short ASCII-only labels (1-4 words), every bracket must close on the same line; for all types: write valid Mermaid syntax for the chosen diagram_type
+- chart: {"type":"chart","chart_type":"bar|line|pie","title":"...","caption":"1-2 sentence explanation of what this chart shows and why it matters in the context of the lesson.","data":[5+ objects with real data],"xKey":"name","dataKeys":["value"],"xLabel":"X axis label","yLabel":"Y axis label","source":"Source name","sourceUrl":"https://..."} — use realistic, specific numbers from real-world data — never placeholders or round estimates; use multiple dataKeys for multi-series charts when comparing two or more categories over the same axis (e.g. ["male","female"] or ["2010","2020","2023"]) adds meaningful insight; always include xLabel and yLabel for bar/line; source and sourceUrl are MANDATORY — cite the real dataset, report, or institution the numbers come from.
+- diagram: {"type":"diagram","title":"...","caption":"1-2 sentence explanation of what this diagram shows and why it matters in the context of the lesson.","description":"Detailed visual spec — state: (1) the best D3 layout for this content (tree/cluster, force graph, treemap/pack, timeline, sankey, chord, sunburst, process flow, architecture, or hybrid), (2) every node/element with its exact name and a 1–2 sentence tooltip description explaining what it is or does, (3) all connections/relationships with direction and labels, (4) any quantities, dates, proportions, or annotations to include, (5) suggested colour groupings if elements fall into distinct categories","html":null} — the description must be specific enough to reconstruct every element accurately; html will be filled in automatically
 - interactive: {"type":"interactive","title":"...","description":"Precise build spec — state exactly: (1) what is visible on load with concrete initial values/data, (2) what the user can interact with and how it changes the display, (3) any formulas or algorithms to implement accurately","html":null} — max 1 per lesson/part, only for technical/quantitative topics where hands-on exploration adds real value
 - image: {"type":"image","title":"...","search_query":"2-4 word search term","source_hint":"wikimedia|nasa|met","alt":"...","url":null,"caption":null} — source_hint: "nasa" for space/astronomy/Earth-observation imagery, "met" for fine art/antiquities/historical artefacts, "wikimedia" for everything else; search_query must be 2-4 words using the most identifying nouns for the subject; omit if no relevant image is likely to exist
 - video: {"type":"video","search_query":"YouTube search phrase","title":"...","alt":"...","videoId":null}
@@ -50,7 +50,7 @@ const SECTION_TYPES_DOC = `Section types (JSON schemas):
 
 const VISUAL_MIX_DOC = `Each lesson or part SHOULD include at least one visual section where it genuinely adds value — do not default to all-content sections. Add an image when a specific photograph, diagram, artwork, or map would directly illustrate the topic; skip if only a generic image would match. Add a video when a demonstration would meaningfully help the learner. Add a chart when real comparative or trend data exists — prefer multi-series charts over single-series when comparing across groups or time periods adds insight. Include ONE diagram in most lessons — the default is yes unless the topic is purely abstract or narrative with no process, hierarchy, relationship, sequence, or structure worth visualising; choose the diagram type that best fits the content. Add at most ONE interactive across the entire lesson — only for technical/quantitative concepts. Never add a visual just to fill space. Vary section order. Start with content or a visual, never a question. An interactive must never be the first section.`;
 
-const STRUCTURE_RULES = `Vary structure — avoid rigid patterns. Mix content, visuals, and questions in unique order. Always start with content or visual. An interactive section must never be the first section in a lesson or part. Include at most ONE interactive and at most ONE diagram across the entire lesson. For most lessons, include exactly one diagram — skip only when no structural, relational, or sequential element exists in the content. The takeaways section MUST always be the absolute last section — no quiz, written, or any other section may appear after it.`;
+const STRUCTURE_RULES = `Vary structure — avoid rigid patterns. Mix content, visuals, and questions in unique order. The first section of a lesson or part must never be a diagram or interactive — these take time to generate and must not appear first. Any other section type (content, image, video, chart, quiz, written) may appear first. Include at most ONE interactive and at most ONE diagram across the entire lesson. For most lessons, include exactly one diagram — skip only when no structural, relational, or sequential element exists in the content. The takeaways section MUST always be the absolute last section — no quiz, written, or any other section may appear after it.`;
 
 const WRITING_STYLE_DOC = {
     Casual: `Write in an engaging, conversational tone — like a knowledgeable friend explaining concepts clearly. Use accessible language, vivid examples, and narrative flow that draws the learner in. Avoid dry, textbook-style writing.`,
@@ -59,7 +59,11 @@ const WRITING_STYLE_DOC = {
 
 const SOURCES_RULE = `Each lesson/part MUST include a "sources" array as an empty array: "sources": []. Real sources will be resolved automatically via web search after generation — do not attempt to generate URLs.`;
 
+const NO_EMOJI_RULE = `Never use emojis anywhere — not in titles, body text, labels, tooltips, buttons, or any other output.`;
+
 const LATEX_RULE = `Only use LaTeX if the topic genuinely involves mathematical or scientific notation (e.g. physics, chemistry, mathematics, engineering). For all other subjects (history, cooking, driving, language, arts, business, etc.) write everything in plain text — no LaTeX, no formulas. When LaTeX is required, ALL mathematical notation MUST use LaTeX delimiters — never write math as plain text. Use $...$ for inline expressions (fractions, roots, subscripts, superscripts, Greek letters, operators, e.g. $\\frac{1}{\\sqrt{d_k}}$) and $$...$$ for standalone block equations. Every formula, variable with a subscript/superscript, or symbolic expression must be wrapped in the appropriate delimiter.`;
+
+const WIKIPEDIA_LINKS_RULE = `In content section body text, link key terms, people, places, and concepts to their Wikipedia articles using [text](https://en.wikipedia.org/wiki/Article_Title) format. Include 3-6 such links per content section for the most important concepts that have Wikipedia articles. Use exact Wikipedia article titles in the URL (underscores for spaces, correct capitalisation). Only link the first occurrence of each term. Do not link generic words.`;
 
 const sectionSchemaExamples = () => `{ "type": "content", "title": "...", "body": "..." }, { "type": "image", "title": "...", "search_query": "...", "source_hint": "wikimedia|nasa|met", "alt": "...", "url": null, "caption": null }, { "type": "video", "search_query": "...", "title": "...", "alt": "...", "videoId": null }, { "type": "quiz", "question": "...", "options": ["A","B","C","D"], "correct": 0, "explanation": "..." }`;
 
@@ -152,7 +156,7 @@ const generateSingleInteractiveHtml = async (section, lessonTitle) => {
     console.log(`[interactive] Generating "${section.title}" via Claude...`);
     const start = Date.now();
     const msg = await claude.messages.create({
-        model: 'claude-sonnet-4-6',
+        model: 'claude-haiku-4-5-20251001',
         max_tokens: 16000,
         messages: [{ role: 'user', content: userPrompt }],
         system: INTERACTIVE_SYSTEM_PROMPT
@@ -164,6 +168,143 @@ const generateSingleInteractiveHtml = async (section, lessonTitle) => {
     const match = rawText.match(/```html?\s*([\s\S]*?)```/);
     if (match) return match[1].trim();
     return rawText;
+};
+
+// Pre-built HTML scaffold — Claude fills in only the diagram-specific JS after the marker
+const DIAGRAM_HTML_PREFIX = `<!DOCTYPE html><html><head><meta charset="utf-8">
+<script src="https://cdn.jsdelivr.net/npm/d3@7/dist/d3.min.js"></script>
+<style>
+html,body{margin:0;padding:0;width:100%;height:100%;background:#0f1117;overflow:hidden;font-family:system-ui,sans-serif;color:#e0e0e0;}
+#tip{position:fixed;background:#1a1d2e;border:1px solid rgba(255,255,255,0.1);border-radius:8px;padding:10px 14px;max-width:280px;pointer-events:none;opacity:0;transition:opacity 0.15s;font-size:13px;color:#e0e0e0;z-index:100;line-height:1.6;box-shadow:0 4px 20px rgba(0,0,0,0.5);}
+#tip strong{display:block;font-size:14px;margin-bottom:4px;color:#fff;}
+#hint{position:fixed;bottom:12px;right:14px;font-size:11px;color:rgba(255,255,255,0.3);pointer-events:none;transition:opacity 1.5s;}
+</style></head><body>
+<div id="tip"></div>
+<script>
+W=window.innerWidth;H=window.innerHeight;
+C={purple:'#7c3aed',blue:'#3b82f6',green:'#10b981',amber:'#f59e0b',red:'#ef4444',cyan:'#06b6d4',pink:'#ec4899',orange:'#f97316'};
+CA=Object.values(C);
+svg=d3.select('body').append('svg').attr('width',W).attr('height',H);
+defs=svg.append('defs');
+// Arrow markers
+[['arr','rgba(255,255,255,0.4)'],['arr-p','#7c3aed'],['arr-b','#3b82f6'],['arr-g','#10b981'],['arr-a','#f59e0b']].forEach(([id,col])=>{
+  defs.append('marker').attr('id',id).attr('viewBox','0 -5 10 10').attr('refX',9).attr('refY',0).attr('markerWidth',6).attr('markerHeight',6).attr('orient','auto')
+    .append('path').attr('d','M0,-5L10,0L0,5').attr('fill',col);
+});
+// Drop shadow
+sf=defs.append('filter').attr('id','shadow').attr('x','-25%').attr('y','-25%').attr('width','150%').attr('height','150%');
+sf.append('feDropShadow').attr('dx',0).attr('dy',3).attr('stdDeviation',5).attr('flood-color','rgba(0,0,0,0.6)');
+// Tooltip
+tip=d3.select('#tip');
+showTip=(html,e)=>{tip.html(html).style('opacity',1);moveTip(e);};
+moveTip=(e)=>{tip.style('left',Math.min(e.clientX+14,W-300)+'px').style('top',Math.min(e.clientY-8,H-180)+'px');};
+hideTip=()=>tip.style('opacity',0);
+// Main group
+g=svg.append('g');
+</script><script>`;
+const DIAGRAM_HTML_SUFFIX = `</script></body></html>`;
+
+const DIAGRAM_SYSTEM_PROMPT = `You are an expert D3.js data visualisation engineer writing educational diagrams.
+
+Return ONLY the JavaScript code to render the diagram — no HTML, no <script> tags, no markdown fences, no explanation.
+
+Your code runs inside a pre-built page. These variables are already defined:
+- W, H — window dimensions
+- svg — D3 SVG selection (full viewport); do NOT append another SVG
+- g — the main group <g>; append ALL diagram elements to g, not to svg
+- defs — SVG <defs> for any extra gradients/filters you need
+- C — colour object: C.purple C.blue C.green C.amber C.red C.cyan C.pink C.orange
+- CA — colour array (same values)
+- showTip(html, event), moveTip(event), hideTip() — tooltip helpers
+- Arrow markers: url(#arr) white · url(#arr-p) purple · url(#arr-b) blue · url(#arr-g) green · url(#arr-a) amber
+- Filter: url(#shadow) drop shadow
+
+Choose the right D3 layout:
+- d3.tree() / d3.cluster()  → hierarchies, org charts, taxonomies
+- d3.forceSimulation()      → networks, concept maps, relationship webs
+- d3.treemap() / d3.pack()  → proportional/nested groupings
+- d3.scaleTime()            → timelines, chronological sequences
+- d3.chord()                → mutual flows, dependency matrices
+- d3.partition()            → sunburst, hierarchical breakdowns
+- Manual positioning        → process flows, architecture diagrams, ER diagrams
+
+Rules:
+- Render a title in g at the top
+- Every node/edge needs tooltip events using showTip/hideTip with <strong>Name</strong> + detail text from the spec
+- Use colour from C/CA to group or distinguish elements meaningfully
+- Apply url(#shadow) filter to primary nodes
+- Fit the diagram to the viewport by setting an initial transform on g: g.attr('transform', 'translate(' + cx + ',' + cy + ') scale(' + scale + ')')
+- Never use emojis
+- Simple topics: clean, 5-12 nodes. Complex topics: group with background rects, rich tooltips carry the detail.
+- Include every element named in the spec — tooltips hold the depth, the diagram holds the structure.`;
+
+/** Generate HTML diagram for a single diagram section via Claude. Returns html string or null. */
+const generateSingleDiagramHtml = async (section, lessonTitle) => {
+    const userPrompt = `Lesson: "${lessonTitle || 'Untitled'}"\nDiagram title: ${section.title}\nSpec: ${section.description || section.title}`;
+    console.log(`[diagram] Generating "${section.title}" via Claude...`);
+    const start = Date.now();
+    const msg = await claude.messages.create({
+        model: 'claude-haiku-4-5-20251001',
+        max_tokens: 4000,
+        system: DIAGRAM_SYSTEM_PROMPT,
+        messages: [{ role: 'user', content: userPrompt }]
+    });
+    const rawText = msg.content[0]?.text?.trim();
+    console.log(`[diagram] Done in ${((Date.now() - start) / 1000).toFixed(1)}s — stop=${msg.stop_reason}, length=${rawText?.length || 0}, tokens in=${msg.usage?.input_tokens} out=${msg.usage?.output_tokens}`);
+    if (!rawText) return null;
+    const code = rawText.replace(/^```(?:javascript|js)?\s*/i, '').replace(/\s*```$/i, '').trim();
+    return DIAGRAM_HTML_PREFIX + code + DIAGRAM_HTML_SUFFIX;
+};
+
+/** After lesson is saved, generate HTML for all diagram sections in the background and save each result to the DB. */
+const generateDiagramSectionsBackground = (postId, lessonTitle) => {
+    (async () => {
+        try {
+            const post = await Posts.findByPk(postId, { attributes: ['lesson_content'] });
+            if (!post) return;
+
+            const lc = post.lesson_content;
+            const tasks = [];
+            if (lc.sections) {
+                lc.sections.forEach((s, i) => { if (s.type === 'diagram' && !s.html) tasks.push({ loc: 'sections', index: i, section: s }); });
+            }
+            if (lc.parts) {
+                for (const key of Object.keys(lc.parts)) {
+                    (lc.parts[key]?.sections || []).forEach((s, i) => { if (s.type === 'diagram' && !s.html) tasks.push({ loc: 'parts', partKey: key, index: i, section: s }); });
+                }
+            }
+
+            for (const task of tasks) {
+                try {
+                    const html = await generateSingleDiagramHtml(task.section, lessonTitle);
+                    if (!html) continue;
+                    const cur = await Posts.findByPk(postId, { attributes: ['lesson_content'] });
+                    if (!cur) continue;
+                    const content = { ...cur.lesson_content };
+                    if (task.loc === 'sections') {
+                        content.sections = content.sections.map((s, i) => i === task.index ? { ...s, html } : s);
+                    } else {
+                        content.parts = { ...content.parts, [task.partKey]: { ...content.parts[task.partKey], sections: content.parts[task.partKey].sections.map((s, i) => i === task.index ? { ...s, html } : s) } };
+                    }
+                    await Posts.update({ lesson_content: content }, { where: { post_id: postId } });
+                    console.log(`[diagram] Saved HTML for "${task.section.title}" (post ${postId})`);
+                } catch (err) {
+                    console.error(`[diagram] Failed for "${task.section.title}":`, err.message);
+                }
+            }
+        } catch (err) {
+            console.error(`[diagram] Background task failed for post ${postId}:`, err.message);
+        } finally {
+            try {
+                const cur = await Posts.findByPk(postId, { attributes: ['lesson_content'] });
+                if (cur?.lesson_content) {
+                    const content = { ...cur.lesson_content };
+                    delete content._diagram_pending;
+                    await Posts.update({ lesson_content: content }, { where: { post_id: postId } });
+                }
+            } catch {}
+        }
+    })();
 };
 
 /** After lesson is saved, generate HTML for all interactive sections in the background and save each result to the DB. */
@@ -417,7 +558,7 @@ const resolveSourcesWithSearch = async (topic) => {
                 role: 'user',
                 content: `Search the web and find 3-4 authoritative online sources for learning about: "${topic}". Return ONLY a JSON array with no markdown fences: [{"title":"...","url":"https://..."}]. Every URL must be a real page you have confirmed exists.`
             }],
-            search_parameters: { mode: 'on' }
+            tools: [{ type: 'live_search' }]
         });
         const text = result.choices[0]?.message?.content?.trim();
         if (!text) return null;
@@ -479,6 +620,7 @@ Rules:
 - Design: dark background (#0f1117), light text (#e0e0e0), subtle borders (#2a2a3a), accent colors (#5cb832 green, #6a9eff blue, #f4a261 orange). Polished UI: border-radius 8px+, subtle box-shadows, smooth transitions.
 - Use system-ui, sans-serif font throughout.
 - Place ALL JavaScript in a single <script> tag at the end of <body>. Do NOT wrap in DOMContentLoaded — execute directly, as the DOM is already parsed by the time end-of-body scripts run.
+- Never use emojis anywhere — not in labels, buttons, text, or any output.
 - Query elements by ID (document.getElementById). Give every interactive element a unique id.
 - CANVAS RULES: Set canvas width/height attributes explicitly (e.g. width="600" height="400"). Also set matching CSS width/height. Always call draw() or render() immediately after setup to show the initial state — never leave a canvas blank on load. If you use requestAnimationFrame, start the loop immediately.
 - SVG RULES: Set explicit width/height on the SVG element. Populate all SVG content in JS, not HTML, so it reflects initial state correctly.
@@ -864,6 +1006,25 @@ router.post('/generate_lesson', authenticateCheck, fileUpload.single('attachment
         };
         const capInteractiveSections = (lessonObj) => capSectionType(lessonObj, 'interactive');
         const capDiagramSections = (lessonObj) => capSectionType(lessonObj, 'diagram');
+        // Move any diagram/interactive out of first position by swapping with the next non-diagram/interactive section
+        const fixFirstSection = (lessonObj) => {
+            const fix = (sections) => {
+                if (!Array.isArray(sections) || sections.length < 2) return sections;
+                if (sections[0].type !== 'diagram' && sections[0].type !== 'interactive') return sections;
+                const swapIdx = sections.findIndex((s, i) => i > 0 && s.type !== 'diagram' && s.type !== 'interactive' && s.type !== 'takeaways');
+                if (swapIdx === -1) return sections;
+                const result = [...sections];
+                [result[0], result[swapIdx]] = [result[swapIdx], result[0]];
+                return result;
+            };
+            if (lessonObj.sections) lessonObj.sections = fix(lessonObj.sections);
+            if (lessonObj.parts) {
+                for (const key of Object.keys(lessonObj.parts)) {
+                    if (lessonObj.parts[key]?.sections) lessonObj.parts[key].sections = fix(lessonObj.parts[key].sections);
+                }
+            }
+            return lessonObj;
+        };
         // Ensure takeaways is always the last section in every section array
         const fixTakeawaysOrder = (lessonObj) => {
             const fix = (sections) => {
@@ -887,9 +1048,11 @@ router.post('/generate_lesson', authenticateCheck, fileUpload.single('attachment
         if (isCourse) {
             log(`Course mode (streaming): ${partCount} parts, ${sectionCount} sections/part, detail: ${paragraphLength}`);
 
-            const systemPrompt = `Generate educational JSON courses. ${difficulty} difficulty. Body: ${paragraphLength}, plain text, no markdown. ${quizWrittenRule}
+            const systemPrompt = `Generate educational JSON courses. ${difficulty} difficulty. Body: ${paragraphLength}, plain text, no markdown except Wikipedia links. ${quizWrittenRule}
 Stay strictly within the practical domain of the topic — teach only what is directly relevant and useful to the learner for that subject. Do not introduce technical depth (physics, engineering, theory) unless the topic explicitly requires it. Match the content to the real-world context of the subject.
 ${LATEX_RULE}
+${WIKIPEDIA_LINKS_RULE}
+${NO_EMOJI_RULE}
 ${WRITING_STYLE_DOC[tone] || WRITING_STYLE_DOC.Casual}
 ${STRUCTURE_RULES}
 ${visualMixDoc}
@@ -1048,18 +1211,26 @@ You MUST follow the exact structure in the user message — do not add or remove
                         // Enforce max 1 interactive and max 1 diagram across the whole course
                         capInteractiveSections(content);
                         capDiagramSections(content);
+                        fixFirstSection(content);
                         fixTakeawaysOrder(content);
 
                         const courseHasInteractive = Object.values(content.parts || {}).some(p =>
                             (p?.sections || []).some(s => s.type === 'interactive')
                         );
                         if (courseHasInteractive) content._interactive_pending = true;
+                        const courseHasDiagram = Object.values(content.parts || {}).some(p =>
+                            (p?.sections || []).some(s => s.type === 'diagram' && !s.html)
+                        );
+                        if (courseHasDiagram) content._diagram_pending = true;
 
                         await Posts.update({ lesson_content: content }, { where: { post_id: postId } });
                         log(`[bg] Course fully saved — ${Date.now() - startTime}ms total`);
 
                         if (courseHasInteractive) {
                             generateInteractiveSectionsBackground(postId, content.title || '');
+                        }
+                        if (courseHasDiagram) {
+                            generateDiagramSectionsBackground(postId, content.title || '');
                         }
                         generateFinalTestBackground(postId, title, partCount, includeQuiz, includeWritten, difficulty, paragraphLength, tone, sessionData.has_membership);
 
@@ -1130,9 +1301,11 @@ You MUST follow the exact structure in the user message — do not add or remove
             const lessonModel = 'grok-4-1-fast-non-reasoning';
             log(`Using model: ${lessonModel}, sections: ${sectionCount}, detail: ${paragraphLength}`);
 
-            const systemPrompt = `Generate educational JSON lessons. ${difficulty} difficulty. Body: ${paragraphLength}, plain text, no markdown. ${quizWrittenRule}
+            const systemPrompt = `Generate educational JSON lessons. ${difficulty} difficulty. Body: ${paragraphLength}, plain text, no markdown except Wikipedia links. ${quizWrittenRule}
 Stay strictly within the practical domain of the topic — teach only what is directly relevant and useful to the learner for that subject. Do not introduce technical depth (physics, engineering, theory) unless the topic explicitly requires it. Match the content to the real-world context of the subject.
 ${LATEX_RULE}
+${WIKIPEDIA_LINKS_RULE}
+${NO_EMOJI_RULE}
 ${WRITING_STYLE_DOC[tone] || WRITING_STYLE_DOC.Casual}
 ${STRUCTURE_RULES}
 ${visualMixDoc}
@@ -1166,6 +1339,7 @@ further_learning: include 3-5 topics the learner could explore next to deepen or
         // Enforce max 1 interactive and max 1 diagram across the whole lesson
         capInteractiveSections(lesson);
         capDiagramSections(lesson);
+        fixFirstSection(lesson);
         fixTakeawaysOrder(lesson);
 
         // Build an HTML summary from lesson content (part 1 for courses, all sections for lessons)
@@ -1219,6 +1393,8 @@ further_learning: include 3-5 topics the learner could explore next to deepen or
         if (hasMembership) lesson.audio_auto_generated = true;
         const hasInteractive = (lesson.sections || []).some(s => s.type === 'interactive');
         if (hasInteractive) lesson._interactive_pending = true;
+        const hasDiagram = (lesson.sections || []).some(s => s.type === 'diagram' && !s.html);
+        if (hasDiagram) lesson._diagram_pending = true;
         const postId = v4();
         const [,, feedRecord, channelRecord] = await Promise.all([
             Posts.create({
@@ -1256,6 +1432,9 @@ further_learning: include 3-5 topics the learner could explore next to deepen or
 
         if (hasInteractive) {
             generateInteractiveSectionsBackground(postId, lesson.title || '');
+        }
+        if (hasDiagram) {
+            generateDiagramSectionsBackground(postId, lesson.title || '');
         }
         if (hasMembership) {
             generateLessonAudio(postId, lesson, lesson.title || '').catch(err =>

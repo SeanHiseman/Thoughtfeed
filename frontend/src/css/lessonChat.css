@@ -66,6 +66,8 @@
     font-size: var(--small-text);
     line-height: 1.6;
     word-wrap: break-word;
+}
+.lesson-chat-msg-text {
     white-space: pre-wrap;
 }
 .lesson-chat-msg.user {
@@ -206,6 +208,27 @@
     cursor: not-allowed;
 }
 .lesson-chat-send-btn:not(:disabled):hover { opacity: 0.85; }
+
+/* Chat diagrams */
+.chat-diagram-wrapper {
+    background: var(--darkest);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 12px;
+    margin: 6px 0;
+    overflow-x: auto;
+    max-width: 100%;
+}
+.chat-diagram-wrapper svg {
+    max-width: 100%;
+    height: auto !important;
+}
+.chat-diagram-error {
+    color: var(--color-error);
+    font-size: var(--small-text);
+    padding: 8px;
+    font-style: italic;
+}
 
 /* Membership gate */
 .lesson-chat-gate {

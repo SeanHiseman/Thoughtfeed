@@ -1,3 +1,4 @@
+import Anthropic from '@anthropic-ai/sdk/index.mjs';
 import authenticateCheck from '../functions/checks/authenticateCheck.js';
 import { standardLimiter } from '../functions/checks/limiters.js';
 import { LearningInsights, LessonConversations, Users } from '../models/relationships.js';
@@ -9,6 +10,7 @@ import dotenv from 'dotenv';
 
 dotenv.config();
 const router = Router();
+const claude = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
 const grok = new OpenAI({ apiKey: process.env.XAI_API_KEY, baseURL: 'https://api.x.ai/v1' });
 const chatUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024 } });
 
@@ -19,7 +21,8 @@ const TUTOR_SYSTEM = `You are a personal tutor helping a student understand a le
 - Be encouraging but honest when they make mistakes.
 - Keep responses concise (2-4 sentences typically). Get to the point.
 - If the student uploads an image of their work, analyze it carefully and explain where their reasoning went right or wrong.
-- Reference the specific lesson content when relevant.`;
+- Reference the specific lesson content when relevant.
+- When a diagram would genuinely help explain a concept, generate one as a self-contained SVG inside a \`\`\`svg code fence. Use viewBox="0 0 700 420" width="100%" and dark styling (background #0f1117, text #e0e0e0, accent colors). Make diagrams rich and detailed — include all relevant nodes, relationships, and labels. Only include a diagram when it meaningfully adds to the explanation.`;
 
 // ============================================================
 // POST /lesson_chat — Streamed AI response (SSE)
@@ -42,9 +45,9 @@ router.post('/lesson_chat', authenticateCheck, standardLimiter, chatUpload.singl
 
         const systemPrompt = TUTOR_SYSTEM + (contextBlock ? `\n\n--- LESSON CONTEXT ---\n${contextBlock}` : '');
 
-        const messages = [{ role: 'system', content: systemPrompt }];
+        const claudeMessages = [];
         for (const msg of parsedHistory.slice(-10)) {
-            messages.push({ role: msg.role, content: msg.content });
+            claudeMessages.push({ role: msg.role, content: msg.content });
         }
 
         let userContent;
@@ -52,13 +55,13 @@ router.post('/lesson_chat', authenticateCheck, standardLimiter, chatUpload.singl
             const base64 = req.file.buffer.toString('base64');
             const mime = req.file.mimetype;
             userContent = [
-                { type: 'image_url', image_url: { url: `data:${mime};base64,${base64}` } },
+                { type: 'image', source: { type: 'base64', media_type: mime, data: base64 } },
                 { type: 'text', text: message }
             ];
         } else {
             userContent = message;
         }
-        messages.push({ role: 'user', content: userContent });
+        claudeMessages.push({ role: 'user', content: userContent });
 
         // SSE streaming
         res.writeHead(200, {
@@ -67,17 +70,17 @@ router.post('/lesson_chat', authenticateCheck, standardLimiter, chatUpload.singl
             'Connection': 'keep-alive'
         });
 
-        const stream = await grok.chat.completions.create({
-            model: 'grok-3-mini-fast',
-            max_tokens: 1024,
-            stream: true,
-            messages
+        const stream = claude.messages.stream({
+            model: 'claude-sonnet-4-6',
+            max_tokens: 4096,
+            system: systemPrompt,
+            messages: claudeMessages
         });
 
         let fullResponse = '';
         for await (const chunk of stream) {
-            const delta = chunk.choices[0]?.delta?.content;
-            if (delta) {
+            if (chunk.type === 'content_block_delta' && chunk.delta?.type === 'text_delta') {
+                const delta = chunk.delta.text;
                 fullResponse += delta;
                 res.write(`data: ${JSON.stringify({ text: delta })}\n\n`);
             }

@@ -1,11 +1,10 @@
-import { useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import ReactDOM from 'react-dom';
 import { Link, useNavigate } from 'react-router-dom';
 import { AuthContext } from '../authContext';
 import { FaArrowRight, FaCheck, FaComments, FaDownload, FaLayerGroup, FaLock, FaPause, FaPlay, FaRedo, FaTimes, FaTrophy, FaVolumeUp } from 'react-icons/fa';
 import LessonChat from './lessonChat';
 import { BarChart, Bar, LineChart, Line, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip, Legend, Label, ResponsiveContainer } from 'recharts';
-import mermaid from 'mermaid';
 import katex from 'katex';
 import 'katex/dist/katex.min.css';
 import api from '../../api';
@@ -46,128 +45,29 @@ const MathText = ({ text }) => {
     );
 };
 
+// Renders a string that may contain markdown links [text](url) and LaTeX
+const RichText = ({ text }) => {
+    if (!text) return null;
+    const parts = text.split(/(\[[^\]]+\]\(https?:\/\/[^)]+\))/g);
+    return (
+        <>
+            {parts.map((part, i) => {
+                const match = part.match(/^\[([^\]]+)\]\((https?:\/\/[^)]+)\)$/);
+                if (match) {
+                    return (
+                        <a key={i} href={match[2]} target="_blank" rel="noopener noreferrer" className="lesson-wiki-link">
+                            {match[1]}
+                        </a>
+                    );
+                }
+                return <MathText key={i} text={part} />;
+            })}
+        </>
+    );
+};
+
 const CHART_COLORS = ['#5cb832', '#6a9eff', '#e89b3e', '#a855f7', '#ef4444', '#06b6d4', '#f97316', '#ec4899'];
 
-// Strip characters that break the Mermaid parser from inside node labels
-const sanitizeLabel = (inner) =>
-    inner
-        .replace(/[()[\]{}"|<>&]/g, '')
-        .replace(/,/g, ' -')
-        .replace(/[^\x20-\x7E]/g, '')
-        .replace(/\s+/g, ' ')
-        .trim();
-
-const sanitizeMermaid = (source) => {
-    if (!source) return source;
-    return source.split('\n').map(line => {
-        if (/^\s*click\s/.test(line)) return line;
-
-        // Save multi-char shapes as placeholders so single-char regexes don't re-match
-        // their inner delimiters (e.g. rect regex re-processing [(cylinder)] into [text])
-        const saved = [];
-        const save = (s) => { const k = `\x01${saved.push(s) - 1}\x01`; return k; };
-        const restore = (s) => s.replace(/\x01(\d+)\x01/g, (_, i) => saved[Number(i)]);
-
-        line = line.replace(/\[\(([^)\n]*)\)\]/g, (_, i) => save(`[(${sanitizeLabel(i)})]`)); // cylinder
-        line = line.replace(/\(\(([^)\n]*)\)\)/g, (_, i) => save(`((${sanitizeLabel(i)}))`)); // circle
-
-        line = line.replace(/\[([^\][\n]*)\]/g, (_, i) => `[${sanitizeLabel(i)}]`);           // rect
-        line = line.replace(/\{([^}\n]*)\}/g,    (_, i) => `{${sanitizeLabel(i)}}`);           // diamond
-        line = line.replace(/\(([^)\n]*)\)/g,    (_, i) => `(${sanitizeLabel(i)})`);           // rounded
-
-        return restore(line);
-    }).join('\n');
-};
-
-const DiagramNotes = ({ notes }) => {
-    const [open, setOpen] = useState(false);
-    if (!notes?.length) return null;
-    return (
-        <div className="diagram-notes">
-            <button className="diagram-notes-toggle" onClick={() => setOpen(o => !o)}>
-                <span>Notes</span>
-                <span className="diagram-notes-chevron">{open ? '▲' : '▼'}</span>
-            </button>
-            {open && (
-                <dl className="diagram-notes-list">
-                    {notes.map((note, i) => (
-                        <div key={i} className="diagram-note-item">
-                            <dt className="diagram-note-label">{note.label}</dt>
-                            <dd className="diagram-note-detail">{note.detail}</dd>
-                        </div>
-                    ))}
-                </dl>
-            )}
-        </div>
-    );
-};
-
-const MermaidDiagram = ({ chart, notes, tooltips, links }) => {
-    const containerRef = useRef(null);
-    const [svg, setSvg] = useState('');
-    const [error, setError] = useState(null);
-
-    // Support legacy tooltips object (converted to notes array)
-    const notesData = notes || (tooltips ? Object.entries(tooltips).map(([label, detail]) => ({ label, detail })) : null);
-    const isFlowchart = !chart || /^\s*(graph|flowchart)\s/i.test(chart);
-
-    useEffect(() => {
-        if (!chart) return;
-        let cancelled = false;
-        const renderDiagram = async () => {
-            const id = `mermaid-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-            let source = chart.split('\n').filter(l => !/^\s*click\s/.test(l)).join('\n');
-            if (isFlowchart) {
-                source = sanitizeMermaid(source);
-                source = source.replace(/\[\(([^)\n]*)\)(?!\])/g, (_, inner) => `[(${inner})]`);
-            }
-            try {
-                const { svg: renderedSvg } = await mermaid.render(id, source);
-                if (!cancelled) {
-                    // Scale down SVG if taller than MAX_H, preserving aspect ratio
-                    const MAX_H = 400;
-                    const wMatch = renderedSvg.match(/\s+width="([\d.]+)"/);
-                    const hMatch = renderedSvg.match(/\s+height="([\d.]+)"/);
-                    const w = wMatch ? parseFloat(wMatch[1]) : null;
-                    const h = hMatch ? parseFloat(hMatch[1]) : null;
-                    let finalSvg = renderedSvg;
-                    if (h && h > MAX_H) {
-                        const scale = MAX_H / h;
-                        finalSvg = renderedSvg
-                            .replace(/(\s+width=")[\d.]+(")/,  `$1${w ? Math.round(w * scale) : '100%'}$2`)
-                            .replace(/(\s+height=")[\d.]+(")/,`$1${MAX_H}$2`);
-                    }
-                    setSvg(finalSvg);
-                }
-            } catch (err) {
-                document.querySelectorAll(`[id*="${id}"]`).forEach(el => el.remove());
-                console.error('[MermaidDiagram] render failed:', err?.message || err, '\nSource:\n', source);
-                if (!cancelled) setError('Failed to render diagram');
-            }
-        };
-        renderDiagram();
-        return () => { cancelled = true; };
-    }, [chart]);
-
-    if (error) return <p className="small-text faded-text">{error}</p>;
-    if (!svg) return <p className="small-text faded-text">Rendering diagram...</p>;
-    return (
-        <div className="lesson-diagram-wrapper">
-            <div ref={containerRef} className="lesson-diagram-render" dangerouslySetInnerHTML={{ __html: svg }} />
-            {notesData?.length > 0 && <DiagramNotes notes={notesData} />}
-            {links?.length > 0 && (
-                <div className="diagram-links">
-                    <span className="diagram-links-label">References</span>
-                    {links.map((link, i) => (
-                        <a key={i} href={link.url} target="_blank" rel="noopener noreferrer" className="diagram-link">
-                            {link.title}
-                        </a>
-                    ))}
-                </div>
-            )}
-        </div>
-    );
-};
 
 const RESIZE_SCRIPT = `<script>
 (function(){
@@ -216,6 +116,15 @@ const AutoResizeIframe = ({ html, title }) => {
     );
 };
 
+const DiagramIframe = ({ html, title }) => (
+    <iframe
+        sandbox="allow-scripts"
+        srcDoc={html}
+        style={{ border: 'none', width: '100%', height: '600px' }}
+        title={title}
+    />
+);
+
 const SourcesList = ({ sources }) => {
     const [open, setOpen] = useState(false);
     if (!sources?.length) return null;
@@ -239,37 +148,13 @@ const SourcesList = ({ sources }) => {
 };
 
 const SectionRenderer = ({ sections, lessonTitle, answers, setAnswers, writtenAnswers, setWrittenAnswers, assessments, setAssessments, assessing, setAssessing, score, setScore, user }) => {
-    useEffect(() => {
-        mermaid.initialize({
-            startOnLoad: false,
-            theme: 'dark',
-            flowchart: { nodeSpacing: 18, rankSpacing: 22, padding: 5 },
-            themeVariables: {
-                primaryColor: '#1a2332',
-                primaryTextColor: '#e0e0e0',
-                primaryBorderColor: '#5cb832',
-                lineColor: '#6a9eff',
-                secondaryColor: '#2a1a3e',
-                tertiaryColor: '#1a2a1a',
-                fontFamily: 'inherit',
-                fontSize: '10px'
-            }
-        });
-    }, []);
 
-    // Client-side shuffle so positions are fresh on every new section set.
-    // Also handles cases where the model emits correct as a string instead of a number.
+    // Normalise correct to a number in case the model emits it as a string.
     const displaySections = useMemo(() => sections.map(s => {
-        if (s.type !== 'quiz' || !Array.isArray(s.options) || s.options.length === 0) return s;
+        if (s.type !== 'quiz') return s;
         const correctIdx = Number(s.correct);
-        if (isNaN(correctIdx) || correctIdx < 0 || correctIdx >= s.options.length) return s;
-        const correctText = s.options[correctIdx];
-        const opts = [...s.options];
-        for (let i = opts.length - 1; i > 0; i--) {
-            const j = Math.floor(Math.random() * (i + 1));
-            [opts[i], opts[j]] = [opts[j], opts[i]];
-        }
-        return { ...s, options: opts, correct: opts.indexOf(correctText) };
+        if (isNaN(correctIdx) || correctIdx === s.correct) return s;
+        return { ...s, correct: correctIdx };
     }), [sections]);
 
     const handleAnswer = useCallback((sectionIdx, optionIdx) => {
@@ -316,7 +201,7 @@ const SectionRenderer = ({ sections, lessonTitle, answers, setAnswers, writtenAn
                             <h2 className="lesson-section-title">{section.title}</h2>
                             <div className="lesson-body">
                                 {section.body.split('\n\n').map((para, i) => (
-                                    <p key={i}><MathText text={para} /></p>
+                                    <p key={i}><RichText text={para} /></p>
                                 ))}
                             </div>
                         </div>
@@ -437,12 +322,19 @@ const SectionRenderer = ({ sections, lessonTitle, answers, setAnswers, writtenAn
                             return null;
                         }
                         const multiSeries = (section.dataKeys?.length || 0) > 1;
-                        const tooltipStyle = { background: '#1a1a2e', border: '1px solid rgba(255,255,255,0.1)', borderRadius: '8px', color: '#e0e0e0' };
-                        const xAxisProps = { dataKey: section.xKey || 'name', stroke: 'rgba(255,255,255,0.4)', tick: { fill: 'rgba(255,255,255,0.6)', fontSize: 12 } };
-                        const yAxisProps = { stroke: 'rgba(255,255,255,0.4)', tick: { fill: 'rgba(255,255,255,0.6)', fontSize: 12 } };
-                        const xLabelEl = section.xLabel ? <Label value={section.xLabel} position="insideBottom" offset={-10} fill="rgba(255,255,255,0.5)" fontSize={12} style={{ textAnchor: 'middle' }} /> : null;
-                        const yLabelEl = section.yLabel ? <Label value={section.yLabel} angle={-90} position="insideLeft" fill="rgba(255,255,255,0.5)" fontSize={12} style={{ textAnchor: 'middle' }} /> : null;
-                        const margins = { bottom: section.xLabel ? 30 : 5, left: section.yLabel ? 20 : 5 };
+                        const tooltipStyle = { background: '#1a1a2e', border: '1px solid rgba(255,255,255,0.1)', borderRadius: '8px', color: 'var(--lightest)' };
+                        const tooltipLabelStyle = { color: 'var(--lightest)' };
+                        const tooltipItemStyle = { color: 'var(--lightest)' };
+                        const tooltipFormatter = (value, name) => {
+                            const label = !multiSeries && section.yLabel ? section.yLabel : name;
+                            return [value, label];
+                        };
+                        const xAxisProps = { dataKey: section.xKey || 'name', stroke: 'rgba(255,255,255,0.4)', tick: { fill: 'var(--lightest)', fontSize: 12 } };
+                        const yAxisProps = { stroke: 'rgba(255,255,255,0.4)', tick: { fill: 'var(--lightest)', fontSize: 12 } };
+                        const xLabelEl = section.xLabel ? <Label value={section.xLabel} position="insideBottom" offset={-10} fill="var(--lightest)" fontSize={14} style={{ textAnchor: 'middle' }} /> : null;
+                        const yLabelEl = section.yLabel ? <Label value={section.yLabel} angle={-90} position="insideLeft" fill="var(--lightest)" fontSize={14} style={{ textAnchor: 'middle' }} /> : null;
+                        const margins = { bottom: section.xLabel ? 40 : 5, left: section.yLabel ? 30 : 5 };
+                        const legendStyle = { color: 'var(--lightest)' };
                         return (
                         <div className="lesson-content-section">
                             <h2 className="lesson-section-title">{section.title}</h2>
@@ -457,19 +349,19 @@ const SectionRenderer = ({ sections, lessonTitle, answers, setAnswers, writtenAn
                                 <ResponsiveContainer width="100%" height={300}>
                                     {section.chart_type === 'pie' ? (
                                         <PieChart>
-                                            <Pie data={section.data} dataKey={section.dataKeys?.[0] || 'value'} nameKey={section.xKey || 'name'} cx="50%" cy="50%" outerRadius={100} label={({ name, percent }) => `${name} ${(percent * 100).toFixed(0)}%`}>
+                                            <Pie data={section.data} dataKey={section.dataKeys?.[0] || 'value'} nameKey={section.xKey || 'name'} cx="50%" cy="50%" outerRadius={100} label={({ name, percent }) => `${name} ${(percent * 100).toFixed(0)}%`} labelLine={{ stroke: 'var(--lightest)' }}>
                                                 {section.data.map((_, i) => <Cell key={i} fill={CHART_COLORS[i % CHART_COLORS.length]} />)}
                                             </Pie>
-                                            <Tooltip contentStyle={tooltipStyle} />
-                                            <Legend />
+                                            <Tooltip contentStyle={tooltipStyle} labelStyle={tooltipLabelStyle} itemStyle={tooltipItemStyle} formatter={tooltipFormatter} />
+                                            <Legend wrapperStyle={legendStyle} />
                                         </PieChart>
                                     ) : section.chart_type === 'line' ? (
                                         <LineChart data={section.data} margin={margins}>
                                             <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" />
                                             <XAxis {...xAxisProps}>{xLabelEl}</XAxis>
                                             <YAxis {...yAxisProps}>{yLabelEl}</YAxis>
-                                            <Tooltip contentStyle={tooltipStyle} />
-                                            {multiSeries && <Legend />}
+                                            <Tooltip contentStyle={tooltipStyle} labelStyle={tooltipLabelStyle} itemStyle={tooltipItemStyle} formatter={tooltipFormatter} />
+                                            {multiSeries && <Legend wrapperStyle={legendStyle} />}
                                             {section.dataKeys?.map((key, i) => (
                                                 <Line key={key} type="monotone" dataKey={key} stroke={CHART_COLORS[i % CHART_COLORS.length]} strokeWidth={2} dot={{ fill: CHART_COLORS[i % CHART_COLORS.length], r: 4 }} />
                                             ))}
@@ -479,14 +371,19 @@ const SectionRenderer = ({ sections, lessonTitle, answers, setAnswers, writtenAn
                                             <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" />
                                             <XAxis {...xAxisProps}>{xLabelEl}</XAxis>
                                             <YAxis {...yAxisProps}>{yLabelEl}</YAxis>
-                                            <Tooltip contentStyle={tooltipStyle} />
-                                            {multiSeries && <Legend />}
+                                            <Tooltip contentStyle={tooltipStyle} labelStyle={tooltipLabelStyle} itemStyle={tooltipItemStyle} formatter={tooltipFormatter} />
+                                            {multiSeries && <Legend wrapperStyle={legendStyle} />}
                                             {section.dataKeys?.map((key, i) => (
-                                                <Bar key={key} dataKey={key} fill={CHART_COLORS[i % CHART_COLORS.length]} radius={[4, 4, 0, 0]} />
+                                                <Bar key={key} dataKey={key} fill={CHART_COLORS[i % CHART_COLORS.length]} radius={[4, 4, 0, 0]}>
+                                                    {!multiSeries && section.data.map((_, j) => (
+                                                        <Cell key={j} fill={CHART_COLORS[j % CHART_COLORS.length]} />
+                                                    ))}
+                                                </Bar>
                                             ))}
                                         </BarChart>
                                     )}
                                 </ResponsiveContainer>
+                                {section.caption && <p className="lesson-visual-caption">{section.caption}</p>}
                             </div>
                         </div>
                         );
@@ -536,7 +433,13 @@ const SectionRenderer = ({ sections, lessonTitle, answers, setAnswers, writtenAn
                     {section.type === 'diagram' && (
                         <div className="lesson-content-section">
                             <h2 className="lesson-section-title">{section.title}</h2>
-                            <MermaidDiagram chart={section.mermaid} notes={section.notes} tooltips={section.tooltips} links={section.links} />
+                            <div className="lesson-interactive-container">
+                                {section.html
+                                    ? <DiagramIframe html={section.html} title={section.title} />
+                                    : <div className="lesson-audio-loading"><div className="lesson-audio-spinner" /><p className="small-text faded-text">Building diagram…</p></div>
+                                }
+                            </div>
+                            {section.caption && <p className="lesson-visual-caption">{section.caption}</p>}
                         </div>
                     )}
 
@@ -989,10 +892,11 @@ const LessonContent = ({ lessonContent, postId, channelId, feedId, initialChatMe
         return () => clearInterval(interval);
     }, [finalTestPending, postId]);
 
-    // Poll while interactive sections are still being built in the background
+    // Poll while interactive or diagram sections are still being built in the background
     const [interactivePending, setInteractivePending] = useState(lessonContent?._interactive_pending === true);
+    const [diagramPending, setDiagramPending] = useState(lessonContent?._diagram_pending === true);
     useEffect(() => {
-        if (!interactivePending || !postId) return;
+        if ((!interactivePending && !diagramPending) || !postId) return;
         const interval = setInterval(async () => {
             try {
                 const { data } = await api.get(`/lesson_content/${postId}`);
@@ -1000,17 +904,16 @@ const LessonContent = ({ lessonContent, postId, channelId, feedId, initialChatMe
                     const lc = data.lesson_content;
                     if (lc.sections) setSections(lc.sections);
                     if (lc.parts) setParts(lc.parts);
-                    if (!lc._interactive_pending) {
-                        setInteractivePending(false);
-                        clearInterval(interval);
-                    }
+                    if (!lc._interactive_pending) setInteractivePending(false);
+                    if (!lc._diagram_pending) setDiagramPending(false);
+                    if (!lc._interactive_pending && !lc._diagram_pending) clearInterval(interval);
                 }
             } catch (err) {
-                console.error('[LessonContent] Interactive poll error:', err);
+                console.error('[LessonContent] Background poll error:', err);
             }
         }, 3000);
         return () => clearInterval(interval);
-    }, [interactivePending, postId]);
+    }, [interactivePending, diagramPending, postId]);
     const requiredQuizzes = sections.filter(s => s.type === 'quiz').length;
     const requiredAnswered = sections.reduce((count, s, idx) => count + (s.type === 'quiz' && answers[idx] !== undefined ? 1 : 0), 0);
     const allAnswered = requiredQuizzes === 0 || requiredAnswered === requiredQuizzes;

@@ -2,6 +2,32 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { FaImage, FaPaperPlane, FaTimes } from 'react-icons/fa';
 import '../../css/lessonChat.css';
 
+// Parse assistant message into text and svg blocks
+const parseChatMessage = (content) => {
+    const parts = [];
+    const regex = /```svg\n([\s\S]*?)```/g;
+    let lastIndex = 0;
+    let match;
+    while ((match = regex.exec(content)) !== null) {
+        if (match.index > lastIndex) {
+            parts.push({ type: 'text', content: content.slice(lastIndex, match.index) });
+        }
+        parts.push({ type: 'svg', content: match[1].trim() });
+        lastIndex = match.index + match[0].length;
+    }
+    if (lastIndex < content.length) {
+        parts.push({ type: 'text', content: content.slice(lastIndex) });
+    }
+    return parts.length > 0 ? parts : [{ type: 'text', content }];
+};
+
+const ChatSvgDiagram = ({ svgContent }) => (
+    <div
+        className="chat-diagram-wrapper"
+        dangerouslySetInnerHTML={{ __html: svgContent }}
+    />
+);
+
 const LessonChat = ({ messages, setMessages, lessonTitle, sectionContent, sectionTitle, postId, channelId, feedId }) => {
     const [input, setInput] = useState('');
     const [image, setImage] = useState(null);
@@ -128,14 +154,25 @@ const LessonChat = ({ messages, setMessages, lessonTitle, sectionContent, sectio
                         <p>Ask a question about this lesson and I'll help you understand.</p>
                     </div>
                 )}
-                {messages.map((msg, i) => (
-                    <div key={i} className={`lesson-chat-msg ${msg.role}`}>
-                        {msg.image && (
-                            <img src={msg.image} alt="Uploaded" className="lesson-chat-msg-image" />
-                        )}
-                        <div className="lesson-chat-msg-text">{msg.content}</div>
-                    </div>
-                ))}
+                {messages.map((msg, i) => {
+                    const parts = msg.role === 'assistant' ? parseChatMessage(msg.content) : null;
+                    return (
+                        <div key={i} className={`lesson-chat-msg ${msg.role}`}>
+                            {msg.image && (
+                                <img src={msg.image} alt="Uploaded" className="lesson-chat-msg-image" />
+                            )}
+                            {parts ? (
+                                parts.map((part, j) =>
+                                    part.type === 'svg'
+                                        ? <ChatSvgDiagram key={j} svgContent={part.content} />
+                                        : part.content && <div key={j} className="lesson-chat-msg-text">{part.content.trim()}</div>
+                                )
+                            ) : (
+                                <div className="lesson-chat-msg-text">{msg.content}</div>
+                            )}
+                        </div>
+                    );
+                })}
                 {streaming && (
                     <div className="lesson-chat-typing">
                         <span /><span /><span />
