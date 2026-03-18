@@ -1157,14 +1157,13 @@
 .lesson-takeaways-list {
     margin: 0;
     padding-left: 20px;
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
+    list-style-type: disc;
 }
 .lesson-takeaway-item {
     font-size: var(--regular-text);
-    color: var(--light);
+    color: var(--lightest);
     line-height: 1.5;
+    margin-bottom: 6px;
 }
 
 /* ============================================================

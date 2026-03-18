@@ -50,7 +50,7 @@ const SECTION_TYPES_DOC = `Section types (JSON schemas):
 
 const VISUAL_MIX_DOC = `Each lesson or part SHOULD include at least one visual section where it genuinely adds value — do not default to all-content sections. Add an image when a specific photograph, diagram, artwork, or map would directly illustrate the topic; skip if only a generic image would match. Add a video when a demonstration would meaningfully help the learner. Add a chart when real comparative or trend data exists — prefer multi-series charts over single-series when comparing across groups or time periods adds insight. Include ONE diagram in most lessons — the default is yes unless the topic is purely abstract or narrative with no process, hierarchy, relationship, sequence, or structure worth visualising; choose the diagram type that best fits the content. Add at most ONE interactive across the entire lesson — only for technical/quantitative concepts. Never add a visual just to fill space. Vary section order. Start with content or a visual, never a question. An interactive must never be the first section.`;
 
-const STRUCTURE_RULES = `Vary structure — avoid rigid patterns. Mix content, visuals, and questions in unique order. The first section of a lesson or part must never be a diagram or interactive — these take time to generate and must not appear first. Any other section type (content, image, video, chart, quiz, written) may appear first. Include at most ONE interactive and at most ONE diagram across the entire lesson. For most lessons, include exactly one diagram — skip only when no structural, relational, or sequential element exists in the content. The takeaways section MUST always be the absolute last section — no quiz, written, or any other section may appear after it.`;
+const STRUCTURE_RULES = `Vary structure — avoid rigid patterns. Mix content, visuals, and questions in unique order. The first section of a lesson or part must never be a diagram or interactive — these take time to generate and must not appear first. Any other section type (content, image, video, chart, quiz, written) may appear first. Include at most ONE interactive and at most ONE diagram across the entire lesson. For most lessons, include exactly one diagram — skip only when no structural, relational, or sequential element exists in the content. Every lesson and every part of a course MUST end with a takeaways section — this is mandatory, never optional. The takeaways section MUST always be the absolute last section — no quiz, written, or any other section may appear after it.`;
 
 const WRITING_STYLE_DOC = {
     Casual: `Write in an engaging, conversational tone — like a knowledgeable friend explaining concepts clearly. Use accessible language, vivid examples, and narrative flow that draws the learner in. Avoid dry, textbook-style writing.`,
@@ -1059,10 +1059,11 @@ ${visualMixDoc}
 ${sectionTypesDoc}
 ${SOURCES_RULE}
 For image and video search_query fields: use 2-4 words — the most identifying nouns for the subject. Avoid descriptive phrases.
+Part 1 must NOT contain any diagram sections — diagrams may only appear in parts 2 onwards.
 You MUST follow the exact structure in the user message — do not add or remove parts.${attachmentInstruction}`;
 
             // Build explicit part keys so the model knows exactly how many to generate
-            const partKeys = Array.from({ length: partCount }, (_, i) => `"${i + 1}":{"title":"...","sections":[<${sectionCount} sections: mix of content, visual (image/video/diagram/chart where appropriate), quiz>],"sources":[]}`).join(',');
+            const partKeys = Array.from({ length: partCount }, (_, i) => `"${i + 1}":{"title":"...","sections":[<${sectionCount} sections: mix of content, visual (image/video/diagram/chart where appropriate), quiz — LAST section MUST be takeaways>],"sources":[]}`).join(',');
             const outlineKeys = Array.from({ length: partCount }, (_, i) => `{"part_number":${i + 1},"title":"..."}`).join(',');
             const userPrompt = `Course: "${prompt}"
 {"title":"...","outline":[${outlineKeys}],"parts":{${partKeys}}}`;
@@ -1082,6 +1083,7 @@ You MUST follow the exact structure in the user message — do not add or remove
                 // Resolve media for part 1 only
                 part1.sections = await resolveAllSections(part1.sections, title);
                 if (disabledTypes.size > 0) part1.sections = filterSections(part1.sections);
+                fixFirstSection({ parts: { "1": part1 } });
 
                 const partialLesson = {
                     title,
@@ -1177,6 +1179,7 @@ You MUST follow the exact structure in the user message — do not add or remove
                                 log(`[bg] Part ${lastProcessed} detected in stream`);
                                 nextPart.sections = await resolveAllSections(nextPart.sections, title);
                                 if (disabledTypes.size > 0) nextPart.sections = filterSections(nextPart.sections);
+                                fixFirstSection({ parts: { [String(lastProcessed)]: nextPart } });
 
                                 // Read current content, merge new part, write back with new reference
                                 // (Sequelize won't detect in-place JSONB mutations — must use class-level update with fresh object)
@@ -1201,6 +1204,7 @@ You MUST follow the exact structure in the user message — do not add or remove
                             if (content.parts[key]) continue; // already saved
                             fullParsed.parts[key].sections = await resolveAllSections(fullParsed.parts[key].sections, title);
                             if (disabledTypes.size > 0) fullParsed.parts[key].sections = filterSections(fullParsed.parts[key].sections);
+                            fixFirstSection({ parts: { [key]: fullParsed.parts[key] } });
                             content.parts[key] = fullParsed.parts[key];
                         }
 
@@ -1315,7 +1319,7 @@ For image and video search_query fields: use 2-4 words — the most identifying 
 further_learning: include 3-5 topics the learner could explore next to deepen or broaden their understanding. Each needs a short title and a 1-2 sentence description of what it covers and why it follows naturally from this lesson.${attachmentInstruction}`;
 
             const userPrompt = `"${prompt}"
-{"title":"...","sections":[<${sectionCount} sections: mix of content, visual (image/video/diagram/chart where appropriate), quiz>],"sources":[],"further_learning":[{"title":"...","description":"..."}]}`;
+{"title":"...","sections":[<${sectionCount} sections: mix of content, visual (image/video/diagram/chart where appropriate), quiz — LAST section MUST be takeaways>],"sources":[],"further_learning":[{"title":"...","description":"..."}]}`;
 
             const lessonTokenBudget = estimateTokenBudget(sectionCount, sectionLength, 0);
             log(`Calling Grok API (budget: ${lessonTokenBudget} tokens, model: ${lessonModel})...`);
