@@ -41,10 +41,10 @@ const SECTION_TYPES_DOC = `Section types (JSON schemas):
 - content: {"type":"content","title":"...","body":"..."}
 - quiz: {"type":"quiz","question":"...","options":["A","B","C","D"],"correct":0,"explanation":"..."}
 - written: {"type":"written","question":"...","expected_answer":"..."} — focused, 1-3 sentence answers
-- chart: {"type":"chart","chart_type":"bar|line|pie","title":"...","caption":"1-2 sentence explanation of what this chart shows and why it matters in the context of the lesson.","data":[5+ objects with real data],"xKey":"name","dataKeys":["value"],"xLabel":"X axis label","yLabel":"Y axis label","source":"Source name","sourceUrl":"https://..."} — use realistic, specific numbers from real-world data — never placeholders or round estimates; use multiple dataKeys for multi-series charts when comparing two or more categories over the same axis (e.g. ["male","female"] or ["2010","2020","2023"]) adds meaningful insight; always include xLabel and yLabel for bar/line; source and sourceUrl are MANDATORY — cite the real dataset, report, or institution the numbers come from.
+- chart: {"type":"chart","chart_type":"bar|line|pie","title":"...","caption":"1-2 sentence explanation of what this chart shows and why it matters in the context of the lesson.","data":[5+ objects with real data],"xKey":"name","dataKeys":["value"],"xLabel":"X axis label","yLabel":"Y axis label","source":"Source name","sourceUrl":"https://..."} — DATA INTEGRITY: identify the specific real dataset or report first, then transcribe actual values directly from it — fabricating numbers and attaching a matching source is not acceptable; use multiple dataKeys for multi-series charts when comparing across groups adds insight; always include xLabel and yLabel for bar/line; source and sourceUrl are MANDATORY.
 - diagram: {"type":"diagram","title":"...","caption":"1-2 sentence explanation of what this diagram shows and why it matters in the context of the lesson.","description":"Detailed visual spec — state: (1) the best D3 layout for this content (tree/cluster, force graph, treemap/pack, timeline, sankey, chord, sunburst, process flow, architecture, or hybrid), (2) every node/element with its exact name and a 1–2 sentence tooltip description explaining what it is or does, (3) all connections/relationships with direction and labels, (4) any quantities, dates, proportions, or annotations to include, (5) suggested colour groupings if elements fall into distinct categories","html":null} — the description must be specific enough to reconstruct every element accurately; html will be filled in automatically
 - interactive: {"type":"interactive","title":"...","description":"Precise build spec — state exactly: (1) what is visible on load with concrete initial values/data, (2) what the user can interact with and how it changes the display, (3) any formulas or algorithms to implement accurately","html":null} — max 1 per lesson/part, only for technical/quantitative topics where hands-on exploration adds real value
-- image: {"type":"image","title":"...","search_query":"2-4 word search term","source_hint":"wikimedia|nasa|met","alt":"...","url":null,"caption":null} — source_hint: "nasa" for space/astronomy/Earth-observation imagery, "met" for fine art/antiquities/historical artefacts, "wikimedia" for everything else; search_query must be 2-4 words using the most identifying nouns for the subject; omit if no relevant image is likely to exist
+- image: {"type":"image","title":"...","search_query":"2-4 word search term","source_hint":"wikimedia|nasa|met","alt":"...","caption":"1-2 sentence description of what this image shows and why it is relevant to the lesson","url":null} — source_hint: "nasa" for space/astronomy/Earth-observation imagery, "met" for fine art/antiquities/historical artefacts, "wikimedia" for everything else; search_query must be 2-4 words using the most identifying nouns for the subject; omit if no relevant image is likely to exist
 - video: {"type":"video","search_query":"YouTube search phrase","title":"...","alt":"...","videoId":null}
 - takeaways: {"type":"takeaways","items":["Key insight 1","Key insight 2",...]} — 3-5 bullet points summarising the most important insights; always place as the final section of each lesson/part`;
 
@@ -266,11 +266,11 @@ const generateDiagramSectionsBackground = (postId, lessonTitle) => {
             const lc = post.lesson_content;
             const tasks = [];
             if (lc.sections) {
-                lc.sections.forEach((s, i) => { if (s.type === 'diagram' && !s.html) tasks.push({ loc: 'sections', index: i, section: s }); });
+                lc.sections.forEach((s, i) => { if (s.type === 'diagram' && !s.html && !s.url) tasks.push({ loc: 'sections', index: i, section: s }); });
             }
             if (lc.parts) {
                 for (const key of Object.keys(lc.parts)) {
-                    (lc.parts[key]?.sections || []).forEach((s, i) => { if (s.type === 'diagram' && !s.html) tasks.push({ loc: 'parts', partKey: key, index: i, section: s }); });
+                    (lc.parts[key]?.sections || []).forEach((s, i) => { if (s.type === 'diagram' && !s.html && !s.url) tasks.push({ loc: 'parts', partKey: key, index: i, section: s }); });
                 }
             }
 
@@ -406,50 +406,118 @@ const generateFinalTestBackground = (postId, courseTitle, partCount, includeQuiz
     })();
 };
 
-const fetchWikimediaImage = async (query) => {
-    const ALLOWED_MIME = ['image/jpeg', 'image/png', 'image/webp', 'image/svg+xml', 'image/gif'];
+/** Score how well an image title matches the query (0–1). */
+const titleRelevance = (title, queryWords) => {
+    if (!title || !queryWords.length) return 0;
+    const t = title.toLowerCase();
+    return queryWords.filter(w => t.includes(w)).length / queryWords.length;
+};
 
-    const tryQuery = async (q) => {
+/** Fetch the lead image from the most relevant Wikipedia article.
+ *  Wikipedia editors choose lead images to directly represent the subject — far more reliable than tag-based search. */
+const fetchWikipediaLeadImage = async (query) => {
+    const { queries } = buildQueries(query);
+    for (const q of queries) {
         try {
-            const params = new URLSearchParams({
-                action: 'query', generator: 'search', gsrnamespace: '6', gsrsearch: q,
-                gsrlimit: '10', prop: 'imageinfo', iiprop: 'url|mime|width|height|extmetadata|thumburl',
-                iiextmetadatafilter: 'ImageDescription', iithumburlwidth: '900', format: 'json', origin: '*'
+            // Find matching Wikipedia articles
+            const searchParams = new URLSearchParams({
+                action: 'query', list: 'search', srsearch: q, srlimit: '3',
+                format: 'json', origin: '*'
             });
-            const resp = await fetch(`https://commons.wikimedia.org/w/api.php?${params}`);
-            if (!resp.ok) return null;
-            const data = await resp.json();
-            const pages = Object.values(data?.query?.pages || {});
-            console.log(`[fetchWikimediaImage] "${q}" — ${pages.length} candidates`);
-            for (const page of pages) {
-                const info = page.imageinfo?.[0];
-                if (!info || !ALLOWED_MIME.includes(info.mime)) continue;
-                const url = info.mime === 'image/svg+xml' ? (info.thumburl || info.url) : info.url;
-                if (!url) continue;
-                const rawCaption = info.extmetadata?.ImageDescription?.value || null;
-                const caption = rawCaption ? rawCaption.replace(/<[^>]+>/g, '').slice(0, 200) : null;
-                console.log(`[fetchWikimediaImage] found: ${page.title}`);
-                return {
-                    url, alt: page.title?.replace('File:', '') || query, caption,
-                    source: 'Wikimedia Commons',
-                    sourceUrl: `https://commons.wikimedia.org/wiki/${encodeURIComponent(page.title)}`
-                };
-            }
-            return null;
-        } catch (err) { console.error('[fetchWikimediaImage] error:', err.message); return null; }
-    };
+            const searchResp = await fetch(`https://en.wikipedia.org/w/api.php?${searchParams}`);
+            if (!searchResp.ok) continue;
+            const searchData = await searchResp.json();
+            const titles = (searchData?.query?.search || []).map(r => r.title);
+            if (!titles.length) continue;
 
-    // Try full query, then progressively shorter versions
-    const words = query.trim().split(/\s+/);
-    const queries = [query];
+            // Get the lead image (thumbnail) for the top articles
+            const imgParams = new URLSearchParams({
+                action: 'query', titles: titles.slice(0, 3).join('|'),
+                prop: 'pageimages', pithumbsize: '1200', piprop: 'thumbnail|name',
+                format: 'json', origin: '*'
+            });
+            const imgResp = await fetch(`https://en.wikipedia.org/w/api.php?${imgParams}`);
+            if (!imgResp.ok) continue;
+            const imgData = await imgResp.json();
+            const pages = Object.values(imgData?.query?.pages || {}).filter(p => p.thumbnail?.source);
+            if (!pages.length) continue;
+
+            const page = pages[0];
+            console.log(`[fetchWikipediaLeadImage] "${page.title}": ${page.thumbnail.source}`);
+            return {
+                url: page.thumbnail.source,
+                alt: page.title,
+                source: 'Wikipedia',
+                sourceUrl: `https://en.wikipedia.org/wiki/${encodeURIComponent(page.title.replace(/ /g, '_'))}`
+            };
+        } catch (err) { /* try next query */ }
+    }
+    return null;
+};
+
+/** Build query variants and meaningful words for relevance scoring. */
+const buildQueries = (query) => {
+    const cleaned = query.replace(/\([\d\s–-]+\)/g, '').replace(/[^\w\s]/g, ' ').replace(/\s+/g, ' ').trim();
+    const words = cleaned.split(/\s+/);
+    const queries = [cleaned];
+    if (words.length > 4) queries.push(words.slice(0, 4).join(' '));
     if (words.length > 3) queries.push(words.slice(0, 3).join(' '));
-    if (words.length > 2) queries.push(words.slice(0, 2).join(' '));
+    // Meaningful words: >3 chars. If none qualify, fall back to all words >1 char.
+    let scoreWords = words.filter(w => w.length > 3).map(w => w.toLowerCase());
+    if (!scoreWords.length) scoreWords = words.filter(w => w.length > 1).map(w => w.toLowerCase());
+    return { queries, scoreWords };
+};
+
+/** Search Openverse and return the best-matching result by title relevance.
+ *  Requires ≥50% of meaningful query words to appear in the image title. */
+const searchOpenverse = async (q, scoreWords, extraParams = {}) => {
+    try {
+        const params = new URLSearchParams({ q, page_size: '10', ...extraParams });
+        const resp = await fetch(`https://api.openverse.org/v1/images/?${params}`, { headers: { 'Accept': 'application/json' } });
+        if (!resp.ok) return null;
+        const data = await resp.json();
+        const results = data?.results || [];
+        if (!results.length) return null;
+        const scored = results
+            .map(r => ({ r, score: titleRelevance(r.title, scoreWords) }))
+            .filter(x => x.score >= 0.5)
+            .sort((a, b) => b.score - a.score);
+        return scored.length ? scored[0].r : null;
+    } catch (err) { return null; }
+};
+
+const toImageResult = (item, query, sourceName) => ({
+    url: item.url,
+    alt: item.title || query,
+    source: sourceName || item.source || 'Openverse',
+    sourceUrl: item.foreign_landing_url || null
+});
+
+/** Search for a general photo/image — Wikipedia lead image first, then Wikimedia Commons, then all Openverse. */
+const fetchOpenverseImage = async (query) => {
+    // Wikipedia lead images are editorially chosen to represent the subject — most reliable
+    const wikiLead = await fetchWikipediaLeadImage(query);
+    if (wikiLead) return wikiLead;
+
+    const { queries, scoreWords } = buildQueries(query);
+    if (!scoreWords.length) return null;
 
     for (const q of queries) {
-        const result = await tryQuery(q);
-        if (result) return result;
+        const wikiItem = await searchOpenverse(q, scoreWords, { source: 'wikimedia' });
+        if (wikiItem) {
+            console.log(`[fetchOpenverseImage] Wikimedia match for "${q}": "${wikiItem.title}"`);
+            return toImageResult(wikiItem, query, 'Wikimedia Commons');
+        }
     }
-    console.log(`[fetchWikimediaImage] no usable result for "${query}"`);
+    for (const q of queries) {
+        const item = await searchOpenverse(q, scoreWords);
+        if (item) {
+            console.log(`[fetchOpenverseImage] Openverse match for "${q}": "${item.title}" (${item.source})`);
+            return toImageResult(item, query);
+        }
+    }
+
+    console.log(`[fetchOpenverseImage] no relevant result for "${query}"`);
     return null;
 };
 
@@ -509,26 +577,61 @@ const fetchMetImage = async (query) => {
     } catch (err) { console.error('[fetchMetImage] error:', err.message); return null; }
 };
 
-const IMAGE_FETCHERS = { nasa: fetchNASAImage, met: fetchMetImage, wikimedia: fetchWikimediaImage };
+/** Search for a relevant data visualisation (chart/diagram/infographic).
+ *  Wikipedia lead image first, then Wikimedia illustrations, then any Wikimedia image. */
+const fetchVisualizationImage = async (query) => {
+    const wikiLead = await fetchWikipediaLeadImage(query);
+    if (wikiLead) return wikiLead;
+
+    const { queries, scoreWords } = buildQueries(query);
+    if (!scoreWords.length) return null;
+
+    for (const q of queries) {
+        const illus = await searchOpenverse(q, scoreWords, { source: 'wikimedia', category: 'illustration' });
+        if (illus) {
+            console.log(`[fetchVizImage] Wikimedia illustration for "${q}": "${illus.title}"`);
+            return toImageResult(illus, query, 'Wikimedia Commons');
+        }
+        const wiki = await searchOpenverse(q, scoreWords, { source: 'wikimedia' });
+        if (wiki) {
+            console.log(`[fetchVizImage] Wikimedia image for "${q}": "${wiki.title}"`);
+            return toImageResult(wiki, query, 'Wikimedia Commons');
+        }
+    }
+
+    console.log(`[fetchVizImage] no relevant result for "${query}"`);
+    return null;
+};
+
+const IMAGE_FETCHERS = { nasa: fetchNASAImage, met: fetchMetImage, wikimedia: fetchOpenverseImage };
 
 /** Resolve all image and video sections in parallel. Interactive HTML is generated separately in the background. */
 const resolveAllSections = async (sections, lessonTitle) => {
     if (!Array.isArray(sections) || sections.length === 0) return sections;
 
     const results = await Promise.all(sections.map(async (section) => {
+        if (section.type === 'chart' || section.type === 'diagram') {
+            const cleanTitle = section.title.replace(/\([\d\s–-]+\)/g, '').replace(/[^\w\s]/g, ' ').replace(/\s+/g, ' ').trim();
+            const imageResult = await fetchVisualizationImage(cleanTitle);
+            if (imageResult) {
+                console.log(`[resolveAll] Found Wikimedia image for ${section.type} "${section.title}"`);
+                return { ...section, url: imageResult.url, image_alt: imageResult.alt, image_source: imageResult.source, image_source_url: imageResult.sourceUrl };
+            }
+            return section;
+        }
         if (section.type === 'image') {
             const hint = section.source_hint || 'wikimedia';
-            const primary = IMAGE_FETCHERS[hint] || fetchWikimediaImage;
+            const primary = IMAGE_FETCHERS[hint] || fetchOpenverseImage;
             let result = await primary(section.search_query || section.title || '');
-            // One fallback to Wikimedia if primary failed and wasn't already Wikimedia
             if (!result && hint !== 'wikimedia') {
-                result = await fetchWikimediaImage(section.search_query || section.title || '');
+                result = await fetchOpenverseImage(section.search_query || section.title || '');
             }
             if (!result) {
                 console.log(`[resolveAll] Dropping image section "${section.title}" — no result`);
                 return null;
             }
-            return { ...section, ...result };
+            // Preserve Grok's caption; use result fields for url/alt/source
+            return { ...section, url: result.url, alt: result.alt, source: result.source, sourceUrl: result.sourceUrl };
         }
         if (section.type === 'video') {
             const searchTerm = section.search_query || section.title || '';
@@ -548,19 +651,46 @@ const resolveAllSections = async (sections, lessonTitle) => {
     return results.filter(Boolean);
 };
 
-/** Use Grok live search to find real verified sources for a topic. Returns array or null on failure. */
+/** Use xAI Agent Tools web search to find real verified sources for a topic. Returns array or null on failure. */
 const resolveSourcesWithSearch = async (topic) => {
     try {
-        const result = await grok.chat.completions.create({
-            model: 'grok-2-1212',
-            max_tokens: 500,
-            messages: [{
-                role: 'user',
-                content: `Search the web and find 3-4 authoritative online sources for learning about: "${topic}". Return ONLY a JSON array with no markdown fences: [{"title":"...","url":"https://..."}]. Every URL must be a real page you have confirmed exists.`
-            }],
-            tools: [{ type: 'live_search', sources: [{ type: 'web' }] }]
+        const resp = await fetch('https://api.x.ai/v1/responses', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${process.env.XAI_API_KEY}`
+            },
+            body: JSON.stringify({
+                model: 'grok-4-1-fast-non-reasoning',
+                stream: false,
+                input: [{
+                    role: 'user',
+                    content: `Search the web and find 3-4 authoritative online sources for learning about: "${topic}". Return ONLY a JSON array with no markdown fences: [{"title":"...","url":"https://..."}]. Every URL must be a real page you have confirmed exists.`
+                }],
+                tools: [{ type: 'web_search' }]
+            })
         });
-        const text = result.choices[0]?.message?.content?.trim();
+        if (!resp.ok) throw new Error(`${resp.status} ${await resp.text()}`);
+        const data = await resp.json();
+
+        // Response structure: output[n].content[n] where type === 'output_text'
+        const allContent = (data.output || []).flatMap(o => o.content || []);
+        const textItem = allContent.find(c => c.type === 'output_text');
+        const text = textItem?.text?.trim();
+
+        // Annotations contain url_citation entries: { type: 'url_citation', url, start_index, end_index, title (citation number) }
+        // title is just "1","2" etc — extract real titles from inline markdown links [[N]](url) in text
+        const annotations = allContent.flatMap(c => c.annotations || []).filter(c => c?.type === 'url_citation' && c.url?.startsWith('http'));
+        if (annotations.length >= 1) {
+            return annotations.slice(0, 4).map(c => {
+                // Try to find a page title from the text around this citation
+                const inlineMatch = text?.match(new RegExp(`\\[([^\\]]+)\\]\\(${c.url.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\)`));
+                const title = inlineMatch?.[1] || new URL(c.url).hostname.replace(/^www\./, '');
+                return { title, url: c.url };
+            });
+        }
+
+        // Fall back to parsing the model's JSON text response
         if (!text) return null;
         const cleaned = text.replace(/^```json?\s*/i, '').replace(/\s*```$/i, '').trim();
         const parsed = JSON.parse(jsonrepair(cleaned));
@@ -601,8 +731,10 @@ const resolveSourcesBackground = (postId, lessonTitle, isCourse) => {
                         content.parts[partKeys[i]] = { ...content.parts[partKeys[i]], sources: results[i] };
                     }
                 }
+                const resolved = results.filter(Boolean).length;
+                if (!resolved) return;
                 await Posts.update({ lesson_content: content }, { where: { post_id: postId } });
-                console.log(`[sources] Resolved sources for ${partKeys.length} parts of post ${postId}`);
+                console.log(`[sources] Resolved sources for ${resolved}/${partKeys.length} parts of post ${postId}`);
             }
         } catch (err) {
             console.error(`[resolveSourcesBackground] failed for post ${postId}:`, err.message);
@@ -879,11 +1011,12 @@ router.post('/generate_lesson', authenticateCheck, fileUpload.single('attachment
         const courseLength = raw.courseLength;
         const feed_id = raw.feed_id;
         const channel_id = raw.channel_id;
+        const hasMembership = req.session.has_membership || false;
         const includeQuiz = raw.includeQuiz === false || raw.includeQuiz === 'false' ? false : true;
         const includeWritten = raw.includeWritten === false || raw.includeWritten === 'false' ? false : true;
         const includeCharts = raw.includeCharts === false || raw.includeCharts === 'false' ? false : true;
         const includeVideo = raw.includeVideo === false || raw.includeVideo === 'false' ? false : true;
-        const includeInteractive = raw.includeInteractive === false || raw.includeInteractive === 'false' ? false : true;
+        const includeInteractive = hasMembership && raw.includeInteractive !== false && raw.includeInteractive !== 'false';
 
         // Extract content from attached file (PDF or image)
         let attachmentContext = '';
@@ -926,7 +1059,6 @@ router.post('/generate_lesson', authenticateCheck, fileUpload.single('attachment
             clearTimeout(timeout);
             return res.status(401).json({ success: false, error: 'Not authenticated' });
         }
-        const hasMembership = req.session.has_membership || false;
         const paragraphLength = SECTION_LENGTH_MAP[sectionLength] || '2-3 paragraphs';
 
         const isCourse = !!courseLength;
@@ -943,8 +1075,7 @@ router.post('/generate_lesson', authenticateCheck, fileUpload.single('attachment
         } else {
             quizWrittenRule = `- Do NOT include any quiz or written response questions`;
         }
-        quizWrittenRule += '\n- Do NOT include any image sections';
-        if (!includeCharts) quizWrittenRule += '\n- Do NOT include any chart or diagram sections';
+        if (!includeCharts) quizWrittenRule += '\n- Do NOT include any chart, diagram, or image sections';
         if (!includeVideo) quizWrittenRule += '\n- Do NOT include any video sections';
         if (!includeInteractive) quizWrittenRule += '\n- Do NOT include any interactive sections';
 
@@ -954,6 +1085,7 @@ router.post('/generate_lesson', authenticateCheck, fileUpload.single('attachment
         if (!includeCharts) {
             sectionTypesDoc = sectionTypesDoc.replace(/^- chart:.*$/m, '');
             sectionTypesDoc = sectionTypesDoc.replace(/^- diagram:.*$/m, '');
+            sectionTypesDoc = sectionTypesDoc.replace(/^- image:.*$/m, '');
             visualMixDoc = visualMixDoc.replace(/Add charts when data exists\. /g, '');
             visualMixDoc = visualMixDoc.replace(/Use diagrams for processes\. /g, '');
         }
@@ -980,8 +1112,8 @@ router.post('/generate_lesson', authenticateCheck, fileUpload.single('attachment
         }
 
         // Pre-compute disabled types set (needed for both streaming and non-streaming paths)
-        const disabledTypes = new Set(['image']); // images always disabled
-        if (!includeCharts) { disabledTypes.add('chart'); disabledTypes.add('diagram'); }
+        const disabledTypes = new Set();
+        if (!includeCharts) { disabledTypes.add('chart'); disabledTypes.add('diagram'); disabledTypes.add('image'); }
         if (!includeVideo) disabledTypes.add('video');
         if (!includeInteractive) disabledTypes.add('interactive');
         const filterSections = (sections) => sections ? sections.filter(s => !disabledTypes.has(s.type)) : sections;
@@ -1224,7 +1356,7 @@ You MUST follow the exact structure in the user message — do not add or remove
                         );
                         if (courseHasInteractive) content._interactive_pending = true;
                         const courseHasDiagram = Object.values(content.parts || {}).some(p =>
-                            (p?.sections || []).some(s => s.type === 'diagram' && !s.html)
+                            (p?.sections || []).some(s => s.type === 'diagram' && !s.html && !s.url)
                         );
                         if (courseHasDiagram) content._diagram_pending = true;
 
@@ -1398,7 +1530,7 @@ further_learning: include 3-5 topics the learner could explore next to deepen or
         if (hasMembership) lesson.audio_auto_generated = true;
         const hasInteractive = (lesson.sections || []).some(s => s.type === 'interactive');
         if (hasInteractive) lesson._interactive_pending = true;
-        const hasDiagram = (lesson.sections || []).some(s => s.type === 'diagram' && !s.html);
+        const hasDiagram = (lesson.sections || []).some(s => s.type === 'diagram' && !s.html && !s.url);
         if (hasDiagram) lesson._diagram_pending = true;
         const postId = v4();
         const [,, feedRecord, channelRecord] = await Promise.all([

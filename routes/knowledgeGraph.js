@@ -455,7 +455,7 @@ Rules:
             const title = (parsed.title || node.title).slice(0, 120);
             parsed.audio_auto_generated = true;
             const hasInteractive = (parsed.sections || []).some(s => s.type === 'interactive' && !s.html);
-            const hasDiagram = (parsed.sections || []).some(s => s.type === 'diagram' && !s.html);
+            const hasDiagram = (parsed.sections || []).some(s => s.type === 'diagram' && !s.html && !s.url);
             if (hasInteractive) parsed._interactive_pending = true;
             if (hasDiagram) parsed._diagram_pending = true;
             await Posts.create({

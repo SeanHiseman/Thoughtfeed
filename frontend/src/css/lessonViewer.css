@@ -1003,14 +1003,14 @@
 
 .lesson-image-credit {
     padding: 8px 12px;
-    font-size: 11px;
-    color: var(--light);
+    font-size: 14px;
+    color: var(--lightest);
     background: rgba(255, 255, 255, 0.03);
     border-top: 1px solid rgba(255, 255, 255, 0.06);
 }
 
 .lesson-image-credit a {
-    color: var(--light);
+    color: var(--lightest);
     text-decoration: underline;
 }
 

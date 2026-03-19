@@ -1114,6 +1114,7 @@ const BaseLayout = () => {
                                                         {(lessonSettings.includeVideo ?? true) ? 'On' : 'Off'}
                                                     </button>
                                                 </div>
+                                                {hasMembership && (
                                                 <div className="learn-setting-row">
                                                     <label>Interactive apps</label>
                                                     <button
@@ -1124,6 +1125,7 @@ const BaseLayout = () => {
                                                         {(lessonSettings.includeInteractive ?? true) ? 'On' : 'Off'}
                                                     </button>
                                                 </div>
+                                                )}
                                                 </div>
                                                 )}
                                             </div>

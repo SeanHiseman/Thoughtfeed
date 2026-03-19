@@ -317,6 +317,21 @@ const SectionRenderer = ({ sections, lessonTitle, answers, setAnswers, writtenAn
                     )}
 
                     {section.type === 'chart' && (() => {
+                        if (section.url) return (
+                            <div className="lesson-content-section">
+                                <h2 className="lesson-section-title">{section.title}</h2>
+                                <div className="lesson-image-wrapper">
+                                    <img src={section.url} alt={section.image_alt || section.title} className="lesson-image" />
+                                </div>
+                                <p className="lesson-image-credit">
+                                    {section.caption && <span>{section.caption}</span>}
+                                    {section.caption && section.image_source && <span> · </span>}
+                                    {section.image_source && section.image_source_url
+                                        ? <a href={section.image_source_url} target="_blank" rel="noopener noreferrer">{section.image_source}</a>
+                                        : section.image_source && <span>{section.image_source}</span>}
+                                </p>
+                            </div>
+                        );
                         if (!Array.isArray(section.data) || section.data.length === 0) {
                             console.error('[Chart] Missing or empty data for section:', section.title, section);
                             return null;
@@ -441,13 +456,30 @@ const SectionRenderer = ({ sections, lessonTitle, answers, setAnswers, writtenAn
                     {section.type === 'diagram' && (
                         <div className="lesson-content-section">
                             <h2 className="lesson-section-title">{section.title}</h2>
-                            <div className="lesson-interactive-container">
-                                {section.html
-                                    ? <DiagramIframe html={section.html} title={section.title} />
-                                    : <div className="lesson-audio-loading"><div className="lesson-audio-spinner" /><p className="small-text faded-text">Building diagram…</p></div>
-                                }
-                            </div>
-                            {section.caption && <p className="lesson-visual-caption">{section.caption}</p>}
+                            {section.url ? (
+                                <>
+                                    <div className="lesson-image-wrapper">
+                                        <img src={section.url} alt={section.image_alt || section.title} className="lesson-image" />
+                                    </div>
+                                    <p className="lesson-image-credit">
+                                        {section.caption && <span>{section.caption}</span>}
+                                        {section.caption && section.image_source && <span> · </span>}
+                                        {section.image_source && section.image_source_url
+                                            ? <a href={section.image_source_url} target="_blank" rel="noopener noreferrer">{section.image_source}</a>
+                                            : section.image_source && <span>{section.image_source}</span>}
+                                    </p>
+                                </>
+                            ) : (
+                                <>
+                                    <div className="lesson-interactive-container">
+                                        {section.html
+                                            ? <DiagramIframe html={section.html} title={section.title} />
+                                            : <div className="lesson-audio-loading"><div className="lesson-audio-spinner" /><p className="small-text faded-text">Building diagram…</p></div>
+                                        }
+                                    </div>
+                                    {section.caption && <p className="lesson-visual-caption">{section.caption}</p>}
+                                </>
+                            )}
                         </div>
                     )}
 
