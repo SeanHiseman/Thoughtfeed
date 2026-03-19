@@ -1041,11 +1041,11 @@ const BaseLayout = () => {
                                                     </select>
                                                 </div>
                                                 <div className="learn-setting-row">
-                                                    <label>Lesson length</label>
+                                                    <label>Part length</label>
                                                     <select value={lessonSettings.lessonLength} onChange={e => updateLessonSetting('lessonLength', e.target.value)}>
-                                                        <option value="Short">Short (3)</option>
-                                                        <option value="Medium">Medium (5)</option>
-                                                        <option value="Long">Long (8)</option>
+                                                        <option value="Short">Short</option>
+                                                        <option value="Medium">Medium</option>
+                                                        <option value="Long">Long</option>
                                                     </select>
                                                 </div>
                                                 <div className="learn-setting-row">
@@ -1059,9 +1059,9 @@ const BaseLayout = () => {
                                                 <div className="learn-setting-row">
                                                     <label>Course parts</label>
                                                     <select value={lessonSettings.courseLength} onChange={e => updateLessonSetting('courseLength', e.target.value)}>
-                                                        <option value="Short">Short (3)</option>
-                                                        <option value="Medium">Medium (5)</option>
-                                                        <option value="Long">Long (8)</option>
+                                                        <option value="Short">3</option>
+                                                        <option value="Medium">5</option>
+                                                        <option value="Long">8</option>
                                                     </select>
                                                 </div>
                                                 <div className="learn-setting-row">
