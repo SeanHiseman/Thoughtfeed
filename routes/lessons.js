@@ -179,7 +179,7 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#0f1117;overflow:
 #tip strong{display:block;font-size:14px;margin-bottom:4px;color:#fff;}
 #hint{position:fixed;bottom:12px;right:14px;font-size:11px;color:rgba(255,255,255,0.3);pointer-events:none;transition:opacity 1.5s;}
 </style></head><body>
-<div id="tip"></div>
+<div id="tip"></div><div id="hint"></div>
 <script>
 W=window.innerWidth;H=window.innerHeight;
 C={purple:'#7c3aed',blue:'#3b82f6',green:'#10b981',amber:'#f59e0b',red:'#ef4444',cyan:'#06b6d4',pink:'#ec4899',orange:'#f97316'};
@@ -197,12 +197,32 @@ sf.append('feDropShadow').attr('dx',0).attr('dy',3).attr('stdDeviation',5).attr(
 // Tooltip
 tip=d3.select('#tip');
 showTip=(html,e)=>{tip.html(html).style('opacity',1);moveTip(e);};
-moveTip=(e)=>{tip.style('left',Math.min(e.clientX+14,W-300)+'px').style('top',Math.min(e.clientY-8,H-180)+'px');};
+moveTip=(e)=>{var cx=e.touches?e.touches[0].clientX:e.clientX,cy=e.touches?e.touches[0].clientY:e.clientY;tip.style('left',Math.min(cx+14,W-300)+'px').style('top',Math.min(cy+14,H-180)+'px');};
 hideTip=()=>tip.style('opacity',0);
 // Main group
 g=svg.append('g');
 </script><script>`;
-const DIAGRAM_HTML_SUFFIX = `</script></body></html>`;
+const DIAGRAM_HTML_SUFFIX = `</script><script>
+// Touch support: tap elements to show tooltip, tap elsewhere to dismiss
+(function(){
+  var _t=null;
+  document.addEventListener('touchstart',function(te){
+    var t=te.changedTouches[0];
+    var el=document.elementFromPoint(t.clientX,t.clientY);
+    if(_t&&(_t===el||_t.contains(el))){hideTip();_t=null;te.preventDefault();return;}
+    if(_t){_t.dispatchEvent(new MouseEvent('mouseleave',{bubbles:false}));_t=null;}
+    var cur=el;
+    while(cur&&cur.nodeName!=='BODY'&&cur.nodeName!=='HTML'){
+      cur.dispatchEvent(new MouseEvent('mouseenter',{bubbles:false,cancelable:true,clientX:t.clientX,clientY:t.clientY,view:window}));
+      cur.dispatchEvent(new MouseEvent('mousemove',{bubbles:true,cancelable:true,clientX:t.clientX,clientY:t.clientY,view:window}));
+      if(tip.node().style.opacity==='1'){_t=cur;te.preventDefault();break;}
+      cur=cur.parentElement;
+    }
+  },{passive:false});
+  var h=document.getElementById('hint');
+  if(h)h.textContent=('ontouchstart' in window)?'Tap to explore':'Hover to explore';
+})();
+</script></body></html>`;
 
 const DIAGRAM_SYSTEM_PROMPT = `You are an expert D3.js data visualisation engineer writing educational diagrams.
 
@@ -1075,6 +1095,7 @@ router.post('/generate_lesson', authenticateCheck, fileUpload.single('attachment
         } else {
             quizWrittenRule = `- Do NOT include any quiz or written response questions`;
         }
+        if (includeQuiz || includeWritten) quizWrittenRule += '\n- Quiz and written questions must ONLY test knowledge explicitly taught in sections that appear BEFORE the question — never reference concepts from later sections or content not yet covered';
         if (!includeCharts) quizWrittenRule += '\n- Do NOT include any chart, diagram, or image sections';
         if (!includeVideo) quizWrittenRule += '\n- Do NOT include any video sections';
         if (!includeInteractive) quizWrittenRule += '\n- Do NOT include any interactive sections';

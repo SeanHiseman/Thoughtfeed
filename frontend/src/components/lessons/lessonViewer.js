@@ -8,6 +8,7 @@ import { BarChart, Bar, LineChart, Line, PieChart, Pie, Cell, XAxis, YAxis, Cart
 import katex from 'katex';
 import 'katex/dist/katex.min.css';
 import api from '../../api';
+import { FormatNumber } from '../../functions/formatNumber';
 import '../../css/lessonViewer.css';
 
 // Renders a string that may contain LaTeX: \(...\) inline, \[...\] block, $...$ inline, $$...$$ block
@@ -342,10 +343,10 @@ const SectionRenderer = ({ sections, lessonTitle, answers, setAnswers, writtenAn
                         const tooltipItemStyle = { color: 'var(--lightest)' };
                         const tooltipFormatter = (value, name) => {
                             const label = !multiSeries && section.yLabel ? section.yLabel : name;
-                            return [value, label];
+                            return [typeof value === 'number' ? FormatNumber(value) : value, label];
                         };
                         const xAxisProps = { dataKey: section.xKey || 'name', stroke: 'rgba(255,255,255,0.4)', tick: { fill: 'var(--lightest)', fontSize: 12 } };
-                        const yAxisProps = { stroke: 'rgba(255,255,255,0.4)', tick: { fill: 'var(--lightest)', fontSize: 12 } };
+                        const yAxisProps = { stroke: 'rgba(255,255,255,0.4)', tick: { fill: 'var(--lightest)', fontSize: 12 }, tickFormatter: FormatNumber };
                         const allBarValues = (section.data || []).flatMap(d => (section.dataKeys || []).map(k => d[k]).filter(v => typeof v === 'number'));
                         const barMin = allBarValues.length ? Math.min(...allBarValues) : 0;
                         const barMax = allBarValues.length ? Math.max(...allBarValues) : 0;
