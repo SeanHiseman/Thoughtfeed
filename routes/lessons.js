@@ -1016,7 +1016,7 @@ router.post('/generate_lesson', authenticateCheck, fileUpload.single('attachment
         const includeWritten = raw.includeWritten === false || raw.includeWritten === 'false' ? false : true;
         const includeCharts = hasMembership && raw.includeCharts !== false && raw.includeCharts !== 'false';
         const includeVideo = raw.includeVideo === false || raw.includeVideo === 'false' ? false : true;
-        const includeInteractive = hasMembership && raw.includeInteractive !== false && raw.includeInteractive !== 'false';
+        const includeInteractive = false; // temporarily disabled — const includeInteractive = hasMembership && raw.includeInteractive !== false && raw.includeInteractive !== 'false';
 
         // Extract content from attached file (PDF or image)
         let attachmentContext = '';

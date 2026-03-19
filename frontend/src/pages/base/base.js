@@ -1117,6 +1117,7 @@ const BaseLayout = () => {
                                                         {(lessonSettings.includeVideo ?? true) ? 'On' : 'Off'}
                                                     </button>
                                                 </div>
+                                                {/* Interactive apps toggle — temporarily disabled
                                                 <div className="learn-setting-row">
                                                     <label>Interactive apps</label>
                                                     <button
@@ -1127,6 +1128,7 @@ const BaseLayout = () => {
                                                         {hasMembership && (lessonSettings.includeInteractive ?? true) ? 'On' : 'Off'}
                                                     </button>
                                                 </div>
+                                                */}
                                                 </div>
                                                 )}
                                             </div>

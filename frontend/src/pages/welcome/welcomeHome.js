@@ -21,7 +21,7 @@ const WelcomeHome = () => {
                         textAlign: 'center',
                         fontSize: 'clamp(16px, 3vw, 24px)',
                         letterSpacing: '0.3px'
-                    }}>Learn while you scroll</p>
+                    }}>Learn anything</p>
                 </Link>
                 <div className="features-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 'clamp(12px, 2.5vw, 20px)', width: '100%', maxWidth: '860px', margin: 'clamp(16px, 3vw, 28px) 0' }}>
                     <div className="feature-box">
