@@ -229,9 +229,9 @@ router.get('/subscription_status', standardLimiter, authenticateCheck, async (re
     }
 });
 
-//Check for expired subscriptions (runs every hour)
+//Check for expired subscriptions (runs every day at midnight)
 //cron.schedule('0 * * * *', async () => {
-cron.schedule('0 0 1 1 *', async () => { //Only once per year (TEMPORARY)
+cron.schedule('0 0 * * *', async () => { 
     try {
         const now = new Date();
         const expiredUsers = await Users.findAll({

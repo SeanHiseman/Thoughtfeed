@@ -62,8 +62,6 @@ passport.use(new GoogleStrategy({
                 counter++;
             }
             const UserSince = new Date();
-            const subscriptionExpiresAt = new Date();
-            subscriptionExpiresAt.setFullYear(subscriptionExpiresAt.getFullYear() + 1);
             //Create user with email already verified
             const newUser = await Users.create({
                 email,
@@ -73,8 +71,7 @@ passport.use(new GoogleStrategy({
                 UserSince,
                 email_verified: true, //Auto-verify for Google OAuth
                 google_id: googleId,
-                has_membership: true,
-                subscription_expires_at: subscriptionExpiresAt,
+                has_membership: false,
             }, { transaction });
             //Create feed
             let googlePhoto = profile.photos?.[0]?.value;
@@ -297,7 +294,6 @@ router.get('/check_authentication', async (req, res) => {
     try {
         console.log(`[CHECK_AUTH] ${new Date().toISOString()} - Session ID: ${req.session?.id}, user_id: ${req.session?.user_id}, cookie header present: ${!!req.headers.cookie}, secure: ${req.secure}, protocol: ${req.protocol}`);
         if (!req.session || !req.session.user_id) {
-            console.log(`[CHECK_AUTH] Not authenticated. Session exists: ${!!req.session}, session ID: ${req.session?.id}, session keys: ${req.session ? Object.keys(req.session).join(',') : 'N/A'}`);
             return res.status(403).json({
                 authenticated: false,
                 feeds: null,
@@ -305,7 +301,6 @@ router.get('/check_authentication', async (req, res) => {
                 currentFeed: null
             });
         }
-        console.log(`[CHECK_AUTH] Authenticated. user_id: ${req.session.user_id}`);
         const user = await Users.findByPk(req.session.user_id);
         if (!user) {
             return res.status(403).json({
@@ -449,12 +444,8 @@ router.post('/join', loginLimiter, async (req, res) => {
         const UserSince = new Date();
         const verificationToken = generateVerificationToken(user_id, email);
         const verificationTokenExpires = new Date(Date.now() + 24 * 60 * 60 * 1000); //24 hours
-        //ONLY FOR FIRST 1000 USERS
-        const subscriptionExpiresAt = new Date();
-        subscriptionExpiresAt.setFullYear(subscriptionExpiresAt.getFullYear() + 1);
-        //Free membership for a year
         await Users.create({
-            email, user_id, username, password: hashedPassword, UserSince, email_verified: false, verification_token: verificationToken, verification_token_expires: verificationTokenExpires, has_membership: true, subscription_expires_at: subscriptionExpiresAt
+            email, user_id, username, password: hashedPassword, UserSince, email_verified: false, verification_token: verificationToken, verification_token_expires: verificationTokenExpires, has_membership: false
         }, { transaction });
         //Add initial user feed
         const default_photo = process.env.DEFAULT_USER_IMAGE;
