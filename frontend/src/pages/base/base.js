@@ -98,6 +98,8 @@ const BaseLayout = () => {
 	// Create Subject modal state
 	const [showCreateSubjectModal, setShowCreateSubjectModal] = useState(false);
 	const [showAttachMembershipModal, setShowAttachMembershipModal] = useState(false);
+	const [membershipModalMessage, setMembershipModalMessage] = useState('');
+	const showMembershipModal = (message) => { setMembershipModalMessage(message); setShowAttachMembershipModal(true); };
 	const [subjectDesc, setSubjectDesc] = useState('');
 	const [topicMode, setTopicMode] = useState('auto');
 	const [manualTopics, setManualTopics] = useState(['']);
@@ -119,9 +121,10 @@ const BaseLayout = () => {
 		}
 	}, []);
 
-	// Close settings dropdown when clicking outside
+	// Close settings dropdown when clicking outside (but not when a modal is open)
 	useEffect(() => {
 		const handleClickOutside = (e) => {
+			if (showAttachMembershipModal) return;
 			if (settingsRef.current && !settingsRef.current.contains(e.target)) {
 				setShowSettings(false);
 				setShowContentTypes(false);
@@ -129,7 +132,7 @@ const BaseLayout = () => {
 		};
 		if (showSettings) document.addEventListener('mousedown', handleClickOutside);
 		return () => document.removeEventListener('mousedown', handleClickOutside);
-	}, [showSettings]);
+	}, [showSettings, showAttachMembershipModal]);
 
 	// Auto-resize learn textarea
 	useEffect(() => {
@@ -958,7 +961,7 @@ const BaseLayout = () => {
                                 {isAuthenticated && <button
                                     type="button"
                                     className={`learn-attach-btn learn-desktop-only${learnFile ? ' has-file' : ''}`}
-                                    onClick={() => hasMembership ? learnFileRef.current?.click() : setShowAttachMembershipModal(true)}
+                                    onClick={() => hasMembership ? learnFileRef.current?.click() : showMembershipModal('Get membership to attach files as context when creating lessons.')}
                                     disabled={learnLoading}
                                     title={learnFile ? learnFile.name : 'Attach file (PDF or image)'}
                                 >
@@ -987,7 +990,7 @@ const BaseLayout = () => {
                                 {isAuthenticated && <button
                                     type="button"
                                     className={`learn-voice-btn learn-desktop-only${isRecording ? ' recording' : ''}`}
-                                    onClick={toggleVoiceRecording}
+                                    onClick={() => hasMembership ? toggleVoiceRecording() : showMembershipModal('Get membership to use voice input.')}
                                     disabled={learnLoading}
                                     title={isRecording ? 'Stop recording' : 'Voice input'}
                                 >
@@ -1008,7 +1011,7 @@ const BaseLayout = () => {
                                 {isAuthenticated && <button
                                     type="button"
                                     className={`learn-attach-btn learn-mobile-only${learnFile ? ' has-file' : ''}`}
-                                    onClick={() => hasMembership ? learnFileRef.current?.click() : setShowAttachMembershipModal(true)}
+                                    onClick={() => hasMembership ? learnFileRef.current?.click() : showMembershipModal('Get membership to attach files as context when creating lessons.')}
                                     disabled={learnLoading}
                                     title={learnFile ? learnFile.name : 'Attach file (PDF or image)'}
                                 >
@@ -1017,7 +1020,7 @@ const BaseLayout = () => {
                                 {isAuthenticated && <button
                                     type="button"
                                     className={`learn-voice-btn learn-mobile-only${isRecording ? ' recording' : ''}`}
-                                    onClick={toggleVoiceRecording}
+                                    onClick={() => hasMembership ? toggleVoiceRecording() : showMembershipModal('Get membership to use voice input.')}
                                     disabled={learnLoading}
                                     title={isRecording ? 'Stop recording' : 'Voice input'}
                                 >
@@ -1094,18 +1097,16 @@ const BaseLayout = () => {
                                                         {lessonSettings.includeWritten ? 'On' : 'Off'}
                                                     </button>
                                                 </div>
-                                                {hasMembership && (
                                                 <div className="learn-setting-row">
                                                     <label>Charts &amp; diagrams</label>
                                                     <button
                                                         type="button"
-                                                        className={`learn-toggle ${(lessonSettings.includeCharts ?? true) ? 'active' : ''}`}
-                                                        onClick={() => updateLessonSetting('includeCharts', !(lessonSettings.includeCharts ?? true))}
+                                                        className={`learn-toggle ${hasMembership && (lessonSettings.includeCharts ?? true) ? 'active' : ''}`}
+                                                        onClick={() => hasMembership ? updateLessonSetting('includeCharts', !(lessonSettings.includeCharts ?? true)) : showMembershipModal('Get membership to include charts and diagrams in your lessons.')}
                                                     >
-                                                        {(lessonSettings.includeCharts ?? true) ? 'On' : 'Off'}
+                                                        {hasMembership && (lessonSettings.includeCharts ?? true) ? 'On' : 'Off'}
                                                     </button>
                                                 </div>
-                                                )}
                                                 <div className="learn-setting-row">
                                                     <label>YouTube videos</label>
                                                     <button
@@ -1116,18 +1117,16 @@ const BaseLayout = () => {
                                                         {(lessonSettings.includeVideo ?? true) ? 'On' : 'Off'}
                                                     </button>
                                                 </div>
-                                                {hasMembership && (
                                                 <div className="learn-setting-row">
                                                     <label>Interactive apps</label>
                                                     <button
                                                         type="button"
-                                                        className={`learn-toggle ${(lessonSettings.includeInteractive ?? true) ? 'active' : ''}`}
-                                                        onClick={() => updateLessonSetting('includeInteractive', !(lessonSettings.includeInteractive ?? true))}
+                                                        className={`learn-toggle ${hasMembership && (lessonSettings.includeInteractive ?? true) ? 'active' : ''}`}
+                                                        onClick={() => hasMembership ? updateLessonSetting('includeInteractive', !(lessonSettings.includeInteractive ?? true)) : showMembershipModal('Get membership to include interactive apps in your lessons.')}
                                                     >
-                                                        {(lessonSettings.includeInteractive ?? true) ? 'On' : 'Off'}
+                                                        {hasMembership && (lessonSettings.includeInteractive ?? true) ? 'On' : 'Off'}
                                                     </button>
                                                 </div>
-                                                )}
                                                 </div>
                                                 )}
                                             </div>
@@ -1212,7 +1211,7 @@ const BaseLayout = () => {
                 onCropComplete={onCropComplete} handleFileChange={handleFileChange}
                 subjectAttachment={subjectAttachment} setSubjectAttachment={setSubjectAttachment}
                 hasMembership={hasMembership}
-                onMembershipRequired={() => { setShowCreateSubjectModal(false); setShowAttachMembershipModal(true); }}
+                onMembershipRequired={() => { setShowCreateSubjectModal(false); showMembershipModal('Get membership to attach materials for context when creating a subject.'); }}
                 feedType={feedType} setFeedType={setFeedType}
                 topicMode={topicMode} setTopicMode={setTopicMode}
                 manualTopics={manualTopics} setManualTopics={setManualTopics}
@@ -1222,7 +1221,7 @@ const BaseLayout = () => {
             <MembershipModal
                 isOpen={showAttachMembershipModal}
                 onClose={() => setShowAttachMembershipModal(false)}
-                message="Get membership to attach materials for context when creating a subject."
+                message={membershipModalMessage}
             />
         </>
     );
