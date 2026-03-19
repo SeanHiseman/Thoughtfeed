@@ -1789,5 +1789,5 @@ router.post('/lesson_flashcards/:postId', authenticateCheck, standardLimiter, as
     }
 });
 
-export { SECTION_TYPES_DOC, VISUAL_MIX_DOC, STRUCTURE_RULES, sectionSchemaExamples, callGrok, resolveAllSections, generateLessonAudio, generateLessonFlashcards };
+export { SECTION_TYPES_DOC, VISUAL_MIX_DOC, STRUCTURE_RULES, sectionSchemaExamples, callGrok, resolveAllSections, generateLessonAudio, generateLessonFlashcards, generateInteractiveSectionsBackground, generateDiagramSectionsBackground };
 export default router;

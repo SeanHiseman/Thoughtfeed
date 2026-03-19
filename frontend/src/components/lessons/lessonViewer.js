@@ -926,7 +926,26 @@ const LessonContent = ({ lessonContent, postId, channelId, feedId, initialChatMe
         setShowResults(false);
     };
 
-    const nextLessons = nextLessonsProp || [];
+    const [localNextLessons, setLocalNextLessons] = useState(nextLessonsProp || []);
+    useEffect(() => { setLocalNextLessons(nextLessonsProp || []); }, [nextLessonsProp]);
+
+    // Poll for is_generating updates when any next lesson is still being created
+    useEffect(() => {
+        const anyGenerating = localNextLessons.some(l => l.is_generating);
+        if (!anyGenerating || !postId) return;
+        const interval = setInterval(async () => {
+            try {
+                const { data } = await api.get(`/knowledge/next_lessons/${postId}`);
+                if (data.success && data.next_lessons) {
+                    setLocalNextLessons(data.next_lessons);
+                    if (!data.next_lessons.some(l => l.is_generating)) clearInterval(interval);
+                }
+            } catch {}
+        }, 3000);
+        return () => clearInterval(interval);
+    }, [localNextLessons, postId]);
+
+    const nextLessons = localNextLessons;
     const isKnowledgeGraph = nextLessons.some(l => l.graph_id);
     const furtherLearning = !isKnowledgeGraph ? (lessonContent?.further_learning || []) : [];
 

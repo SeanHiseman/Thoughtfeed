@@ -1,7 +1,7 @@
 import authenticateCheck from '../functions/checks/authenticateCheck.js';
 import { standardLimiter } from '../functions/checks/limiters.js';
 import { Feeds, FeedChannels, KnowledgeGraphs, KnowledgeNodes, Posts, UserNodeProgress, Users } from '../models/relationships.js';
-import { callGrok, SECTION_TYPES_DOC, VISUAL_MIX_DOC, STRUCTURE_RULES, resolveAllSections, generateLessonAudio, generateLessonFlashcards } from './lessons.js';
+import { callGrok, SECTION_TYPES_DOC, VISUAL_MIX_DOC, STRUCTURE_RULES, resolveAllSections, generateLessonAudio, generateLessonFlashcards, generateInteractiveSectionsBackground, generateDiagramSectionsBackground } from './lessons.js';
 import { Router } from 'express';
 import { v4 } from 'uuid';
 import { Op } from 'sequelize';
@@ -454,6 +454,10 @@ Rules:
             const postId = v4();
             const title = (parsed.title || node.title).slice(0, 120);
             parsed.audio_auto_generated = true;
+            const hasInteractive = (parsed.sections || []).some(s => s.type === 'interactive' && !s.html);
+            const hasDiagram = (parsed.sections || []).some(s => s.type === 'diagram' && !s.html);
+            if (hasInteractive) parsed._interactive_pending = true;
+            if (hasDiagram) parsed._diagram_pending = true;
             await Posts.create({
                 post_id: postId,
                 feed_id: topic.feed_id,
@@ -495,6 +499,8 @@ Rules:
             generateLessonFlashcards(postId, parsed, title).catch(err =>
                 console.error(`[lesson_flashcards_bg] KG lesson flashcards failed for ${postId}:`, err.message)
             );
+            if (hasInteractive) generateInteractiveSectionsBackground(postId, title);
+            if (hasDiagram) generateDiagramSectionsBackground(postId, title);
         } catch (innerErr) {
             // Clear generating lock on error
             await KnowledgeNodes.update({ is_generating: false }, { where: { node_id: nodeId } });
@@ -612,5 +618,52 @@ router.get('/knowledge/topic/:channelId', async (req, res) => {
     }
 });
 
+
+// ============================================================
+// GET /knowledge/next_lessons/:postId — Poll updated next-lesson states
+// ============================================================
+router.get('/knowledge/next_lessons/:postId', async (req, res) => {
+    try {
+        const { postId } = req.params;
+        const currentNode = await KnowledgeNodes.findOne({ where: { post_id: postId } });
+        if (!currentNode) return res.json({ success: true, next_lessons: [] });
+
+        const allNodes = await KnowledgeNodes.findAll({
+            where: { graph_id: currentNode.graph_id, node_id: { [Op.ne]: currentNode.node_id } },
+            attributes: ['node_id', 'graph_id', 'title', 'description', 'post_id', 'depth', 'prerequisites', 'is_generating']
+        });
+        const successors = allNodes.filter(n => Array.isArray(n.prerequisites) && n.prerequisites.includes(currentNode.node_id));
+        if (!successors.length) return res.json({ success: true, next_lessons: [] });
+
+        const graph = await KnowledgeGraphs.findByPk(currentNode.graph_id, { attributes: ['topic_id'] });
+        let channelUrl = null;
+        if (graph?.topic_id) {
+            const topic = await FeedChannels.findByPk(graph.topic_id, { attributes: ['channel_name', 'feed_id'] });
+            if (topic?.feed_id) {
+                const feed = await Feeds.findByPk(topic.feed_id, { attributes: ['feed_name', 'is_group'] });
+                if (feed?.feed_name && topic.channel_name) {
+                    const urlLetter = feed.is_group ? 'g' : 'u';
+                    channelUrl = `/${urlLetter}/${feed.feed_name}/${topic.channel_name}`;
+                }
+            }
+        }
+
+        const next_lessons = successors.sort((a, b) => a.depth - b.depth).map(n => ({
+            node_id: n.node_id,
+            graph_id: n.graph_id,
+            title: n.title,
+            description: n.description,
+            post_id: n.post_id,
+            is_generating: n.is_generating,
+            channel_url: channelUrl,
+            url: n.post_id && channelUrl ? `${channelUrl}/${n.post_id}` : null
+        }));
+
+        res.json({ success: true, next_lessons });
+    } catch (err) {
+        console.error('/knowledge/next_lessons error:', err);
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
 
 export default router;
