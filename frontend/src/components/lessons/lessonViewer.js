@@ -85,12 +85,12 @@ const RESIZE_SCRIPT = `<script>
 
 const AutoResizeIframe = ({ html, title }) => {
     const iframeRef = useRef(null);
-    const [height, setHeight] = useState(380);
+    const [height, setHeight] = useState(320);
 
     useEffect(() => {
         const handleMessage = (e) => {
             if (e.data?.type === 'iframe-resize' && e.source === iframeRef.current?.contentWindow) {
-                const h = Math.max(200, Math.min(e.data.height, 2000));
+                const h = Math.max(180, Math.min(e.data.height, 600));
                 setHeight(h);
             }
         };

@@ -261,7 +261,7 @@ const generateDiagramSectionsBackground = (postId, lessonTitle) => {
     (async () => {
         try {
             const post = await Posts.findByPk(postId, { attributes: ['lesson_content'] });
-            if (!post) return;
+            if (!post?.lesson_content?._diagram_pending) return;
 
             const lc = post.lesson_content;
             const tasks = [];
@@ -312,7 +312,7 @@ const generateInteractiveSectionsBackground = (postId, lessonTitle) => {
     (async () => {
         try {
             const post = await Posts.findByPk(postId, { attributes: ['lesson_content'] });
-            if (!post) return;
+            if (!post?.lesson_content?._interactive_pending) return;
 
             // Collect all interactive sections that need HTML
             const lc = post.lesson_content;
@@ -558,7 +558,7 @@ const resolveSourcesWithSearch = async (topic) => {
                 role: 'user',
                 content: `Search the web and find 3-4 authoritative online sources for learning about: "${topic}". Return ONLY a JSON array with no markdown fences: [{"title":"...","url":"https://..."}]. Every URL must be a real page you have confirmed exists.`
             }],
-            tools: [{ type: 'live_search' }]
+            tools: [{ type: 'live_search', sources: [{ type: 'web' }] }]
         });
         const text = result.choices[0]?.message?.content?.trim();
         if (!text) return null;
@@ -618,6 +618,7 @@ Rules:
 - Return ONLY the raw HTML — no markdown fences, no explanation, no extra text. The response must start with <!DOCTYPE html> and end with </html>.
 - All CSS and JS must be inline (no external libraries, no CDN imports).
 - Design: dark background (#0f1117), light text (#e0e0e0), subtle borders (#2a2a3a), accent colors (#5cb832 green, #6a9eff blue, #f4a261 orange). Polished UI: border-radius 8px+, subtle box-shadows, smooth transitions.
+- COMPACT LAYOUT: body margin 0, body padding 8px 10px. Font-size 12px base, labels 11px, headings 13px max. Gap/spacing between elements: 6-8px. Input heights: 26-28px. Keep the total rendered page height under 420px — every pixel of whitespace costs the user scroll.
 - Use system-ui, sans-serif font throughout.
 - Place ALL JavaScript in a single <script> tag at the end of <body>. Do NOT wrap in DOMContentLoaded — execute directly, as the DOM is already parsed by the time end-of-body scripts run.
 - Never use emojis anywhere — not in labels, buttons, text, or any output.
