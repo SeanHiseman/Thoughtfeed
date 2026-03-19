@@ -25,8 +25,8 @@ const ContentWidget = ({ canRemove = false, display = false, feed, isDraft = fal
 	const isReplyMode = location.pathname.endsWith('/reply');
 	const fullscreenRef = useRef(null);
 	const [hasCodeOrApp, setHasCodeOrApp] = useState(false); //To prevent images and text having the fullscreen button
-	const [hasUpvoted, setHasUpvoted] = useState(post?.has_upvoted || false);
-    const [hasDownvoted, setHasDownvoted] = useState(post?.has_downvoted || false);
+	const [hasUpvoted, setHasUpvoted] = useState(post?.votes?.[0]?.upvotes > 0);
+    const [hasDownvoted, setHasDownvoted] = useState(post?.votes?.[0]?.downvotes > 0);
 	const [hasReposted, setHasReposted] = useState(post?.has_reposted || false);
 	const [repostCount, setRepostCount] = useState(post?.repost_count || 0);
 	const [hasViewed, setHasViewed] = useState(false);
@@ -75,8 +75,8 @@ const ContentWidget = ({ canRemove = false, display = false, feed, isDraft = fal
 		if (post) {
 			setUpvotes(post?.upvotes);
 			setDownvotes(post?.downvotes);
-			setHasUpvoted(post?.has_upvoted || false);
-			setHasDownvoted(post?.has_downvoted || false);
+			setHasUpvoted(post?.votes?.[0]?.upvotes > 0);
+			setHasDownvoted(post?.votes?.[0]?.downvotes > 0);
 			setIsSaved(post?.is_saved);
 			setViews(post?.views);
 			setHasReposted(post?.has_reposted || false);
