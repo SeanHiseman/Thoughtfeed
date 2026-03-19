@@ -1094,8 +1094,9 @@ const BaseLayout = () => {
                                                         {lessonSettings.includeWritten ? 'On' : 'Off'}
                                                     </button>
                                                 </div>
+                                                {hasMembership && (
                                                 <div className="learn-setting-row">
-                                                    <label>Charts</label>
+                                                    <label>Charts &amp; diagrams</label>
                                                     <button
                                                         type="button"
                                                         className={`learn-toggle ${(lessonSettings.includeCharts ?? true) ? 'active' : ''}`}
@@ -1104,6 +1105,7 @@ const BaseLayout = () => {
                                                         {(lessonSettings.includeCharts ?? true) ? 'On' : 'Off'}
                                                     </button>
                                                 </div>
+                                                )}
                                                 <div className="learn-setting-row">
                                                     <label>YouTube videos</label>
                                                     <button

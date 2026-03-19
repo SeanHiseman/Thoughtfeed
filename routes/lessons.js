@@ -1014,7 +1014,7 @@ router.post('/generate_lesson', authenticateCheck, fileUpload.single('attachment
         const hasMembership = req.session.has_membership || false;
         const includeQuiz = raw.includeQuiz === false || raw.includeQuiz === 'false' ? false : true;
         const includeWritten = raw.includeWritten === false || raw.includeWritten === 'false' ? false : true;
-        const includeCharts = raw.includeCharts === false || raw.includeCharts === 'false' ? false : true;
+        const includeCharts = hasMembership && raw.includeCharts !== false && raw.includeCharts !== 'false';
         const includeVideo = raw.includeVideo === false || raw.includeVideo === 'false' ? false : true;
         const includeInteractive = hasMembership && raw.includeInteractive !== false && raw.includeInteractive !== 'false';
 
