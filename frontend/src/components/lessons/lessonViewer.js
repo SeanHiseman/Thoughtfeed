@@ -331,6 +331,14 @@ const SectionRenderer = ({ sections, lessonTitle, answers, setAnswers, writtenAn
                         };
                         const xAxisProps = { dataKey: section.xKey || 'name', stroke: 'rgba(255,255,255,0.4)', tick: { fill: 'var(--lightest)', fontSize: 12 } };
                         const yAxisProps = { stroke: 'rgba(255,255,255,0.4)', tick: { fill: 'var(--lightest)', fontSize: 12 } };
+                        const allBarValues = (section.data || []).flatMap(d => (section.dataKeys || []).map(k => d[k]).filter(v => typeof v === 'number'));
+                        const barMin = allBarValues.length ? Math.min(...allBarValues) : 0;
+                        const barMax = allBarValues.length ? Math.max(...allBarValues) : 0;
+                        const barSpread = barMax - barMin;
+                        const barYDomain = (barMin > 0 && barMax > 0 && barSpread / barMax < 0.15)
+                            ? [Math.max(0, barMin - barSpread * 3), 'auto']
+                            : [0, 'auto'];
+                        const barYAxisProps = { ...yAxisProps, domain: barYDomain };
                         const xLabelEl = section.xLabel ? <Label value={section.xLabel} position="insideBottom" offset={-10} fill="var(--lightest)" fontSize={14} style={{ textAnchor: 'middle' }} /> : null;
                         const yLabelEl = section.yLabel ? <Label value={section.yLabel} angle={-90} position="insideLeft" fill="var(--lightest)" fontSize={14} style={{ textAnchor: 'middle' }} /> : null;
                         const margins = { bottom: section.xLabel ? 40 : 5, left: section.yLabel ? 30 : 5 };
@@ -370,7 +378,7 @@ const SectionRenderer = ({ sections, lessonTitle, answers, setAnswers, writtenAn
                                         <BarChart data={section.data} margin={margins}>
                                             <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" />
                                             <XAxis {...xAxisProps}>{xLabelEl}</XAxis>
-                                            <YAxis {...yAxisProps}>{yLabelEl}</YAxis>
+                                            <YAxis {...barYAxisProps}>{yLabelEl}</YAxis>
                                             <Tooltip contentStyle={tooltipStyle} labelStyle={tooltipLabelStyle} itemStyle={tooltipItemStyle} formatter={tooltipFormatter} />
                                             {multiSeries && <Legend wrapperStyle={legendStyle} />}
                                             {section.dataKeys?.map((key, i) => (
