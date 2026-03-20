@@ -7,6 +7,8 @@ This codebase was previously used for a social media site. Be aware of the follo
 
 'posts' contain lessons. Note that users will stil be able to make posts that don't contains lessons, so lessons are stored seperately and included in the contentWidget. 
 
+each lesson is split into parts. Note that sometimes, lessons comprised of posts may overall be referred to as a 'course'
+
 Instructions:
 
 Minimise API calls. For info personal to the user, cache in local storage rather than relying on API calls where possible. 

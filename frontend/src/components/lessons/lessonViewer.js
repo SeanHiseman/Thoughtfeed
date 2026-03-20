@@ -149,7 +149,7 @@ const SourcesList = ({ sources }) => {
     );
 };
 
-const SectionRenderer = ({ sections, lessonTitle, answers, setAnswers, writtenAnswers, setWrittenAnswers, assessments, setAssessments, assessing, setAssessing, score, setScore, user }) => {
+const SectionRenderer = ({ sections, lessonTitle, answers, setAnswers, writtenAnswers, setWrittenAnswers, assessments, setAssessments, assessing, setAssessing, score, setScore, user, displaySectionsRef }) => {
 
     // Track attempt number — increments when answers are fully cleared (redo)
     const [attemptKey, setAttemptKey] = useState(0);
@@ -206,6 +206,7 @@ const SectionRenderer = ({ sections, lessonTitle, answers, setAnswers, writtenAn
             return { ...s, question: picked.question, explanation: picked.explanation, options: shuffled, correct: shuffled.indexOf(correctText), _srcIdx: idx };
         });
         shuffledRef.current = processed;
+        if (displaySectionsRef) displaySectionsRef.current = processed;
         return processed;
     // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [sections, attemptKey]);
@@ -897,6 +898,27 @@ const LessonContent = ({ lessonContent, postId, channelId, feedId, initialChatMe
     const [assessments, setAssessments] = useState({});
     const [assessing, setAssessing] = useState({});
     const [showResults, setShowResults] = useState(false);
+    const displaySectionsRef = useRef([]);
+
+    const buildQuestionResults = (answersMap, sectionsArr) => {
+        const results = [];
+        (sectionsArr || []).forEach((s, idx) => {
+            if (s.type === 'quiz' && answersMap[idx] !== undefined) {
+                results.push({
+                    concepts: s.concepts || [],
+                    correct: answersMap[idx] === s.correct
+                });
+            }
+            if (s.type === 'written' && answersMap[idx] !== undefined) {
+                const assessed = assessments[idx];
+                results.push({
+                    concepts: s.concepts || [],
+                    correct: assessed?.score >= 7
+                });
+            }
+        });
+        return results;
+    };
     const [showAudio, setShowAudio] = useState(false);
     const [showFlashcards, setShowFlashcards] = useState(false);
     const [practiceLoading, setPracticeLoading] = useState(false);
@@ -1061,11 +1083,12 @@ const LessonContent = ({ lessonContent, postId, channelId, feedId, initialChatMe
     useEffect(() => {
         if (!isCourse && allAnswered && requiredQuizzes > 0 && postId && !scoreSubmittedRef.current) {
             scoreSubmittedRef.current = true;
-            api.post('/submit_lesson_score', { postId, score, total: requiredQuizzes }).catch(err =>
+            const qr = buildQuestionResults(answers, displaySectionsRef.current);
+            api.post('/submit_lesson_score', { postId, score, total: requiredQuizzes, questionResults: qr }).catch(err =>
                 console.error('Failed to submit lesson score:', err)
             );
         }
-    }, [allAnswered, isCourse, postId, requiredQuizzes, score]);
+    }, [allAnswered, isCourse, postId, requiredQuizzes, score, answers]);
 
     const handleRedo = () => {
         setAnswers({});
@@ -1149,13 +1172,15 @@ const LessonContent = ({ lessonContent, postId, channelId, feedId, initialChatMe
         const newScores = { ...partScores, [String(partNumber)]: { score: partScore, total: partTotal } };
         setPartScores(newScores);
 
+        const qr = buildQuestionResults(answers, displaySectionsRef.current);
         const nextPart = partNumber < lessonContent.part_count ? partNumber + 1 : partNumber;
         try {
-            const { data } = await api.post('/update_course_progress', {
+            await api.post('/update_course_progress', {
                 postId,
                 currentPart: nextPart,
                 completedPart: partNumber,
-                partScore: { score: partScore, total: partTotal }
+                partScore: { score: partScore, total: partTotal },
+                questionResults: qr
             });
         } catch (err) {
             console.error('Failed to update progress:', err);
@@ -1165,8 +1190,9 @@ const LessonContent = ({ lessonContent, postId, channelId, feedId, initialChatMe
     const submitFinalTest = async (testScore, testTotal) => {
         setFinalTestScore({ score: testScore, total: testTotal });
         setIsCompleted(true);
+        const qr = buildQuestionResults(answers, displaySectionsRef.current);
         try {
-            await api.post('/submit_final_test', { postId, score: testScore, total: testTotal });
+            await api.post('/submit_final_test', { postId, score: testScore, total: testTotal, questionResults: qr });
         } catch (err) {
             console.error('Failed to submit final test:', err);
         }
@@ -1227,6 +1253,7 @@ const LessonContent = ({ lessonContent, postId, channelId, feedId, initialChatMe
                     assessing={assessing} setAssessing={setAssessing}
                     score={score} setScore={setScore}
                     user={user}
+                    displaySectionsRef={displaySectionsRef}
                 />
                 <SourcesList sources={lessonContent?.sources} />
                 {allAnswered && (
@@ -1485,6 +1512,7 @@ const LessonContent = ({ lessonContent, postId, channelId, feedId, initialChatMe
                         assessing={assessing} setAssessing={setAssessing}
                         score={score} setScore={setScore}
                         user={user}
+                        displaySectionsRef={displaySectionsRef}
                     />
                     {currentAllAnswered && !isCompleted && (
                         <div className="lesson-complete">
@@ -1559,6 +1587,7 @@ const LessonContent = ({ lessonContent, postId, channelId, feedId, initialChatMe
                         assessing={assessing} setAssessing={setAssessing}
                         score={score} setScore={setScore}
                         user={user}
+                        displaySectionsRef={displaySectionsRef}
                     />
                     <SourcesList sources={currentPartData?.sources} />
                     {currentAllAnswered && currentRequiredQuizzes > 0 && (
@@ -1617,6 +1646,7 @@ const LessonContent = ({ lessonContent, postId, channelId, feedId, initialChatMe
                         assessing={assessing} setAssessing={setAssessing}
                         score={score} setScore={setScore}
                         user={user}
+                        displaySectionsRef={displaySectionsRef}
                     />
                     {currentAllAnswered && currentRequiredQuizzes > 0 && (
                         <div className="lesson-complete">

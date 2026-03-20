@@ -39,9 +39,9 @@ const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
 
 const SECTION_TYPES_DOC = `Section types (JSON schemas):
 - content: {"type":"content","title":"...","body":"..."}
-- quiz: {"type":"quiz","question_bank":[{"question":"...","options":["option text 1","option text 2","option text 3","option text 4"],"correct":0,"explanation":"..."},{"question":"...","options":["option text 1","option text 2","option text 3","option text 4"],"correct":0,"explanation":"..."},{"question":"...","options":["option text 1","option text 2","option text 3","option text 4"],"correct":0,"explanation":"..."}]} — question_bank MUST contain exactly 3 different questions testing the same concept from different angles. Each question must have 4 options without letter prefixes (no "A.", "B." etc.), correct is the 0-based index
-- written: {"type":"written","question":"...","expected_answer":"..."} — focused, 1-3 sentence answers
-- chart: {"type":"chart","chart_type":"bar|line|pie","title":"...","caption":"1-2 sentence explanation of what this chart shows and why it matters in the context of the lesson.","data":[5+ objects with real data],"xKey":"name","dataKeys":["value"],"xLabel":"X axis label","yLabel":"Y axis label","source":"Source name","sourceUrl":"https://..."} — DATA INTEGRITY: identify the specific real dataset or report first, then transcribe actual values directly from it — fabricating numbers and attaching a matching source is not acceptable; use multiple dataKeys for multi-series charts when comparing across groups adds insight; always include xLabel and yLabel for bar/line; source and sourceUrl are MANDATORY.
+- quiz: {"type":"quiz","question_bank":[{"question":"...","options":["option text 1","option text 2","option text 3","option text 4"],"correct":0,"explanation":"...","concepts":["concept name"]},{"question":"...","options":["...","...","...","..."],"correct":0,"explanation":"...","concepts":["concept name"]},{"question":"...","options":["...","...","...","..."],"correct":0,"explanation":"...","concepts":["concept name"]}]} — question_bank MUST contain exactly 3 different questions testing the same concept from different angles. Each question must have 4 options without letter prefixes (no "A.", "B." etc.), correct is the 0-based index. "concepts" must list 1-2 specific concepts from the lesson's concepts array that this question tests
+- written: {"type":"written","question":"...","expected_answer":"...","concepts":["concept name"]} — focused, 1-3 sentence answers. "concepts" must list 1-2 specific concepts from the lesson's concepts array that this question tests
+- chart: {"type":"chart","chart_type":"bar|line|pie","title":"...","caption":"1-2 sentence explanation of what this chart shows and why it matters in the context of the lesson.","data":[5+ objects with real data],"xKey":"name","dataKeys":["value"],"xLabel":"X axis label","yLabel":"Y axis label","source":"Source name","sourceUrl":"https://..."} — ONLY use charts to convey numerical data from a real external source (a published study, dataset, or report). Do NOT create charts for illustrative, hypothetical, or made-up data. DATA INTEGRITY: identify the specific real dataset or report first, then transcribe actual values directly from it — fabricating numbers and attaching a matching source is not acceptable; use multiple dataKeys for multi-series charts when comparing across groups adds insight; always include xLabel and yLabel for bar/line; source and sourceUrl are MANDATORY.
 - diagram: {"type":"diagram","title":"...","caption":"1-2 sentence explanation of what this diagram shows and why it matters in the context of the lesson.","description":"Detailed visual spec — state: (1) the best D3 layout for this content (tree/cluster, force graph, treemap/pack, timeline, sankey, chord, sunburst, process flow, architecture, or hybrid), (2) every node/element with its exact name and a 1–2 sentence tooltip description explaining what it is or does, (3) all connections/relationships with direction and labels, (4) any quantities, dates, proportions, or annotations to include, (5) suggested colour groupings if elements fall into distinct categories","html":null} — the description must be specific enough to reconstruct every element accurately; html will be filled in automatically
 - interactive: {"type":"interactive","title":"...","description":"Precise build spec — state exactly: (1) what is visible on load with concrete initial values/data, (2) what the user can interact with and how it changes the display, (3) any formulas or algorithms to implement accurately","html":null} — max 1 per lesson/part, only for technical/quantitative topics where hands-on exploration adds real value
 - image: {"type":"image","title":"...","search_query":"2-4 word search term","source_hint":"wikimedia|nasa|met","alt":"...","caption":"1-2 sentence description of what this image shows and why it is relevant to the lesson","url":null} — source_hint: "nasa" for space/astronomy/Earth-observation imagery, "met" for fine art/antiquities/historical artefacts, "wikimedia" for everything else; search_query must be 2-4 words using the most identifying nouns for the subject; omit if no relevant image is likely to exist
@@ -61,13 +61,13 @@ const SOURCES_RULE = `Each lesson/part MUST include a "sources" array as an empt
 
 const NO_EMOJI_RULE = `Never use emojis anywhere — not in titles, body text, labels, tooltips, buttons, or any other output.`;
 
-const LATEX_RULE = `Only use LaTeX if the topic genuinely involves mathematical or scientific notation (e.g. physics, chemistry, mathematics, engineering). For all other subjects (history, cooking, driving, language, arts, business, etc.) write everything in plain text — no LaTeX, no formulas. When LaTeX is required, ALL mathematical notation MUST use LaTeX delimiters — never write math as plain text. Use $...$ for inline expressions (fractions, roots, subscripts, superscripts, Greek letters, operators, e.g. $\\frac{1}{\\sqrt{d_k}}$) and $$...$$ for standalone block equations. Every formula, variable with a subscript/superscript, or symbolic expression must be wrapped in the appropriate delimiter.`;
+const LATEX_RULE = `Only use LaTeX if the topic genuinely involves mathematical or scientific notation (e.g. physics, chemistry, mathematics, engineering). For all other subjects (history, cooking, driving, language, arts, business, etc.) write everything in plain text — no LaTeX, no formulas. When LaTeX is required, ALL mathematical notation MUST use LaTeX delimiters — never write math as plain text. Use $...$ for inline expressions (fractions, roots, subscripts, superscripts, Greek letters, operators, e.g. $\\frac{1}{\\sqrt{d_k}}$) and $$...$$ for standalone block equations. Every formula, variable with a subscript/superscript, or symbolic expression must be wrapped in the appropriate delimiter. When introducing any equation or formula, every variable must be explicitly defined immediately after (e.g. "where $m$ is mass, $a$ is acceleration").`;
 
 const WIKIPEDIA_LINKS_RULE = `In content section body text, link key terms, people, places, and concepts to their Wikipedia articles using [text](https://en.wikipedia.org/wiki/Article_Title) format. Include 3-6 such links per content section for the most important concepts that have Wikipedia articles. Use exact Wikipedia article titles in the URL (underscores for spaces, correct capitalisation). Only link the first occurrence of each term. Do not link generic words.`;
 
 const CONCEPTS_RULE = `Include a top-level "concepts" array listing 3-8 specific concepts taught in this lesson. Each concept must be a short, precise phrase describing a discrete piece of knowledge the learner will gain (e.g. "quadratic formula derivation", "mitochondrial ATP synthesis", "supply and demand equilibrium"). Do NOT use broad categories like "math", "biology", or "economics" — be specific to what is actually taught.`;
 
-const sectionSchemaExamples = () => `{ "type": "content", "title": "...", "body": "..." }, { "type": "image", "title": "...", "search_query": "...", "source_hint": "wikimedia|nasa|met", "alt": "...", "url": null, "caption": null }, { "type": "video", "search_query": "...", "title": "...", "alt": "...", "videoId": null }, { "type": "quiz", "question_bank": [{"question":"...","options":["...","...","...","..."],"correct":0,"explanation":"..."},{"question":"...","options":["...","...","...","..."],"correct":0,"explanation":"..."},{"question":"...","options":["...","...","...","..."],"correct":0,"explanation":"..."}] }`;
+const sectionSchemaExamples = () => `{ "type": "content", "title": "...", "body": "..." }, { "type": "image", "title": "...", "search_query": "...", "source_hint": "wikimedia|nasa|met", "alt": "...", "url": null, "caption": null }, { "type": "video", "search_query": "...", "title": "...", "alt": "...", "videoId": null }, { "type": "quiz", "question_bank": [{"question":"...","options":["...","...","...","..."],"correct":0,"explanation":"...","concepts":["..."]},{"question":"...","options":["...","...","...","..."],"correct":0,"explanation":"...","concepts":["..."]},{"question":"...","options":["...","...","...","..."],"correct":0,"explanation":"...","concepts":["..."]}] }`;
 
 // ============================================================
 // Shared helpers
@@ -165,9 +165,77 @@ const extractAndStoreConceptsBackground = (postId, lessonContent, channelId) => 
 
 /** Update user_concept_mastery for all concepts linked to a lesson post.
  *  Uses exponential moving average: new = old*0.3 + current*0.7 */
-const updateConceptMastery = async (userId, postId, score, total) => {
+/**
+ * Update concept mastery using per-question concept results.
+ * @param {string} userId
+ * @param {string} postId
+ * @param {number} score - overall score (used as fallback)
+ * @param {number} total - overall total (used as fallback)
+ * @param {Array} questionResults - optional [{concepts: ["name"], correct: bool}, ...]
+ */
+const updateConceptMastery = async (userId, postId, score, total, questionResults) => {
     try {
         if (!total || total <= 0) return;
+        const now = new Date();
+
+        // If we have per-question concept results, use them for targeted updates
+        if (Array.isArray(questionResults) && questionResults.length > 0) {
+            // Build per-concept score: { conceptSlug: { correct: N, total: N } }
+            const conceptScores = {};
+            for (const qr of questionResults) {
+                if (!Array.isArray(qr.concepts)) continue;
+                for (const name of qr.concepts) {
+                    const slug = name.toLowerCase().trim().replace(/\s+/g, ' ');
+                    if (!conceptScores[slug]) conceptScores[slug] = { correct: 0, total: 0 };
+                    conceptScores[slug].total += 1;
+                    if (qr.correct) conceptScores[slug].correct += 1;
+                }
+            }
+
+            // Look up concept_id by slug
+            const slugs = Object.keys(conceptScores);
+            if (!slugs.length) return;
+            const conceptRows = await Concepts.findAll({
+                where: { slug: { [Op.in]: slugs } },
+                attributes: ['concept_id', 'slug'],
+                raw: true
+            });
+            const slugToId = {};
+            for (const c of conceptRows) slugToId[c.slug] = c.concept_id;
+
+            let updated = 0;
+            for (const [slug, scores] of Object.entries(conceptScores)) {
+                const conceptId = slugToId[slug];
+                if (!conceptId) continue;
+                const rawMastery = scores.correct / scores.total;
+                const existing = await UserConceptMastery.findOne({
+                    where: { user_id: userId, concept_id: conceptId },
+                    raw: false
+                });
+                if (existing) {
+                    const newMastery = (existing.mastery * 0.3) + (rawMastery * 0.7);
+                    await existing.update({
+                        mastery: Math.min(1, Math.max(0, newMastery)),
+                        attempts: existing.attempts + 1,
+                        last_tested_at: now
+                    });
+                } else {
+                    await UserConceptMastery.create({
+                        mastery_id: v4(),
+                        user_id: userId,
+                        concept_id: conceptId,
+                        mastery: rawMastery,
+                        attempts: 1,
+                        last_tested_at: now
+                    });
+                }
+                updated++;
+            }
+            console.log(`[mastery] Per-concept update for ${updated} concepts, user=${userId}`);
+            return;
+        }
+
+        // Fallback: flat score applied to all lesson concepts
         const rawMastery = score / total;
         const lessonConcepts = await LessonConcepts.findAll({
             where: { post_id: postId },
@@ -175,7 +243,6 @@ const updateConceptMastery = async (userId, postId, score, total) => {
             raw: true
         });
         if (!lessonConcepts.length) return;
-        const now = new Date();
         for (const { concept_id } of lessonConcepts) {
             const existing = await UserConceptMastery.findOne({
                 where: { user_id: userId, concept_id },
@@ -199,7 +266,7 @@ const updateConceptMastery = async (userId, postId, score, total) => {
                 });
             }
         }
-        console.log(`[mastery] Updated mastery for ${lessonConcepts.length} concepts, user=${userId}, score=${score}/${total}`);
+        console.log(`[mastery] Flat update for ${lessonConcepts.length} concepts, user=${userId}, score=${score}/${total}`);
     } catch (err) {
         console.error(`[mastery] Error updating mastery for user=${userId}, post=${postId}:`, err.message);
     }
@@ -338,39 +405,13 @@ const DIAGRAM_HTML_SUFFIX = `</script><script>
 })();
 </script></body></html>`;
 
-const DIAGRAM_SYSTEM_PROMPT = `You are an expert D3.js data visualisation engineer writing educational diagrams.
+const DIAGRAM_SYSTEM_PROMPT = `D3.js diagram engineer. Return ONLY JavaScript — no HTML, no script tags, no markdown.
 
-Return ONLY the JavaScript code to render the diagram — no HTML, no <script> tags, no markdown fences, no explanation.
+Pre-defined: W, H (dimensions) · svg (D3 SVG selection) · g (main group — append here, not svg) · defs · C.purple/.blue/.green/.amber/.red/.cyan/.pink/.orange · CA (array) · showTip(html,event), moveTip(event), hideTip() · Markers: url(#arr) url(#arr-p) url(#arr-b) url(#arr-g) url(#arr-a) · url(#shadow)
 
-Your code runs inside a pre-built page. These variables are already defined:
-- W, H — window dimensions
-- svg — D3 SVG selection (full viewport); do NOT append another SVG
-- g — the main group <g>; append ALL diagram elements to g, not to svg
-- defs — SVG <defs> for any extra gradients/filters you need
-- C — colour object: C.purple C.blue C.green C.amber C.red C.cyan C.pink C.orange
-- CA — colour array (same values)
-- showTip(html, event), moveTip(event), hideTip() — tooltip helpers
-- Arrow markers: url(#arr) white · url(#arr-p) purple · url(#arr-b) blue · url(#arr-g) green · url(#arr-a) amber
-- Filter: url(#shadow) drop shadow
+Layouts: d3.tree/cluster (hierarchies) · forceSimulation (networks) · treemap/pack (proportions) · scaleTime (timelines) · chord (flows) · partition (sunburst) · manual (process/architecture)
 
-Choose the right D3 layout:
-- d3.tree() / d3.cluster()  → hierarchies, org charts, taxonomies
-- d3.forceSimulation()      → networks, concept maps, relationship webs
-- d3.treemap() / d3.pack()  → proportional/nested groupings
-- d3.scaleTime()            → timelines, chronological sequences
-- d3.chord()                → mutual flows, dependency matrices
-- d3.partition()            → sunburst, hierarchical breakdowns
-- Manual positioning        → process flows, architecture diagrams, ER diagrams
-
-Rules:
-- Render a title in g at the top
-- Every node/edge needs tooltip events using showTip/hideTip with <strong>Name</strong> + detail text from the spec
-- Use colour from C/CA to group or distinguish elements meaningfully
-- Apply url(#shadow) filter to primary nodes
-- Fit the diagram to the viewport by setting an initial transform on g: g.attr('transform', 'translate(' + cx + ',' + cy + ') scale(' + scale + ')')
-- Never use emojis
-- Simple topics: clean, 5-12 nodes. Complex topics: group with background rects, rich tooltips carry the detail.
-- Include every element named in the spec — tooltips hold the depth, the diagram holds the structure.`;
+Rules: Title in g at top · tooltips on every node/edge via showTip/hideTip · use C/CA colours · url(#shadow) on primary nodes · fit viewport via g.attr('transform',...) · no emojis · include every spec element`;
 
 /** Generate HTML diagram for a single diagram section via Claude. Returns html string or null. */
 const generateSingleDiagramHtml = async (section, lessonTitle) => {
@@ -507,8 +548,8 @@ const generateFinalTestBackground = (postId, courseTitle, partCount, includeQuiz
             else if (includeWritten) rule = 'Only written response questions — no multiple choice';
             const systemPrompt = `Generate a JSON final test for an educational course. ${difficulty} difficulty. ${rule}. Return ONLY this JSON: {"title":"Final Test","sections":[...]}.
 Sections must use EXACTLY these schemas:
-- quiz: {"type":"quiz","question_bank":[{"question":"...","options":["option text 1","option text 2","option text 3","option text 4"],"correct":0,"explanation":"..."},{"question":"...","options":["...","...","...","..."],"correct":0,"explanation":"..."},{"question":"...","options":["...","...","...","..."],"correct":0,"explanation":"..."}]} — question_bank MUST contain exactly 3 different questions testing the same concept from different angles. Options must be 4 plain strings without letter prefixes (no "A.", "B." etc.), correct is 0-based index
-- written: {"type":"written","question":"...","expected_answer":"..."} — expected_answer is 1-3 sentences
+- quiz: {"type":"quiz","question_bank":[{"question":"...","options":["option text 1","option text 2","option text 3","option text 4"],"correct":0,"explanation":"...","concepts":["concept name"]},{"question":"...","options":["...","...","...","..."],"correct":0,"explanation":"...","concepts":["concept name"]},{"question":"...","options":["...","...","...","..."],"correct":0,"explanation":"...","concepts":["concept name"]}]} — question_bank MUST contain exactly 3 different questions testing the same concept from different angles. Options must be 4 plain strings without letter prefixes (no "A.", "B." etc.), correct is 0-based index. "concepts" must list 1-2 specific concepts this question tests
+- written: {"type":"written","question":"...","expected_answer":"...","concepts":["concept name"]} — expected_answer is 1-3 sentences. "concepts" must list 1-2 specific concepts this question tests
 No other section types allowed. No content sections. All questions must ONLY reference material covered in the course.
 ${NO_EMOJI_RULE}`;
             const userPrompt = `Final test for the course "${courseTitle}". ${questionCount} questions covering all parts of the course.
@@ -880,6 +921,7 @@ const resolveSourcesBackground = (postId, lessonTitle, isCourse) => {
     })();
 };
 
+//Not currently in use
 const INTERACTIVE_SYSTEM_PROMPT = `You are an expert front-end developer building educational interactive mini-apps. You will receive a lesson title and a description of what to build. Generate a single, complete, self-contained HTML page that will be rendered inside an iframe.
 
 CRITICAL — your output MUST be working, bug-free code. Every button, slider, drag interaction, and visual must function correctly on first load with zero user interaction required. The page must never appear blank or empty — something meaningful must be visible and drawn the instant it loads.
@@ -1775,7 +1817,7 @@ router.get('/course_progress/:postId', authenticateCheck, async (req, res) => {
 
 router.post('/update_course_progress', authenticateCheck, async (req, res) => {
     try {
-        const { postId, currentPart, completedPart, partScore } = req.body;
+        const { postId, currentPart, completedPart, partScore, questionResults } = req.body;
         const userId = req.session.user_id;
         if (!userId) return res.status(401).json({ success: false, error: 'Not authenticated' });
         let progress = await CourseProgress.findOne({ where: { post_id: postId, user_id: userId } });
@@ -1801,7 +1843,7 @@ router.post('/update_course_progress', authenticateCheck, async (req, res) => {
         await progress.reload();
         // Update concept mastery when a part is completed with a score
         if (partScore !== undefined && partScore.score !== undefined && partScore.total) {
-            updateConceptMastery(userId, postId, partScore.score, partScore.total).catch(err =>
+            updateConceptMastery(userId, postId, partScore.score, partScore.total, questionResults).catch(err =>
                 console.error(`[update_course_progress] mastery update failed:`, err.message)
             );
         }
@@ -1815,7 +1857,7 @@ router.post('/update_course_progress', authenticateCheck, async (req, res) => {
 
 router.post('/submit_final_test', authenticateCheck, async (req, res) => {
     try {
-        const { postId, score, total } = req.body;
+        const { postId, score, total, questionResults } = req.body;
         const userId = req.session.user_id;
         if (!userId) return res.status(401).json({ success: false, error: 'Not authenticated' });
 
@@ -1837,7 +1879,7 @@ router.post('/submit_final_test', authenticateCheck, async (req, res) => {
             } else {
                 await LessonScores.create({ score_id: v4(), post_id: postId, user_id: userId, score, total, completed_at: new Date() });
             }
-            updateConceptMastery(userId, postId, score, total).catch(err =>
+            updateConceptMastery(userId, postId, score, total, questionResults).catch(err =>
                 console.error(`[submit_final_test] mastery update failed:`, err.message)
             );
         }
@@ -1895,7 +1937,7 @@ router.post('/assess_answer', authenticateCheck, higherLimiter, async (req, res)
 
 router.post('/submit_lesson_score', authenticateCheck, async (req, res) => {
     try {
-        const { postId, score, total } = req.body;
+        const { postId, score, total, questionResults } = req.body;
         const userId = req.session.user_id;
         if (!userId) return res.status(401).json({ success: false, error: 'Not authenticated' });
         if (!postId || score === undefined || !total) {
@@ -1917,8 +1959,8 @@ router.post('/submit_lesson_score', authenticateCheck, async (req, res) => {
             });
         }
 
-        // Update concept mastery in background (non-blocking)
-        updateConceptMastery(userId, postId, score, total).catch(err =>
+        // Update concept mastery in background (non-blocking) — per-concept if available
+        updateConceptMastery(userId, postId, score, total, questionResults).catch(err =>
             console.error(`[submit_lesson_score] mastery update failed:`, err.message)
         );
 
@@ -2265,8 +2307,8 @@ router.post('/generate_review_lesson', authenticateCheck, fileUpload.none(), sta
         const questionCount = Math.max(4, selectedContent.length * 2);
         const systemPrompt = `Generate ${questionType} questions that test a student's understanding of specific concepts. The student has already studied the material — you are creating a practice session to reinforce weak areas.
 ${NO_EMOJI_RULE}
-Quiz schema: {"type":"quiz","question_bank":[{"question":"...","options":["option text 1","option text 2","option text 3","option text 4"],"correct":0,"explanation":"..."},{"question":"...","options":["...","...","...","..."],"correct":0,"explanation":"..."},{"question":"...","options":["...","...","...","..."],"correct":0,"explanation":"..."}]} — question_bank MUST contain exactly 3 different questions testing the same concept from different angles. Options must be 4 plain strings without letter prefixes (no "A.", "B." etc.), correct is 0-based index
-Written schema: {"type":"written","question":"...","expected_answer":"..."} — expected_answer is 1-3 sentences
+Quiz schema: {"type":"quiz","question_bank":[{"question":"...","options":["option text 1","option text 2","option text 3","option text 4"],"correct":0,"explanation":"...","concepts":["concept name"]},{"question":"...","options":["...","...","...","..."],"correct":0,"explanation":"...","concepts":["concept name"]},{"question":"...","options":["...","...","...","..."],"correct":0,"explanation":"...","concepts":["concept name"]}]} — question_bank MUST contain exactly 3 different questions testing the same concept from different angles. Options must be 4 plain strings without letter prefixes (no "A.", "B." etc.), correct is 0-based index. "concepts" must list 1-2 specific concepts this question tests
+Written schema: {"type":"written","question":"...","expected_answer":"...","concepts":["concept name"]} — expected_answer is 1-3 sentences. "concepts" must list 1-2 specific concepts this question tests
 Questions should test deeper understanding — apply concepts to new scenarios, ask "why" or "what would happen if", test common misconceptions. Do NOT just ask for definitions. All questions must ONLY use information from the lesson content.
 Return JSON: {"title":"...","questions":[...]}`;
 
