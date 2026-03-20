@@ -39,7 +39,7 @@ const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
 
 const SECTION_TYPES_DOC = `Section types (JSON schemas):
 - content: {"type":"content","title":"...","body":"..."}
-- quiz: {"type":"quiz","question":"...","options":["option text 1","option text 2","option text 3","option text 4"],"correct":0,"explanation":"..."}
+- quiz: {"type":"quiz","question_bank":[{"question":"...","options":["option text 1","option text 2","option text 3","option text 4"],"correct":0,"explanation":"..."},{"question":"...","options":["option text 1","option text 2","option text 3","option text 4"],"correct":0,"explanation":"..."},{"question":"...","options":["option text 1","option text 2","option text 3","option text 4"],"correct":0,"explanation":"..."}]} — question_bank MUST contain exactly 3 different questions testing the same concept from different angles. Each question must have 4 options without letter prefixes (no "A.", "B." etc.), correct is the 0-based index
 - written: {"type":"written","question":"...","expected_answer":"..."} — focused, 1-3 sentence answers
 - chart: {"type":"chart","chart_type":"bar|line|pie","title":"...","caption":"1-2 sentence explanation of what this chart shows and why it matters in the context of the lesson.","data":[5+ objects with real data],"xKey":"name","dataKeys":["value"],"xLabel":"X axis label","yLabel":"Y axis label","source":"Source name","sourceUrl":"https://..."} — DATA INTEGRITY: identify the specific real dataset or report first, then transcribe actual values directly from it — fabricating numbers and attaching a matching source is not acceptable; use multiple dataKeys for multi-series charts when comparing across groups adds insight; always include xLabel and yLabel for bar/line; source and sourceUrl are MANDATORY.
 - diagram: {"type":"diagram","title":"...","caption":"1-2 sentence explanation of what this diagram shows and why it matters in the context of the lesson.","description":"Detailed visual spec — state: (1) the best D3 layout for this content (tree/cluster, force graph, treemap/pack, timeline, sankey, chord, sunburst, process flow, architecture, or hybrid), (2) every node/element with its exact name and a 1–2 sentence tooltip description explaining what it is or does, (3) all connections/relationships with direction and labels, (4) any quantities, dates, proportions, or annotations to include, (5) suggested colour groupings if elements fall into distinct categories","html":null} — the description must be specific enough to reconstruct every element accurately; html will be filled in automatically
@@ -67,7 +67,7 @@ const WIKIPEDIA_LINKS_RULE = `In content section body text, link key terms, peop
 
 const CONCEPTS_RULE = `Include a top-level "concepts" array listing 3-8 specific concepts taught in this lesson. Each concept must be a short, precise phrase describing a discrete piece of knowledge the learner will gain (e.g. "quadratic formula derivation", "mitochondrial ATP synthesis", "supply and demand equilibrium"). Do NOT use broad categories like "math", "biology", or "economics" — be specific to what is actually taught.`;
 
-const sectionSchemaExamples = () => `{ "type": "content", "title": "...", "body": "..." }, { "type": "image", "title": "...", "search_query": "...", "source_hint": "wikimedia|nasa|met", "alt": "...", "url": null, "caption": null }, { "type": "video", "search_query": "...", "title": "...", "alt": "...", "videoId": null }, { "type": "quiz", "question": "...", "options": ["A","B","C","D"], "correct": 0, "explanation": "..." }`;
+const sectionSchemaExamples = () => `{ "type": "content", "title": "...", "body": "..." }, { "type": "image", "title": "...", "search_query": "...", "source_hint": "wikimedia|nasa|met", "alt": "...", "url": null, "caption": null }, { "type": "video", "search_query": "...", "title": "...", "alt": "...", "videoId": null }, { "type": "quiz", "question_bank": [{"question":"...","options":["...","...","...","..."],"correct":0,"explanation":"..."},{"question":"...","options":["...","...","...","..."],"correct":0,"explanation":"..."},{"question":"...","options":["...","...","...","..."],"correct":0,"explanation":"..."}] }`;
 
 // ============================================================
 // Shared helpers
@@ -507,14 +507,14 @@ const generateFinalTestBackground = (postId, courseTitle, partCount, includeQuiz
             else if (includeWritten) rule = 'Only written response questions — no multiple choice';
             const systemPrompt = `Generate a JSON final test for an educational course. ${difficulty} difficulty. ${rule}. Return ONLY this JSON: {"title":"Final Test","sections":[...]}.
 Sections must use EXACTLY these schemas:
-- quiz: {"type":"quiz","question":"...","options":["option text 1","option text 2","option text 3","option text 4"],"correct":0,"explanation":"..."} — options must be an array of 4 plain strings without letter prefixes (no "A.", "B." etc.), correct is the 0-based index of the right answer
+- quiz: {"type":"quiz","question_bank":[{"question":"...","options":["option text 1","option text 2","option text 3","option text 4"],"correct":0,"explanation":"..."},{"question":"...","options":["...","...","...","..."],"correct":0,"explanation":"..."},{"question":"...","options":["...","...","...","..."],"correct":0,"explanation":"..."}]} — question_bank MUST contain exactly 3 different questions testing the same concept from different angles. Options must be 4 plain strings without letter prefixes (no "A.", "B." etc.), correct is 0-based index
 - written: {"type":"written","question":"...","expected_answer":"..."} — expected_answer is 1-3 sentences
-No other section types allowed. No content sections.
+No other section types allowed. No content sections. All questions must ONLY reference material covered in the course.
 ${NO_EMOJI_RULE}`;
             const userPrompt = `Final test for the course "${courseTitle}". ${questionCount} questions covering all parts of the course.
 {"title":"Final Test","sections":[<${questionCount} ${finalTestType} questions>]}`;
 
-            const tokenBudget = questionCount * 150 + 300;
+            const tokenBudget = questionCount * 450 + 300; // 3 questions per bank × ~150 tokens each
             const completion = await grok.chat.completions.create({
                 model: 'grok-4-1-fast-non-reasoning',
                 max_tokens: tokenBudget,
@@ -908,16 +908,16 @@ const LESSON_LENGTH_MAP = { Short: 3, Medium: 5, Long: 8 };
 const SECTION_LENGTH_MAP = { Short: '1-2 short paragraphs (2-3 sentences each)', Medium: '1-2 paragraphs (3-4 sentences each)', Long: '2-3 paragraphs (3-4 sentences each)' };
 const COURSE_LENGTH_MAP = { Short: 3, Medium: 5, Long: 8 };
 
-// Per-section token cost covers: content body text (the expensive part) + quiz (~75 tokens) + amortised visual overhead
-// Content body: ~300-850 tokens depending on detail; quiz JSON is cheap (~75 tokens)
-const TOKENS_PER_SECTION = { Short: 420, Medium: 650, Long: 980 };
+// Per-section token cost covers: content body text + quiz bank (3 questions × ~75 tokens = ~225) + amortised visual overhead
+// Content body: ~300-850 tokens depending on detail
+const TOKENS_PER_SECTION = { Short: 570, Medium: 800, Long: 1130 };
 
 /** Estimate a right-sized max_tokens budget for the generation. */
 const estimateTokenBudget = (sectionCount, sectionLength, partCount) => {
     const perSection = TOKENS_PER_SECTION[sectionLength] || 650;
     if (partCount > 0) {
         // Course: (sections × cost) per part × parts + final test questions + overhead
-        const finalTestTokens = (partCount + 2) * 75; // quiz = question + 4 options + explanation, ~75 tokens
+        const finalTestTokens = (partCount + 2) * 225; // quiz bank = 3 questions × ~75 tokens each
         const base = (sectionCount * perSection * partCount) + finalTestTokens + 1000;
         return Math.min(Math.ceil(base * 1.5), 65536);
     }
@@ -1212,7 +1212,7 @@ router.post('/generate_lesson', authenticateCheck, fileUpload.single('attachment
             quizWrittenRule = `- Do NOT include any quiz or written response questions`;
         }
         if (includeQuiz || includeWritten) quizWrittenRule += '\n- Quiz and written questions must ONLY test knowledge explicitly taught in sections that appear BEFORE the question — never reference concepts from later sections or content not yet covered';
-        if (includeQuiz) quizWrittenRule += '\n- Quiz questions should test deeper understanding, not just recall of the immediately preceding paragraph. Good quizzes apply concepts to new scenarios, ask "why" or "what would happen if", require combining ideas from multiple earlier sections, or test common misconceptions. Each quiz must have exactly one correct answer and three plausible distractors that reflect realistic misunderstandings — not obviously wrong answers';
+        if (includeQuiz) quizWrittenRule += '\n- Each quiz section must contain a question_bank of exactly 3 different questions testing the same concept from different angles. All 3 questions must ONLY use information from preceding content sections. Each question must have exactly one correct answer and three plausible distractors that reflect realistic misunderstandings. Questions should test deeper understanding — apply concepts to new scenarios, ask "why" or "what would happen if", require combining ideas, or test common misconceptions';
         if (!includeCharts) quizWrittenRule += '\n- Do NOT include any chart, diagram, or image sections';
         if (!includeVideo) quizWrittenRule += '\n- Do NOT include any video sections';
         if (!includeInteractive) quizWrittenRule += '\n- Do NOT include any interactive sections';
@@ -1752,12 +1752,8 @@ router.get('/course_progress/:postId', authenticateCheck, async (req, res) => {
     try {
         const { postId } = req.params;
         const userId = req.session.user_id;
-        console.log(`[course_progress GET] postId=${postId} userId=${userId}`);
         if (!userId) return res.status(401).json({ success: false, error: 'Not authenticated' });
-
         let progress = await CourseProgress.findOne({ where: { post_id: postId, user_id: userId } });
-        console.log(`[course_progress GET] found existing progress:`, progress ? `current_part=${progress.current_part} completed_parts=${JSON.stringify(progress.completed_parts)}` : 'null (creating new)');
-
         if (!progress) {
             progress = await CourseProgress.create({
                 progress_id: v4(),
@@ -1769,9 +1765,7 @@ router.get('/course_progress/:postId', authenticateCheck, async (req, res) => {
                 final_test_score: null,
                 is_completed: false
             });
-            console.log(`[course_progress GET] created new progress row, progress_id=${progress.progress_id}`);
         }
-
         res.json({ success: true, progress });
     } catch (error) {
         console.error(new Date().toISOString(), '/course_progress error:', error);
@@ -1783,19 +1777,13 @@ router.post('/update_course_progress', authenticateCheck, async (req, res) => {
     try {
         const { postId, currentPart, completedPart, partScore } = req.body;
         const userId = req.session.user_id;
-        console.log(`[update_course_progress] postId=${postId} userId=${userId} currentPart=${currentPart} completedPart=${completedPart} partScore=${JSON.stringify(partScore)}`);
         if (!userId) return res.status(401).json({ success: false, error: 'Not authenticated' });
-
         let progress = await CourseProgress.findOne({ where: { post_id: postId, user_id: userId } });
         if (!progress) {
-            console.log(`[update_course_progress] ERROR: no progress row found`);
             return res.status(404).json({ success: false, error: 'Progress not found' });
         }
-        console.log(`[update_course_progress] before update: current_part=${progress.current_part} completed_parts=${JSON.stringify(progress.completed_parts)}`);
-
         const updates = {};
         if (currentPart !== undefined) updates.current_part = currentPart;
-
         if (completedPart !== undefined) {
             const completedParts = Array.isArray(progress.completed_parts) ? [...progress.completed_parts] : [];
             if (!completedParts.includes(completedPart)) {
@@ -1803,27 +1791,20 @@ router.post('/update_course_progress', authenticateCheck, async (req, res) => {
             }
             updates.completed_parts = completedParts;
         }
-
         if (partScore !== undefined && completedPart !== undefined) {
             const partScores = typeof progress.part_scores === 'object' && progress.part_scores !== null ? { ...progress.part_scores } : {};
             partScores[String(completedPart)] = partScore;
             updates.part_scores = partScores;
         }
-
-        console.log(`[update_course_progress] applying updates:`, JSON.stringify(updates));
         await progress.update(updates);
-
         // Verify it was saved
         await progress.reload();
-        console.log(`[update_course_progress] after save: current_part=${progress.current_part} completed_parts=${JSON.stringify(progress.completed_parts)}`);
-
         // Update concept mastery when a part is completed with a score
         if (partScore !== undefined && partScore.score !== undefined && partScore.total) {
             updateConceptMastery(userId, postId, partScore.score, partScore.total).catch(err =>
                 console.error(`[update_course_progress] mastery update failed:`, err.message)
             );
         }
-
         res.json({ success: true, progress });
     } catch (error) {
         console.error(new Date().toISOString(), '/update_course_progress error:', error);
@@ -2284,9 +2265,9 @@ router.post('/generate_review_lesson', authenticateCheck, fileUpload.none(), sta
         const questionCount = Math.max(4, selectedContent.length * 2);
         const systemPrompt = `Generate ${questionType} questions that test a student's understanding of specific concepts. The student has already studied the material — you are creating a practice session to reinforce weak areas.
 ${NO_EMOJI_RULE}
-Quiz schema: {"type":"quiz","question":"...","options":["option text 1","option text 2","option text 3","option text 4"],"correct":0,"explanation":"..."} — options must be 4 plain strings without letter prefixes (no "A.", "B." etc.), correct is 0-based index
+Quiz schema: {"type":"quiz","question_bank":[{"question":"...","options":["option text 1","option text 2","option text 3","option text 4"],"correct":0,"explanation":"..."},{"question":"...","options":["...","...","...","..."],"correct":0,"explanation":"..."},{"question":"...","options":["...","...","...","..."],"correct":0,"explanation":"..."}]} — question_bank MUST contain exactly 3 different questions testing the same concept from different angles. Options must be 4 plain strings without letter prefixes (no "A.", "B." etc.), correct is 0-based index
 Written schema: {"type":"written","question":"...","expected_answer":"..."} — expected_answer is 1-3 sentences
-Questions should test deeper understanding — apply concepts to new scenarios, ask "why" or "what would happen if", test common misconceptions. Do NOT just ask for definitions.
+Questions should test deeper understanding — apply concepts to new scenarios, ask "why" or "what would happen if", test common misconceptions. Do NOT just ask for definitions. All questions must ONLY use information from the lesson content.
 Return JSON: {"title":"...","questions":[...]}`;
 
         const userPrompt = `The student is WEAK on: ${weakList}

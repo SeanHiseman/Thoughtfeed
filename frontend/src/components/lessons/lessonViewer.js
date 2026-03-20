@@ -151,33 +151,64 @@ const SourcesList = ({ sources }) => {
 
 const SectionRenderer = ({ sections, lessonTitle, answers, setAnswers, writtenAnswers, setWrittenAnswers, assessments, setAssessments, assessing, setAssessing, score, setScore, user }) => {
 
-    // Normalise quiz sections: correct index to number, options to strings, shuffle option order (once)
+    // Track attempt number — increments when answers are fully cleared (redo)
+    const [attemptKey, setAttemptKey] = useState(0);
+    const prevAnswersEmpty = useRef(Object.keys(answers).length === 0);
+    useEffect(() => {
+        const isEmpty = Object.keys(answers).length === 0;
+        if (isEmpty && !prevAnswersEmpty.current) {
+            // Answers were just cleared — new attempt
+            setAttemptKey(k => k + 1);
+        }
+        prevAnswersEmpty.current = isEmpty;
+    }, [answers]);
+
+    // Normalise quiz sections: pick question from bank, shuffle options (once per attempt)
     const shuffledRef = useRef(null);
+    const attemptRef = useRef(attemptKey);
     const displaySections = useMemo(() => {
+        const isNewAttempt = attemptKey !== attemptRef.current;
+        attemptRef.current = attemptKey;
+
+        const stripPrefix = (str) => str.replace(/^[A-Da-d][.)]\s*/, '');
+        const normalizeOptions = (opts) => Array.isArray(opts)
+            ? opts.map(o => stripPrefix(typeof o === 'string' ? o : (o?.text || o?.label || JSON.stringify(o))))
+            : [];
+
         const processed = sections.map((s, idx) => {
             if (s.type !== 'quiz') return s;
-            const correctIdx = Number(s.correct);
-            const stripPrefix = (str) => str.replace(/^[A-Da-d][.)]\s*/, '');
-            const options = Array.isArray(s.options)
-                ? s.options.map(o => stripPrefix(typeof o === 'string' ? o : (o?.text || o?.label || JSON.stringify(o))))
-                : [];
-            const validCorrect = !isNaN(correctIdx) && correctIdx >= 0 && correctIdx < options.length ? correctIdx : 0;
-            const correctText = options[validCorrect];
-            // Reuse previous shuffle if available for this section
-            if (shuffledRef.current?.[idx]?.question === s.question) {
+
+            // Reuse cached version if same section and not a new attempt
+            if (!isNewAttempt && shuffledRef.current?.[idx]?.type === 'quiz' && shuffledRef.current[idx]._srcIdx === idx) {
                 return shuffledRef.current[idx];
             }
+
+            // Pick a question: from question_bank (new format) or single question (legacy)
+            let picked;
+            if (Array.isArray(s.question_bank) && s.question_bank.length > 0) {
+                picked = s.question_bank[Math.floor(Math.random() * s.question_bank.length)];
+            } else {
+                // Legacy single-question format
+                picked = { question: s.question, options: s.options, correct: s.correct, explanation: s.explanation };
+            }
+
+            const options = normalizeOptions(picked.options);
+            const correctIdx = Number(picked.correct);
+            const validCorrect = !isNaN(correctIdx) && correctIdx >= 0 && correctIdx < options.length ? correctIdx : 0;
+            const correctText = options[validCorrect];
+
             // Fisher-Yates shuffle so correct answer isn't always in the same position
             const shuffled = [...options];
             for (let i = shuffled.length - 1; i > 0; i--) {
                 const j = Math.floor(Math.random() * (i + 1));
                 [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
             }
-            return { ...s, options: shuffled, correct: shuffled.indexOf(correctText) };
+            return { ...s, question: picked.question, explanation: picked.explanation, options: shuffled, correct: shuffled.indexOf(correctText), _srcIdx: idx };
         });
         shuffledRef.current = processed;
         return processed;
-    }, [sections]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [sections, attemptKey]);
 
     const handleAnswer = useCallback((sectionIdx, optionIdx) => {
         if (answers[sectionIdx] !== undefined) return;
