@@ -4,7 +4,7 @@ import ChannelList from '../../components/channels/channelList';
 import ChatChannel from '../../components/channels/chatChannel';
 import ConfirmModal from '../../components/modals/confirmModal';
 import ContentForm from '../../components/content/contentForm';
-import { FaCog, FaEdit, FaFolder, FaFolderOpen, FaGraduationCap, FaMinus, FaPlus, FaRegWindowClose, FaSave, FaSitemap, FaTrash } from 'react-icons/fa';
+import { FaCog, FaDumbbell, FaEdit, FaFolder, FaFolderOpen, FaGraduationCap, FaMinus, FaPlus, FaRegWindowClose, FaSave, FaSitemap, FaTrash } from 'react-icons/fa';
 import LessonCreationModal from '../../components/lessons/lessonCreationModal';
 import { FormatNumber } from '../../functions/formatNumber';
 import FollowerChangeButton from '../../components/followerChangeButton';
@@ -77,6 +77,7 @@ const FeedHome = () => {
     const { rightClasses, updateFeeds, closeDrawers, mobileOpen } = useOutletContext();
     const [showChannelForm, setShowChannelForm] = useState(false);
     const [showLessonModal, setShowLessonModal] = useState(false);
+    const [practiceLoading, setPracticeLoading] = useState(false);
     const [knowledgeGraphs, setKnowledgeGraphs] = useState(null);
     const [showKnowledgeGraph, setShowKnowledgeGraph] = useState(false);
     const [topicGraphLoading, setTopicGraphLoading] = useState(false);
@@ -628,6 +629,28 @@ const FeedHome = () => {
         setShowKnowledgeGraph(prev => !prev);
     };
 
+    const generatePractice = async () => {
+        if (!feed?.feed_id || !channelRender?.channel_id) return;
+        setPracticeLoading(true);
+        try {
+            const res = await api.post('/generate_review_lesson', {
+                feed_id: feed.feed_id,
+                channel_id: channelRender.channel_id
+            });
+            if (res.data?.success) {
+                const prefix = urlPrefix || (feed?.is_group ? 'g' : 'u');
+                const fName = res.data.feed_name || feed_name;
+                const cName = res.data.channel_name || channel_name;
+                navigate(`/${prefix}/${fName}/${cName}/${res.data.post_id}`);
+            }
+        } catch (error) {
+            setFeedErrorMessage(error.response?.data?.error || 'Failed to create practice session');
+            setTimeout(() => setFeedErrorMessage(''), 5000);
+        } finally {
+            setPracticeLoading(false);
+        }
+    };
+
     //Toggles display of create channel form after button is pressed
     const toggleChannelForm = () => {
         setShowChannelForm((prev) => {
@@ -1032,6 +1055,11 @@ const FeedHome = () => {
                                 <FaSitemap /><p className="icon-text">{topicGraphLoading ? 'Generating...' : 'Generate Knowledge Graph'}</p>
                             </button>
                         )
+                    )}
+                    {feed?.is_group && isAuthenticated && channelRender && channel_name !== 'Main' && (
+                        <button className="small-icon" onClick={generatePractice} disabled={practiceLoading} title="Practice weak areas in this topic">
+                            <FaDumbbell /><p className="icon-text">{practiceLoading ? 'Building...' : 'Practice'}</p>
+                        </button>
                     )}
                     {feed?.feed_id && (
                         <ChannelList canReorder={isAdmin} channels={channels} feedId={feed?.feed_id} feedName={feed?.feed_name} isChat={false} isGroup={feed?.is_group} setChannels={setChannels} setKnowledgeGraphs={setKnowledgeGraphs} />

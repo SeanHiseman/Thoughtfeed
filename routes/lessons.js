@@ -5,7 +5,7 @@ import dotenv from 'dotenv';
 import { fileURLToPath } from 'url';
 import fs from 'fs';
 import { GenerateFileName } from '../functions/media_handling/generateFileName.js';
-import { CourseProgress, Feeds, FeedChannels, Posts, Users } from '../models/relationships.js';
+import { Concepts, CourseProgress, Feeds, FeedChannels, LessonConcepts, LessonScores, Posts, UserConceptMastery, Users } from '../models/relationships.js';
 import multer from 'multer';
 import path from 'path';
 import { createRequire } from 'module';
@@ -39,7 +39,7 @@ const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
 
 const SECTION_TYPES_DOC = `Section types (JSON schemas):
 - content: {"type":"content","title":"...","body":"..."}
-- quiz: {"type":"quiz","question":"...","options":["A","B","C","D"],"correct":0,"explanation":"..."}
+- quiz: {"type":"quiz","question":"...","options":["option text 1","option text 2","option text 3","option text 4"],"correct":0,"explanation":"..."}
 - written: {"type":"written","question":"...","expected_answer":"..."} — focused, 1-3 sentence answers
 - chart: {"type":"chart","chart_type":"bar|line|pie","title":"...","caption":"1-2 sentence explanation of what this chart shows and why it matters in the context of the lesson.","data":[5+ objects with real data],"xKey":"name","dataKeys":["value"],"xLabel":"X axis label","yLabel":"Y axis label","source":"Source name","sourceUrl":"https://..."} — DATA INTEGRITY: identify the specific real dataset or report first, then transcribe actual values directly from it — fabricating numbers and attaching a matching source is not acceptable; use multiple dataKeys for multi-series charts when comparing across groups adds insight; always include xLabel and yLabel for bar/line; source and sourceUrl are MANDATORY.
 - diagram: {"type":"diagram","title":"...","caption":"1-2 sentence explanation of what this diagram shows and why it matters in the context of the lesson.","description":"Detailed visual spec — state: (1) the best D3 layout for this content (tree/cluster, force graph, treemap/pack, timeline, sankey, chord, sunburst, process flow, architecture, or hybrid), (2) every node/element with its exact name and a 1–2 sentence tooltip description explaining what it is or does, (3) all connections/relationships with direction and labels, (4) any quantities, dates, proportions, or annotations to include, (5) suggested colour groupings if elements fall into distinct categories","html":null} — the description must be specific enough to reconstruct every element accurately; html will be filled in automatically
@@ -64,6 +64,8 @@ const NO_EMOJI_RULE = `Never use emojis anywhere — not in titles, body text, l
 const LATEX_RULE = `Only use LaTeX if the topic genuinely involves mathematical or scientific notation (e.g. physics, chemistry, mathematics, engineering). For all other subjects (history, cooking, driving, language, arts, business, etc.) write everything in plain text — no LaTeX, no formulas. When LaTeX is required, ALL mathematical notation MUST use LaTeX delimiters — never write math as plain text. Use $...$ for inline expressions (fractions, roots, subscripts, superscripts, Greek letters, operators, e.g. $\\frac{1}{\\sqrt{d_k}}$) and $$...$$ for standalone block equations. Every formula, variable with a subscript/superscript, or symbolic expression must be wrapped in the appropriate delimiter.`;
 
 const WIKIPEDIA_LINKS_RULE = `In content section body text, link key terms, people, places, and concepts to their Wikipedia articles using [text](https://en.wikipedia.org/wiki/Article_Title) format. Include 3-6 such links per content section for the most important concepts that have Wikipedia articles. Use exact Wikipedia article titles in the URL (underscores for spaces, correct capitalisation). Only link the first occurrence of each term. Do not link generic words.`;
+
+const CONCEPTS_RULE = `Include a top-level "concepts" array listing 3-8 specific concepts taught in this lesson. Each concept must be a short, precise phrase describing a discrete piece of knowledge the learner will gain (e.g. "quadratic formula derivation", "mitochondrial ATP synthesis", "supply and demand equilibrium"). Do NOT use broad categories like "math", "biology", or "economics" — be specific to what is actually taught.`;
 
 const sectionSchemaExamples = () => `{ "type": "content", "title": "...", "body": "..." }, { "type": "image", "title": "...", "search_query": "...", "source_hint": "wikimedia|nasa|met", "alt": "...", "url": null, "caption": null }, { "type": "video", "search_query": "...", "title": "...", "alt": "...", "videoId": null }, { "type": "quiz", "question": "...", "options": ["A","B","C","D"], "correct": 0, "explanation": "..." }`;
 
@@ -96,6 +98,118 @@ const shuffleQuizOptions = (lesson) => {
     }
     if (lesson.final_test?.sections) shuffle(lesson.final_test.sections);
     return lesson;
+};
+
+// ============================================================
+// Concept mastery helpers
+// ============================================================
+
+const conceptSlug = (name) => name.toLowerCase().trim().replace(/\s+/g, ' ');
+
+/** Extract concepts from lesson content via a quick AI call when Grok didn't include them. */
+const extractConceptsFallback = async (lessonContent) => {
+    try {
+        const title = lessonContent.title || '';
+        const sectionTitles = (lessonContent.sections || [])
+            .filter(s => s.type === 'content')
+            .map(s => s.title)
+            .join(', ');
+        const completion = await grok.chat.completions.create({
+            model: 'grok-4-1-fast-non-reasoning',
+            max_tokens: 256,
+            response_format: { type: 'json_object' },
+            messages: [
+                { role: 'system', content: 'Extract 3-8 specific concepts taught in this lesson. Return JSON: {"concepts":["concept 1","concept 2",...]}. Each concept must be a precise phrase (e.g. "quadratic formula derivation"), not a broad category.' },
+                { role: 'user', content: `Lesson: "${title}". Sections: ${sectionTitles}` }
+            ]
+        });
+        const parsed = JSON.parse(completion.choices[0].message.content.trim());
+        return Array.isArray(parsed.concepts) ? parsed.concepts : [];
+    } catch (err) {
+        console.error(`[concepts] Fallback extraction failed:`, err.message);
+        return [];
+    }
+};
+
+/** Extract concepts from lesson JSON and persist to DB. Runs in background after response. */
+const extractAndStoreConceptsBackground = (postId, lessonContent, channelId) => {
+    (async () => {
+        try {
+            let concepts = lessonContent.concepts;
+            if (!Array.isArray(concepts) || !concepts.length) {
+                console.log(`[concepts] No concepts array in lesson ${postId}, using fallback extraction`);
+                concepts = await extractConceptsFallback(lessonContent);
+                if (!concepts.length) {
+                    console.log(`[concepts] Fallback also returned no concepts for ${postId}`);
+                    return;
+                }
+            }
+            for (const name of concepts) {
+                if (!name || typeof name !== 'string') continue;
+                const slug = conceptSlug(name);
+                const [concept] = await Concepts.findOrCreate({
+                    where: { slug, channel_id: channelId || null },
+                    defaults: { concept_id: v4(), name: name.trim(), slug, channel_id: channelId || null }
+                });
+                await LessonConcepts.findOrCreate({
+                    where: { post_id: postId, concept_id: concept.concept_id },
+                    defaults: { id: v4(), post_id: postId, concept_id: concept.concept_id }
+                });
+            }
+            console.log(`[concepts] Stored ${concepts.length} concepts for post ${postId}`);
+        } catch (err) {
+            console.error(`[concepts] Error storing concepts for post ${postId}:`, err.message);
+        }
+    })();
+};
+
+/** Update user_concept_mastery for all concepts linked to a lesson post.
+ *  Uses exponential moving average: new = old*0.3 + current*0.7 */
+const updateConceptMastery = async (userId, postId, score, total) => {
+    try {
+        if (!total || total <= 0) return;
+        const rawMastery = score / total;
+        const lessonConcepts = await LessonConcepts.findAll({
+            where: { post_id: postId },
+            attributes: ['concept_id'],
+            raw: true
+        });
+        if (!lessonConcepts.length) return;
+        const now = new Date();
+        for (const { concept_id } of lessonConcepts) {
+            const existing = await UserConceptMastery.findOne({
+                where: { user_id: userId, concept_id },
+                raw: false
+            });
+            if (existing) {
+                const newMastery = (existing.mastery * 0.3) + (rawMastery * 0.7);
+                await existing.update({
+                    mastery: Math.min(1, Math.max(0, newMastery)),
+                    attempts: existing.attempts + 1,
+                    last_tested_at: now
+                });
+            } else {
+                await UserConceptMastery.create({
+                    mastery_id: v4(),
+                    user_id: userId,
+                    concept_id,
+                    mastery: rawMastery,
+                    attempts: 1,
+                    last_tested_at: now
+                });
+            }
+        }
+        console.log(`[mastery] Updated mastery for ${lessonConcepts.length} concepts, user=${userId}, score=${score}/${total}`);
+    } catch (err) {
+        console.error(`[mastery] Error updating mastery for user=${userId}, post=${postId}:`, err.message);
+    }
+};
+
+/** Calculate effective mastery with exponential decay. Half-life ~23 days (lambda=0.03). */
+const calcEffectiveMastery = (mastery, lastTestedAt) => {
+    if (!lastTestedAt) return 0;
+    const daysSince = (Date.now() - new Date(lastTestedAt).getTime()) / (1000 * 60 * 60 * 24);
+    return mastery * Math.exp(-0.03 * daysSince);
 };
 
 // Score how well a candidate title matches the query keywords (0-1)
@@ -391,11 +505,16 @@ const generateFinalTestBackground = (postId, courseTitle, partCount, includeQuiz
             if (includeQuiz && includeWritten) rule = 'Include both quiz and written response questions';
             else if (includeQuiz) rule = 'Only quiz (multiple choice) questions — no written response';
             else if (includeWritten) rule = 'Only written response questions — no multiple choice';
-            const systemPrompt = `Generate a JSON final test for an educational course. ${difficulty} difficulty. ${rule}. Return ONLY this JSON: {"title":"Final Test","sections":[...]}. Sections must be quiz or written type only — no content sections.`;
+            const systemPrompt = `Generate a JSON final test for an educational course. ${difficulty} difficulty. ${rule}. Return ONLY this JSON: {"title":"Final Test","sections":[...]}.
+Sections must use EXACTLY these schemas:
+- quiz: {"type":"quiz","question":"...","options":["option text 1","option text 2","option text 3","option text 4"],"correct":0,"explanation":"..."} — options must be an array of 4 plain strings without letter prefixes (no "A.", "B." etc.), correct is the 0-based index of the right answer
+- written: {"type":"written","question":"...","expected_answer":"..."} — expected_answer is 1-3 sentences
+No other section types allowed. No content sections.
+${NO_EMOJI_RULE}`;
             const userPrompt = `Final test for the course "${courseTitle}". ${questionCount} questions covering all parts of the course.
 {"title":"Final Test","sections":[<${questionCount} ${finalTestType} questions>]}`;
 
-            const tokenBudget = questionCount * 80 + 200;
+            const tokenBudget = questionCount * 150 + 300;
             const completion = await grok.chat.completions.create({
                 model: 'grok-4-1-fast-non-reasoning',
                 max_tokens: tokenBudget,
@@ -404,7 +523,6 @@ const generateFinalTestBackground = (postId, courseTitle, partCount, includeQuiz
             });
             const parsed = JSON.parse(jsonrepair(completion.choices[0].message.content.trim()));
             if (!parsed?.sections?.length) throw new Error('Empty final test returned');
-            shuffleQuizOptions(parsed);
 
             const cur = await Posts.findByPk(postId, { attributes: ['lesson_content'] });
             if (!cur) return;
@@ -864,7 +982,6 @@ const callGrok = async (systemPrompt, userPrompt, hasMembership, imageAttachment
         }
     }
     await Promise.all(resolvePromises);
-    shuffleQuizOptions(parsed);
     return { parsed, completion };
 };
 
@@ -990,7 +1107,6 @@ const callGrokStreaming = async (systemPrompt, userPrompt, hasMembership, imageA
         }
         streamDone = true;
         const parsed = JSON.parse(jsonrepair(fullText.trim()));
-        shuffleQuizOptions(parsed);
         if (!firstPartResolved) {
             resolveFirstPart({ type: 'complete', data: { parsed, usage } });
         }
@@ -1096,6 +1212,7 @@ router.post('/generate_lesson', authenticateCheck, fileUpload.single('attachment
             quizWrittenRule = `- Do NOT include any quiz or written response questions`;
         }
         if (includeQuiz || includeWritten) quizWrittenRule += '\n- Quiz and written questions must ONLY test knowledge explicitly taught in sections that appear BEFORE the question — never reference concepts from later sections or content not yet covered';
+        if (includeQuiz) quizWrittenRule += '\n- Quiz questions should test deeper understanding, not just recall of the immediately preceding paragraph. Good quizzes apply concepts to new scenarios, ask "why" or "what would happen if", require combining ideas from multiple earlier sections, or test common misconceptions. Each quiz must have exactly one correct answer and three plausible distractors that reflect realistic misunderstandings — not obviously wrong answers';
         if (!includeCharts) quizWrittenRule += '\n- Do NOT include any chart, diagram, or image sections';
         if (!includeVideo) quizWrittenRule += '\n- Do NOT include any video sections';
         if (!includeInteractive) quizWrittenRule += '\n- Do NOT include any interactive sections';
@@ -1202,7 +1319,8 @@ router.post('/generate_lesson', authenticateCheck, fileUpload.single('attachment
         if (isCourse) {
             log(`Course mode (streaming): ${partCount} parts, ${sectionCount} sections/part, detail: ${paragraphLength}`);
 
-            const systemPrompt = `Generate educational JSON courses. ${difficulty} difficulty. Body: ${paragraphLength}, plain text, no markdown except Wikipedia links. ${quizWrittenRule}
+            const systemPrompt = `Generate educational JSON courses. The JSON response MUST include a top-level "concepts" array — this is mandatory, not optional. ${difficulty} difficulty. Body: ${paragraphLength}, plain text, no markdown except Wikipedia links. ${quizWrittenRule}
+${CONCEPTS_RULE}
 Stay strictly within the practical domain of the topic — teach only what is directly relevant and useful to the learner for that subject. Do not introduce technical depth (physics, engineering, theory) unless the topic explicitly requires it. Match the content to the real-world context of the subject.
 ${LATEX_RULE}
 ${WIKIPEDIA_LINKS_RULE}
@@ -1220,7 +1338,7 @@ You MUST follow the exact structure in the user message — do not add or remove
             const partKeys = Array.from({ length: partCount }, (_, i) => `"${i + 1}":{"title":"...","sections":[<${sectionCount} sections: mix of content, visual (image/video/diagram/chart where appropriate), quiz — LAST section MUST be takeaways>],"sources":[]}`).join(',');
             const outlineKeys = Array.from({ length: partCount }, (_, i) => `{"part_number":${i + 1},"title":"..."}`).join(',');
             const userPrompt = `Course: "${prompt}"
-{"title":"...","outline":[${outlineKeys}],"parts":{${partKeys}}}`;
+{"title":"...","outline":[${outlineKeys}],"parts":{${partKeys}},"concepts":["specific concept 1","specific concept 2","..."]}`;
 
             const courseTokenBudget = estimateTokenBudget(sectionCount, sectionLength, partCount);
             const courseModel = 'grok-4-1-fast-non-reasoning';
@@ -1401,10 +1519,13 @@ You MUST follow the exact structure in the user message — do not add or remove
                                 console.error(`[lesson_audio_bg] Course audio failed for ${postId}:`, err.message)
                             );
                         }
-                        generateLessonFlashcards(postId, content, content.title || '').catch(err =>
-                            console.error(`[lesson_flashcards_bg] Course flashcards failed for ${postId}:`, err.message)
-                        );
+                        if (sessionData.has_membership) {
+                            generateLessonFlashcards(postId, content, content.title || '').catch(err =>
+                                console.error(`[lesson_flashcards_bg] Course flashcards failed for ${postId}:`, err.message)
+                            );
+                        }
                         resolveSourcesBackground(postId, title, true);
+                        extractAndStoreConceptsBackground(postId, content, channel_id);
                     } catch (err) {
                         console.error('[generate_lesson:bg] Error:', err);
                         try {
@@ -1459,7 +1580,8 @@ You MUST follow the exact structure in the user message — do not add or remove
             const lessonModel = 'grok-4-1-fast-non-reasoning';
             log(`Using model: ${lessonModel}, sections: ${sectionCount}, detail: ${paragraphLength}`);
 
-            const systemPrompt = `Generate educational JSON lessons. ${difficulty} difficulty. Body: ${paragraphLength}, plain text, no markdown except Wikipedia links. ${quizWrittenRule}
+            const systemPrompt = `Generate educational JSON lessons. The JSON response MUST include a top-level "concepts" array — this is mandatory, not optional. ${difficulty} difficulty. Body: ${paragraphLength}, plain text, no markdown except Wikipedia links. ${quizWrittenRule}
+${CONCEPTS_RULE}
 Stay strictly within the practical domain of the topic — teach only what is directly relevant and useful to the learner for that subject. Do not introduce technical depth (physics, engineering, theory) unless the topic explicitly requires it. Match the content to the real-world context of the subject.
 ${LATEX_RULE}
 ${WIKIPEDIA_LINKS_RULE}
@@ -1473,13 +1595,13 @@ For image and video search_query fields: use 2-4 words — the most identifying 
 further_learning: include 3-5 topics the learner could explore next to deepen or broaden their understanding. Each needs a short title and a 1-2 sentence description of what it covers and why it follows naturally from this lesson.${attachmentInstruction}`;
 
             const userPrompt = `"${prompt}"
-{"title":"...","sections":[<${sectionCount} sections: mix of content, visual (image/video/diagram/chart where appropriate), quiz — LAST section MUST be takeaways>],"sources":[],"further_learning":[{"title":"...","description":"..."}]}`;
+{"title":"...","sections":[<${sectionCount} sections: mix of content, visual (image/video/diagram/chart where appropriate), quiz — LAST section MUST be takeaways>],"sources":[],"further_learning":[{"title":"...","description":"..."}],"concepts":["specific concept 1","specific concept 2","..."]}`;
 
             const lessonTokenBudget = estimateTokenBudget(sectionCount, sectionLength, 0);
             log(`Calling Grok API (budget: ${lessonTokenBudget} tokens, model: ${lessonModel})...`);
             ({ parsed: lesson, completion } = await callGrok(systemPrompt, userPrompt, hasMembership, imagePayload, lessonTokenBudget, lessonModel));
             log(`Grok API complete — input: ${completion.usage?.prompt_tokens}, output: ${completion.usage?.completion_tokens}`);
-            log(`Parsed lesson: "${lesson.title}", ${lesson.sections?.length} sections`);
+            log(`Parsed lesson: "${lesson.title}", ${lesson.sections?.length} sections, concepts: ${JSON.stringify(lesson.concepts || 'MISSING')}`);
         }
 
         clearTimeout(timeout);
@@ -1599,10 +1721,13 @@ further_learning: include 3-5 topics the learner could explore next to deepen or
                 console.error(`[lesson_audio_bg] Flat lesson audio failed for ${postId}:`, err.message)
             );
         }
-        generateLessonFlashcards(postId, lesson, lesson.title || '').catch(err =>
-            console.error(`[lesson_flashcards_bg] Flat lesson flashcards failed for ${postId}:`, err.message)
-        );
+        if (hasMembership) {
+            generateLessonFlashcards(postId, lesson, lesson.title || '').catch(err =>
+                console.error(`[lesson_flashcards_bg] Flat lesson flashcards failed for ${postId}:`, err.message)
+            );
+        }
         resolveSourcesBackground(postId, lesson.title || '', false);
+        extractAndStoreConceptsBackground(postId, lesson, channel_id);
     } catch (error) {
         clearTimeout(timeout);
         console.error(new Date().toISOString(), '/generate_lesson error:', error);
@@ -1692,6 +1817,13 @@ router.post('/update_course_progress', authenticateCheck, async (req, res) => {
         await progress.reload();
         console.log(`[update_course_progress] after save: current_part=${progress.current_part} completed_parts=${JSON.stringify(progress.completed_parts)}`);
 
+        // Update concept mastery when a part is completed with a score
+        if (partScore !== undefined && partScore.score !== undefined && partScore.total) {
+            updateConceptMastery(userId, postId, partScore.score, partScore.total).catch(err =>
+                console.error(`[update_course_progress] mastery update failed:`, err.message)
+            );
+        }
+
         res.json({ success: true, progress });
     } catch (error) {
         console.error(new Date().toISOString(), '/update_course_progress error:', error);
@@ -1715,6 +1847,19 @@ router.post('/submit_final_test', authenticateCheck, async (req, res) => {
             final_test_score: { score, total },
             is_completed: true
         });
+
+        // Save to lesson_scores and update mastery
+        if (score !== undefined && total) {
+            const existing = await LessonScores.findOne({ where: { post_id: postId, user_id: userId } });
+            if (existing) {
+                await existing.update({ score, total, completed_at: new Date() });
+            } else {
+                await LessonScores.create({ score_id: v4(), post_id: postId, user_id: userId, score, total, completed_at: new Date() });
+            }
+            updateConceptMastery(userId, postId, score, total).catch(err =>
+                console.error(`[submit_final_test] mastery update failed:`, err.message)
+            );
+        }
 
         res.json({ success: true, progress });
     } catch (error) {
@@ -1759,6 +1904,79 @@ router.post('/assess_answer', authenticateCheck, higherLimiter, async (req, res)
         res.json({ success: true, assessment });
     } catch (error) {
         console.error(new Date().toISOString(), '/assess_answer error:', error);
+        res.status(500).json({ success: false, error: error.message });
+    }
+});
+
+// ============================================================
+// Lesson score submission (flat lessons) + mastery update
+// ============================================================
+
+router.post('/submit_lesson_score', authenticateCheck, async (req, res) => {
+    try {
+        const { postId, score, total } = req.body;
+        const userId = req.session.user_id;
+        if (!userId) return res.status(401).json({ success: false, error: 'Not authenticated' });
+        if (!postId || score === undefined || !total) {
+            return res.status(400).json({ success: false, error: 'postId, score, and total are required' });
+        }
+
+        // Upsert lesson score
+        const existing = await LessonScores.findOne({ where: { post_id: postId, user_id: userId } });
+        if (existing) {
+            await existing.update({ score, total, completed_at: new Date() });
+        } else {
+            await LessonScores.create({
+                score_id: v4(),
+                post_id: postId,
+                user_id: userId,
+                score,
+                total,
+                completed_at: new Date()
+            });
+        }
+
+        // Update concept mastery in background (non-blocking)
+        updateConceptMastery(userId, postId, score, total).catch(err =>
+            console.error(`[submit_lesson_score] mastery update failed:`, err.message)
+        );
+
+        res.json({ success: true });
+    } catch (error) {
+        console.error(new Date().toISOString(), '/submit_lesson_score error:', error);
+        res.status(500).json({ success: false, error: error.message });
+    }
+});
+
+// ============================================================
+// Concept mastery endpoint (for frontend caching)
+// ============================================================
+
+router.get('/my_concept_mastery', authenticateCheck, async (req, res) => {
+    try {
+        const userId = req.session.user_id;
+        if (!userId) return res.status(401).json({ success: false, error: 'Not authenticated' });
+
+        const rows = await UserConceptMastery.findAll({
+            where: { user_id: userId },
+            include: [{ model: Concepts, as: 'concept', attributes: ['name', 'slug', 'channel_id'] }],
+            raw: false
+        });
+
+        const mastery = rows.map(r => ({
+            concept_id: r.concept_id,
+            name: r.concept?.name || '',
+            slug: r.concept?.slug || '',
+            channel_id: r.concept?.channel_id || null,
+            mastery: r.mastery,
+            effective_mastery: calcEffectiveMastery(r.mastery, r.last_tested_at),
+            attempts: r.attempts,
+            last_tested_at: r.last_tested_at
+        }));
+
+        res.json({ success: true, mastery });
+    } catch (error) {
+        console.error(new Date().toISOString(), '/my_concept_mastery error:', error);
         res.status(500).json({ success: false, error: error.message });
     }
 });
@@ -1926,6 +2144,7 @@ router.post('/lesson_flashcards/:postId', authenticateCheck, standardLimiter, as
     try {
         const { postId } = req.params;
         if (!req.session.viewer_id) return res.status(401).json({ success: false, error: 'Not authenticated' });
+        if (!req.session.has_membership) return res.status(403).json({ success: false, error: 'Membership required' });
 
         const post = await Posts.findByPk(postId, { attributes: ['post_id', 'lesson_content', 'title'] });
         if (!post) return res.status(404).json({ success: false, error: 'Post not found' });
@@ -1940,6 +2159,278 @@ router.post('/lesson_flashcards/:postId', authenticateCheck, standardLimiter, as
     } catch (error) {
         console.error('/lesson_flashcards error:', error);
         res.status(500).json({ success: false, error: error.message });
+    }
+});
+
+// ============================================================
+// Review lesson generation
+// ============================================================
+
+router.post('/generate_review_lesson', authenticateCheck, fileUpload.none(), standardLimiter, async (req, res) => {
+    try {
+        const startTime = Date.now();
+        const log = (step) => console.log(`[generate_review_lesson] ${step} — ${Date.now() - startTime}ms`);
+
+        const userId = req.session.user_id;
+        const viewerId = req.session.viewer_id;
+        if (!viewerId || !userId) return res.status(401).json({ success: false, error: 'Not authenticated' });
+
+        const { feed_id, channel_id } = req.body;
+        if (!feed_id || !channel_id) return res.status(400).json({ success: false, error: 'Feed and channel are required' });
+
+        const hasMembership = req.session.has_membership || false;
+        const timeout = setTimeout(() => {
+            if (!res.headersSent) res.status(408).json({ success: false, error: 'Request timeout' });
+        }, 120000);
+
+        // Fetch user's lesson settings
+        const user = await Users.findByPk(userId, { attributes: ['lesson_settings'] });
+        const settings = user?.lesson_settings || {};
+        const difficulty = settings.difficulty || 'Intermediate';
+        const tone = settings.tone || 'Casual';
+        const sectionLength = settings.sectionLength || 'Medium';
+        const paragraphLength = SECTION_LENGTH_MAP[sectionLength] || '2-3 paragraphs';
+        const includeQuiz = settings.includeQuiz !== false;
+        const includeWritten = settings.includeWritten !== false;
+
+        // Fetch user mastery and identify weak/strong concepts
+        const masteryRows = await UserConceptMastery.findAll({
+            where: { user_id: userId },
+            include: [{ model: Concepts, as: 'concept', attributes: ['name', 'channel_id'] }],
+            raw: false
+        });
+
+        // Optionally filter by channel_id to scope to the current topic
+        const relevantRows = channel_id
+            ? masteryRows.filter(r => r.concept?.channel_id === channel_id || !r.concept?.channel_id)
+            : masteryRows;
+
+        if (!relevantRows.length) {
+            clearTimeout(timeout);
+            return res.status(400).json({ success: false, error: 'Not enough learning history to create a review. Complete some lessons first.' });
+        }
+
+        const weakConcepts = [];
+        const strongConcepts = [];
+        for (const row of relevantRows) {
+            const effective = calcEffectiveMastery(row.mastery, row.last_tested_at);
+            const name = row.concept?.name || '';
+            if (!name) continue;
+            if (effective < 0.5) weakConcepts.push({ name, mastery: effective });
+            else if (effective >= 0.8) strongConcepts.push({ name, mastery: effective });
+        }
+
+        if (!weakConcepts.length) {
+            clearTimeout(timeout);
+            return res.status(400).json({ success: false, error: 'No weak areas identified. Keep learning and check back later.' });
+        }
+
+        log(`Found ${weakConcepts.length} weak, ${strongConcepts.length} strong concepts`);
+
+        // Find canonical lessons that teach the weak concepts — reuse their content
+        const weakConceptNames = weakConcepts.map(c => c.name);
+        const weakConceptRows = await Concepts.findAll({
+            where: { name: { [Op.in]: weakConceptNames } },
+            attributes: ['concept_id', 'name'],
+            raw: true
+        });
+        const weakConceptIds = weakConceptRows.map(c => c.concept_id);
+
+        // Find lessons that cover these concepts
+        let sourceSections = [];
+        let sourceLessons = [];
+        if (weakConceptIds.length) {
+            const lcRows = await LessonConcepts.findAll({
+                where: { concept_id: { [Op.in]: weakConceptIds } },
+                attributes: ['post_id'],
+                raw: true
+            });
+            const sourcePostIds = [...new Set(lcRows.map(r => r.post_id))].slice(0, 5); // cap at 5 source lessons
+            if (sourcePostIds.length) {
+                const sourcePosts = await Posts.findAll({
+                    where: { post_id: { [Op.in]: sourcePostIds }, is_lesson: true },
+                    attributes: ['post_id', 'title', 'lesson_content'],
+                    raw: true
+                });
+                for (const sp of sourcePosts) {
+                    const lc = typeof sp.lesson_content === 'string' ? JSON.parse(sp.lesson_content) : sp.lesson_content;
+                    if (!lc) continue;
+                    sourceLessons.push({ post_id: sp.post_id, title: sp.title || lc.title || '' });
+                    // Extract content sections from the source lesson
+                    const sections = lc.sections || (lc.parts ? Object.values(lc.parts).flatMap(p => p.sections || []) : []);
+                    for (const s of sections) {
+                        if (s.type === 'content' && s.title && s.body) {
+                            sourceSections.push({ ...s, source_lesson: sp.title || lc.title || '' });
+                        }
+                    }
+                }
+            }
+        }
+        log(`Found ${sourceSections.length} content sections from ${sourceLessons.length} source lessons`);
+
+        // Pick the most relevant content sections (up to 3)
+        const selectedContent = sourceSections.slice(0, 3);
+
+        // Build quiz generation prompt — only generate quizzes, not content
+        const weakList = weakConcepts.map(c => c.name).join(', ');
+        const strongList = strongConcepts.length ? strongConcepts.map(c => c.name).join(', ') : 'none identified yet';
+
+        const contentContext = selectedContent.map(s => `[From "${s.source_lesson}"] ${s.title}: ${s.body.slice(0, 500)}`).join('\n\n');
+
+        let questionType = 'quiz';
+        if (includeQuiz && includeWritten) questionType = 'quiz and written';
+        else if (includeWritten) questionType = 'written';
+
+        const questionCount = Math.max(4, selectedContent.length * 2);
+        const systemPrompt = `Generate ${questionType} questions that test a student's understanding of specific concepts. The student has already studied the material — you are creating a practice session to reinforce weak areas.
+${NO_EMOJI_RULE}
+Quiz schema: {"type":"quiz","question":"...","options":["option text 1","option text 2","option text 3","option text 4"],"correct":0,"explanation":"..."} — options must be 4 plain strings without letter prefixes (no "A.", "B." etc.), correct is 0-based index
+Written schema: {"type":"written","question":"...","expected_answer":"..."} — expected_answer is 1-3 sentences
+Questions should test deeper understanding — apply concepts to new scenarios, ask "why" or "what would happen if", test common misconceptions. Do NOT just ask for definitions.
+Return JSON: {"title":"...","questions":[...]}`;
+
+        const userPrompt = `The student is WEAK on: ${weakList}
+The student is STRONG on: ${strongList}
+
+Source material they studied:
+${contentContext || 'No source material available — generate questions based on the concept names.'}
+
+Generate ${questionCount} ${questionType} questions targeting the weak concepts.
+{"title":"Practice: ...","questions":[<${questionCount} questions>]}`;
+
+        log(`Generating ${questionCount} practice questions...`);
+        const quizCompletion = await grok.chat.completions.create({
+            model: 'grok-4-1-fast-non-reasoning',
+            max_tokens: questionCount * 150 + 300,
+            response_format: { type: 'json_object' },
+            messages: [
+                { role: 'system', content: systemPrompt },
+                { role: 'user', content: userPrompt }
+            ]
+        });
+        const quizParsed = JSON.parse(jsonrepair(quizCompletion.choices[0].message.content.trim()));
+        log(`Generated ${quizParsed.questions?.length || 0} questions`);
+        clearTimeout(timeout);
+
+        // Assemble the practice session: content from source lessons + new questions + takeaways
+        const practiceSections = [];
+        const questionsArr = quizParsed.questions || [];
+        let qIdx = 0;
+
+        // Interleave: content section → 1-2 questions, repeat
+        for (const content of selectedContent) {
+            practiceSections.push({
+                type: 'content',
+                title: content.title,
+                body: content.body,
+                source_lesson: content.source_lesson
+            });
+            // Add 1-2 questions after each content section
+            const questionsPerSection = Math.ceil(questionsArr.length / Math.max(selectedContent.length, 1));
+            for (let i = 0; i < questionsPerSection && qIdx < questionsArr.length; i++, qIdx++) {
+                practiceSections.push(questionsArr[qIdx]);
+            }
+        }
+        // Add any remaining questions
+        while (qIdx < questionsArr.length) {
+            practiceSections.push(questionsArr[qIdx++]);
+        }
+
+        // Add takeaways
+        practiceSections.push({
+            type: 'takeaways',
+            items: weakConcepts.slice(0, 5).map(c => {
+                const pct = Math.round(c.mastery * 100);
+                return `${c.name} — current mastery: ${pct}%`;
+            })
+        });
+
+        const lesson = {
+            title: quizParsed.title || `Practice: ${weakConcepts[0]?.name || 'Review'}`,
+            is_review: true,
+            is_practice: true,
+            difficulty,
+            section_length: paragraphLength,
+            includeQuiz,
+            includeWritten,
+            review_summary: {
+                weak_concepts: weakConcepts.map(c => c.name),
+                strong_concepts: strongConcepts.map(c => c.name),
+                focus: `Reinforcing ${weakConcepts.length} concept${weakConcepts.length > 1 ? 's' : ''} where your mastery has dropped below 50%.`
+            },
+            source_lessons: sourceLessons,
+            concepts: weakConceptNames,
+            sections: practiceSections,
+            sources: []
+        };
+
+        // Build HTML summary
+        const htmlParts = [`<h1>${lesson.title}</h1>`];
+        for (const section of practiceSections) {
+            if (section.type === 'content') {
+                htmlParts.push(`<h2>${section.title}</h2>`);
+                for (const p of section.body.split('\n\n')) htmlParts.push(`<p>${p}</p>`);
+            }
+        }
+        const finalHtml = htmlParts.join('\n');
+
+        const htmlFileName = GenerateFileName({ originalname: 'post.html' }, 'post');
+        let contentUrl;
+        const [, textBody] = await Promise.all([
+            (async () => {
+                if (process.env.NODE_ENV === 'production') {
+                    const s3Key = `posts/${htmlFileName}`;
+                    await UploadToS3(s3Key, Buffer.from(finalHtml), 'text/html');
+                    contentUrl = `https://${process.env.CLOUDFRONT_DOMAIN}/${s3Key}`;
+                } else {
+                    const localPath = path.join(postsDir, htmlFileName);
+                    fs.writeFileSync(localPath, finalHtml);
+                    contentUrl = `/media/posts/${htmlFileName}`;
+                }
+            })(),
+            contentAnalyser.extractTextBody(finalHtml)
+        ]);
+
+        const postId = v4();
+        const [,, feedRecord, channelRecord] = await Promise.all([
+            Posts.create({
+                post_id: postId,
+                feed_id,
+                channel_id,
+                poster_id: viewerId,
+                title: lesson.title,
+                content: contentUrl,
+                text_body: textBody,
+                is_lesson: true,
+                is_private: true,
+                lesson_content: lesson,
+                rank_hotness: 0.1,
+                boost_amount: 1.0
+            }),
+            Promise.all([
+                Feeds.increment('post_count', { by: 1, where: { feed_id } }),
+                FeedChannels.increment('post_count', { by: 1, where: { channel_id } }),
+                viewerId !== feed_id ? Feeds.increment('post_count', { by: 1, where: { feed_id: viewerId } }) : null,
+                trackUsage(completion, req.session)
+            ]),
+            Feeds.findByPk(feed_id, { attributes: ['feed_name'] }),
+            FeedChannels.findByPk(channel_id, { attributes: ['channel_name'] })
+        ]);
+        log(`Post created: ${postId}`);
+
+        res.status(201).json({
+            success: true,
+            post_id: postId,
+            feed_name: feedRecord?.feed_name,
+            channel_name: channelRecord?.channel_name
+        });
+
+        extractAndStoreConceptsBackground(postId, lesson, channel_id);
+    } catch (error) {
+        console.error(new Date().toISOString(), '/generate_review_lesson error:', error);
+        if (!res.headersSent) {
+            res.status(500).json({ success: false, error: error.message });
+        }
     }
 });
 

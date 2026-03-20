@@ -13,9 +13,10 @@ import '../../css/lessonViewer.css';
 
 // Renders a string that may contain LaTeX: \(...\) inline, \[...\] block, $...$ inline, $$...$$ block
 const MathText = ({ text }) => {
-    if (!text) return null;
+    if (!text && text !== 0) return null;
+    const str = typeof text === 'string' ? text : String(text);
     // Split on all LaTeX delimiters — capture groups preserve the delimiters
-    const parts = text.split(/(\\\[[\s\S]*?\\\]|\\\([\s\S]*?\\\)|\$\$[\s\S]*?\$\$|\$[^$\n]+?\$)/g);
+    const parts = str.split(/(\\\[[\s\S]*?\\\]|\\\([\s\S]*?\\\)|\$\$[\s\S]*?\$\$|\$[^$\n]+?\$)/g);
     return (
         <>
             {parts.map((part, i) => {
@@ -150,13 +151,33 @@ const SourcesList = ({ sources }) => {
 
 const SectionRenderer = ({ sections, lessonTitle, answers, setAnswers, writtenAnswers, setWrittenAnswers, assessments, setAssessments, assessing, setAssessing, score, setScore, user }) => {
 
-    // Normalise correct to a number in case the model emits it as a string.
-    const displaySections = useMemo(() => sections.map(s => {
-        if (s.type !== 'quiz') return s;
-        const correctIdx = Number(s.correct);
-        if (isNaN(correctIdx) || correctIdx === s.correct) return s;
-        return { ...s, correct: correctIdx };
-    }), [sections]);
+    // Normalise quiz sections: correct index to number, options to strings, shuffle option order (once)
+    const shuffledRef = useRef(null);
+    const displaySections = useMemo(() => {
+        const processed = sections.map((s, idx) => {
+            if (s.type !== 'quiz') return s;
+            const correctIdx = Number(s.correct);
+            const stripPrefix = (str) => str.replace(/^[A-Da-d][.)]\s*/, '');
+            const options = Array.isArray(s.options)
+                ? s.options.map(o => stripPrefix(typeof o === 'string' ? o : (o?.text || o?.label || JSON.stringify(o))))
+                : [];
+            const validCorrect = !isNaN(correctIdx) && correctIdx >= 0 && correctIdx < options.length ? correctIdx : 0;
+            const correctText = options[validCorrect];
+            // Reuse previous shuffle if available for this section
+            if (shuffledRef.current?.[idx]?.question === s.question) {
+                return shuffledRef.current[idx];
+            }
+            // Fisher-Yates shuffle so correct answer isn't always in the same position
+            const shuffled = [...options];
+            for (let i = shuffled.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+            }
+            return { ...s, options: shuffled, correct: shuffled.indexOf(correctText) };
+        });
+        shuffledRef.current = processed;
+        return processed;
+    }, [sections]);
 
     const handleAnswer = useCallback((sectionIdx, optionIdx) => {
         if (answers[sectionIdx] !== undefined) return;
@@ -670,14 +691,27 @@ const AudioPlayer = ({ postId, user, existingAudioUrl, existingTranscript, autoG
 };
 
 const FlashcardsModal = ({ postId, user, onClose, initialFlashcards }) => {
+    const { viewer } = useContext(AuthContext) || {};
     const [flashcards, setFlashcards] = useState(initialFlashcards?.length ? initialFlashcards : []);
-    const [status, setStatus] = useState(initialFlashcards?.length ? 'ready' : 'loading');
+    const [status, setStatus] = useState(initialFlashcards?.length ? 'ready' : 'idle');
     const [index, setIndex] = useState(0);
     const [flipped, setFlipped] = useState(false);
     const pollAttemptsRef = useRef(0);
+    const triggeredRef = useRef(false);
 
+    // On mount: if member and no flashcards, trigger generation then poll
     useEffect(() => {
-        if (flashcards.length) return; // already have them
+        if (flashcards.length || !user?.has_membership || triggeredRef.current) return;
+        triggeredRef.current = true;
+        setStatus('loading');
+        // Trigger on-demand generation
+        fetch(`/api/lesson_flashcards/${postId}`, { method: 'POST', credentials: 'include' }).catch(() => {});
+    }, [postId, flashcards.length, user?.has_membership]);
+
+    // Poll for flashcards while loading
+    useEffect(() => {
+        if (status !== 'loading' || !user?.has_membership) return;
+        if (flashcards.length) { setStatus('ready'); return; }
         const interval = setInterval(async () => {
             pollAttemptsRef.current += 1;
             try {
@@ -696,7 +730,7 @@ const FlashcardsModal = ({ postId, user, onClose, initialFlashcards }) => {
             }
         }, 5000);
         return () => clearInterval(interval);
-    }, [postId, flashcards.length]);
+    }, [status, postId, flashcards.length, user?.has_membership]);
 
     const exportCsv = () => {
         const rows = flashcards.map(f => `"${f.term.replace(/"/g, '""')}","${f.definition.replace(/"/g, '""')}"`);
@@ -722,7 +756,17 @@ const FlashcardsModal = ({ postId, user, onClose, initialFlashcards }) => {
                     </div>
                 </div>
 
-                {status === 'loading' ? (
+                {!user ? (
+                    <div className="lesson-feature-gate">
+                        <FaLock className="lesson-gate-lock-icon" />
+                        <p>Sign in to use Flashcards</p>
+                    </div>
+                ) : !user.has_membership ? (
+                    <div className="lesson-feature-gate">
+                        <FaLock className="lesson-gate-lock-icon" />
+                        <span>Get <Link to={`/settings/${viewer?.feed_name}/membership`}>membership</Link> to access Flashcards</span>
+                    </div>
+                ) : status === 'loading' ? (
                     <div className="lesson-flashcards-loading">
                         <div className="lesson-audio-spinner" />
                         <span>Creating flashcards...</span>
@@ -824,6 +868,28 @@ const LessonContent = ({ lessonContent, postId, channelId, feedId, initialChatMe
     const [showResults, setShowResults] = useState(false);
     const [showAudio, setShowAudio] = useState(false);
     const [showFlashcards, setShowFlashcards] = useState(false);
+    const [practiceLoading, setPracticeLoading] = useState(false);
+    const [practiceError, setPracticeError] = useState('');
+
+    const handlePractice = async () => {
+        if (!feedId || !channelId) return;
+        setPracticeLoading(true);
+        setPracticeError('');
+        try {
+            const res = await api.post('/generate_review_lesson', {
+                feed_id: feedId,
+                channel_id: channelId
+            });
+            if (res.data?.success) {
+                const baseUrl = '/' + window.location.pathname.split('/').slice(1, 4).join('/');
+                navigate(`${baseUrl}/${res.data.post_id}`);
+            }
+        } catch (err) {
+            setPracticeError(err.response?.data?.error || 'Could not create practice session');
+        } finally {
+            setPracticeLoading(false);
+        }
+    };
 
     // Course state
     const isCourse = lessonContent?.is_course === true;
@@ -958,6 +1024,17 @@ const LessonContent = ({ lessonContent, postId, channelId, feedId, initialChatMe
     const requiredQuizzes = sections.filter(s => s.type === 'quiz').length;
     const requiredAnswered = sections.reduce((count, s, idx) => count + (s.type === 'quiz' && answers[idx] !== undefined ? 1 : 0), 0);
     const allAnswered = requiredQuizzes === 0 || requiredAnswered === requiredQuizzes;
+    const scoreSubmittedRef = useRef(false);
+
+    // Submit flat lesson score when all quizzes are answered
+    useEffect(() => {
+        if (!isCourse && allAnswered && requiredQuizzes > 0 && postId && !scoreSubmittedRef.current) {
+            scoreSubmittedRef.current = true;
+            api.post('/submit_lesson_score', { postId, score, total: requiredQuizzes }).catch(err =>
+                console.error('Failed to submit lesson score:', err)
+            );
+        }
+    }, [allAnswered, isCourse, postId, requiredQuizzes, score]);
 
     const handleRedo = () => {
         setAnswers({});
@@ -965,6 +1042,7 @@ const LessonContent = ({ lessonContent, postId, channelId, feedId, initialChatMe
         setAssessments({});
         setScore(0);
         setShowResults(false);
+        scoreSubmittedRef.current = false;
     };
 
     const [localNextLessons, setLocalNextLessons] = useState(nextLessonsProp || []);
@@ -1080,6 +1158,23 @@ const LessonContent = ({ lessonContent, postId, channelId, feedId, initialChatMe
                     <div className="lesson-progress-fill" style={{ width: `${requiredQuizzes > 0 ? (requiredAnswered / requiredQuizzes) * 100 : 0}%` }} />
                 </div>
                 <h1 className="lesson-title">{lessonContent?.title}</h1>
+                {lessonContent?.is_review && lessonContent?.review_summary && (
+                    <div className="lesson-review-summary">
+                        <p className="lesson-review-focus">{lessonContent.review_summary.focus}</p>
+                        {lessonContent.review_summary.weak_concepts?.length > 0 && (
+                            <div className="lesson-review-section">
+                                <span className="lesson-review-label weak">Areas to strengthen:</span>
+                                <span className="lesson-review-concepts">{lessonContent.review_summary.weak_concepts.join(', ')}</span>
+                            </div>
+                        )}
+                        {lessonContent.review_summary.strong_concepts?.length > 0 && (
+                            <div className="lesson-review-section">
+                                <span className="lesson-review-label strong">Building on your strengths:</span>
+                                <span className="lesson-review-concepts">{lessonContent.review_summary.strong_concepts.join(', ')}</span>
+                            </div>
+                        )}
+                    </div>
+                )}
                 <div className="lesson-toolbar">
                     <button className={`lesson-toolbar-btn${showAudio ? ' active' : ''}`} onClick={() => setShowAudio(a => !a)}>
                         <FaVolumeUp />
@@ -1116,6 +1211,12 @@ const LessonContent = ({ lessonContent, postId, channelId, feedId, initialChatMe
                                     <FaRedo />
                                     <span>Redo lesson</span>
                                 </button>
+                                {feedId && channelId && (
+                                    <button className="lesson-action-button practice" onClick={handlePractice} disabled={practiceLoading}>
+                                        <span>{practiceLoading ? 'Building...' : 'Practice weak areas'}</span>
+                                    </button>
+                                )}
+                                {practiceError && <p className="small-text" style={{ color: 'var(--error-color, #e74c3c)', marginTop: '8px' }}>{practiceError}</p>}
                             </div>
                             {isKnowledgeGraph && nextLessons.length > 0 && (
                                 <div className="lesson-next-options">
@@ -1299,7 +1400,7 @@ const LessonContent = ({ lessonContent, postId, channelId, feedId, initialChatMe
             )}
 
             {/* Course complete card */}
-            {isCompleted && !viewingFinalTest && !loadingPart && !streaming && (
+            {isCompleted && (viewingFinalTest || !currentPartData) && !loadingPart && !streaming && (
                 <div className="lesson-complete">
                     <div className="course-complete-card">
                         <FaTrophy className="course-complete-trophy" />
@@ -1319,9 +1420,16 @@ const LessonContent = ({ lessonContent, postId, channelId, feedId, initialChatMe
                                 <span className="course-score-value">{finalTestScore ? `${finalTestScore.score}/${finalTestScore.total}` : '-'}</span>
                             </div>
                         </div>
-                        <p className="faded-text" style={{ marginTop: '12px' }}>
-                            You can review any part by clicking on it above.
-                        </p>
+                        <div className="lesson-complete-actions">
+                            <button className="lesson-action-button review" onClick={() => {
+                                setIsCompleted(false);
+                                setFinalTestScore(null);
+                                navigateToFinalTest();
+                            }}>
+                                <FaRedo />
+                                <span>Redo final test</span>
+                            </button>
+                        </div>
                     </div>
                 </div>
             )}
@@ -1422,7 +1530,7 @@ const LessonContent = ({ lessonContent, postId, channelId, feedId, initialChatMe
                         user={user}
                     />
                     <SourcesList sources={currentPartData?.sources} />
-                    {currentAllAnswered && !completedParts.includes(currentPart) && (
+                    {currentAllAnswered && currentRequiredQuizzes > 0 && (
                         <div className="lesson-complete">
                             <div className="lesson-complete-card">
                                 <div className="lesson-complete-score-ring">
@@ -1455,8 +1563,8 @@ const LessonContent = ({ lessonContent, postId, channelId, feedId, initialChatMe
                 </>
             )}
 
-            {/* Reviewing a completed part */}
-            {!loadingPart && !viewingFinalTest && currentPartData && completedParts.includes(currentPart) && !isCompleted && (
+            {/* Reviewing a completed part — only show if user hasn't started re-answering */}
+            {!loadingPart && !viewingFinalTest && currentPartData && completedParts.includes(currentPart) && !isCompleted && !currentAllAnswered && Object.keys(answers).length === 0 && (
                 <div style={{ textAlign: 'center', padding: '12px 0' }}>
                     <p className="small-text faded-text">You have already completed this part.</p>
                 </div>
@@ -1479,25 +1587,30 @@ const LessonContent = ({ lessonContent, postId, channelId, feedId, initialChatMe
                         score={score} setScore={setScore}
                         user={user}
                     />
+                    {currentAllAnswered && currentRequiredQuizzes > 0 && (
+                        <div className="lesson-complete">
+                            <div className="lesson-complete-card">
+                                <div className="lesson-complete-score-ring">
+                                    <span className="lesson-complete-score-number">{score}</span>
+                                    <span className="lesson-complete-score-divider">/</span>
+                                    <span className="lesson-complete-score-total">{currentRequiredQuizzes}</span>
+                                </div>
+                                <h2>Part {currentPart} complete</h2>
+                                <div className="lesson-complete-actions">
+                                    <button className="lesson-action-button review" onClick={async () => {
+                                        await completePart(currentPart, score, currentRequiredQuizzes);
+                                        navigateToFinalTest();
+                                    }}>
+                                        <FaCheck />
+                                        <span>Done</span>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    )}
                 </>
             )}
 
-            {/* Reviewing final test after course complete */}
-            {!loadingPart && viewingFinalTest && isCompleted && finalTest && (
-                <>
-                    <div className="final-test-banner">Final Test (Review)</div>
-                    <SectionRenderer
-                        sections={finalTest.sections || []}
-                        lessonTitle={lessonContent.title}
-                        answers={answers} setAnswers={setAnswers}
-                        writtenAnswers={writtenAnswers} setWrittenAnswers={setWrittenAnswers}
-                        assessments={assessments} setAssessments={setAssessments}
-                        assessing={assessing} setAssessing={setAssessing}
-                        score={score} setScore={setScore}
-                        user={user}
-                    />
-                </>
-            )}
 
             {user && (
                 <>

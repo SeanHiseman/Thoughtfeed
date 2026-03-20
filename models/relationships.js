@@ -1,4 +1,5 @@
 import { CourseProgress, Posts, PostDrafts, PostVotes, Prompts, Reposts, ViewedPosts } from "./content.js";
+import { Concepts, LessonConcepts, UserConceptMastery, LessonScores } from "./conceptMastery.js";
 import { DeepFeeds, DeepFeedContent, Feeds, FeedChannels, FeedChannelMessages, FeedChannelViews, Followers, FollowRequests, SavedPosts, SavedPostChannels } from "./feeds.js";
 import { KnowledgeGraphs, KnowledgeNodes, UserNodeProgress } from "./knowledgeGraph.js";
 import { Chats, ConnectRequests, Connections, FeedChats, Messages } from "./messages.js";
@@ -128,6 +129,25 @@ Users.hasMany(LessonConversations, { foreignKey: 'user_id', as: 'lessonConversat
 LessonConversations.belongsTo(Users, { foreignKey: 'user_id' });
 LessonConversations.belongsTo(Posts, { foreignKey: 'post_id', as: 'post' });
 
+// Concept mastery associations
+Concepts.belongsTo(FeedChannels, { foreignKey: 'channel_id', as: 'channel' });
+FeedChannels.hasMany(Concepts, { foreignKey: 'channel_id', as: 'concepts' });
+
+LessonConcepts.belongsTo(Posts, { foreignKey: 'post_id', as: 'post' });
+Posts.hasMany(LessonConcepts, { foreignKey: 'post_id', as: 'lessonConcepts', onDelete: 'CASCADE' });
+LessonConcepts.belongsTo(Concepts, { foreignKey: 'concept_id', as: 'concept' });
+Concepts.hasMany(LessonConcepts, { foreignKey: 'concept_id', as: 'lessonConcepts', onDelete: 'CASCADE' });
+
+UserConceptMastery.belongsTo(Users, { foreignKey: 'user_id' });
+Users.hasMany(UserConceptMastery, { foreignKey: 'user_id', as: 'conceptMastery', onDelete: 'CASCADE' });
+UserConceptMastery.belongsTo(Concepts, { foreignKey: 'concept_id', as: 'concept' });
+Concepts.hasMany(UserConceptMastery, { foreignKey: 'concept_id', as: 'mastery', onDelete: 'CASCADE' });
+
+LessonScores.belongsTo(Posts, { foreignKey: 'post_id' });
+Posts.hasMany(LessonScores, { foreignKey: 'post_id', as: 'lessonScores', onDelete: 'CASCADE' });
+LessonScores.belongsTo(Users, { foreignKey: 'user_id' });
+Users.hasMany(LessonScores, { foreignKey: 'user_id', as: 'lessonScores', onDelete: 'CASCADE' });
+
 Users.hasMany(LearningInsights, { foreignKey: 'user_id', as: 'insights', onDelete: 'CASCADE' });
 LearningInsights.belongsTo(Users, { foreignKey: 'user_id' });
 LearningInsights.belongsTo(FeedChannels, { foreignKey: 'channel_id', as: 'topic' });
@@ -135,6 +155,7 @@ LearningInsights.belongsTo(Posts, { foreignKey: 'post_id', as: 'post' });
 
 export {
     Chats,
+    Concepts,
     ConnectRequests,
     Connections,
     CourseProgress,
@@ -151,7 +172,9 @@ export {
     KnowledgeGraphs,
     KnowledgeNodes,
     LearningInsights,
+    LessonConcepts,
     LessonConversations,
+    LessonScores,
     Messages,
     Posts,
     PostDrafts,
@@ -160,6 +183,7 @@ export {
     Reposts,
     SavedPosts,
     SavedPostChannels,
+    UserConceptMastery,
     UserNodeProgress,
     Users,
     ViewedPosts

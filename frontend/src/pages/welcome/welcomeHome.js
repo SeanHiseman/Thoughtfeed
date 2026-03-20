@@ -73,7 +73,7 @@ const WelcomeHome = () => {
                             <Link to="/privacy">Privacy Policy</Link>
                         </div>
                     </div>
-                    <div className="footer-section">
+                    {/*<div className="footer-section">
                         <h3 style={{ marginLeft: 0 }}>Connect</h3>
                         <div className="footer-links">
                             <Link to="/welcome/contact">Contact</Link>
@@ -99,7 +99,7 @@ const WelcomeHome = () => {
                                 <SiBluesky />
                             </a>
                         </div>
-                    </div>
+                    </div>*/}
                 </div>
                 <div className="footer-bottom">
                     <p>&copy; 2026 Aether Social Limited. All rights reserved.</p>

@@ -28,7 +28,7 @@ import "../../css/membership.css";
 import "../../css/messages.css";
 import "../../css/output.css";
 
-const DEFAULT_LESSON_SETTINGS = { difficulty: 'Intermediate', lessonLength: 'Medium', sectionLength: 'Medium', courseLength: 'Medium', tone: 'Casual', includeQuiz: true, includeWritten: true, includeCharts: true, includeVideo: true, includeInteractive: true };
+const DEFAULT_LESSON_SETTINGS = { difficulty: 'Intermediate', lessonLength: 'Medium', sectionLength: 'Medium', courseLength: 'Medium', tone: 'Formal', includeQuiz: true, includeWritten: true, includeCharts: true, includeVideo: true, includeInteractive: true };
 
 const getLessonSettings = () => {
 	try {
@@ -195,7 +195,7 @@ const BaseLayout = () => {
 				form.append('courseLength', lessonSettings.courseLength);
 				form.append('includeQuiz', lessonSettings.includeQuiz);
 				form.append('includeWritten', lessonSettings.includeWritten);
-				form.append('tone', lessonSettings.tone ?? 'Casual');
+				form.append('tone', lessonSettings.tone ?? 'Formal');
 				form.append('includeCharts', lessonSettings.includeCharts ?? true);
 				form.append('includeVideo', lessonSettings.includeVideo ?? true);
 				form.append('includeInteractive', lessonSettings.includeInteractive ?? true);
@@ -213,7 +213,7 @@ const BaseLayout = () => {
 					lessonLength: lessonSettings.lessonLength,
 					sectionLength: lessonSettings.sectionLength,
 					courseLength: lessonSettings.courseLength,
-					tone: lessonSettings.tone ?? 'Casual',
+					tone: lessonSettings.tone ?? 'Formal',
 					includeQuiz: lessonSettings.includeQuiz,
 					includeWritten: lessonSettings.includeWritten,
 					includeCharts: lessonSettings.includeCharts ?? true,
@@ -1051,9 +1051,9 @@ const BaseLayout = () => {
                                                 <div className="learn-setting-row">
                                                     <label>Section detail</label>
                                                     <select value={lessonSettings.sectionLength} onChange={e => updateLessonSetting('sectionLength', e.target.value)}>
-                                                        <option value="Short">Short</option>
+                                                        <option value="Short">Low</option>
                                                         <option value="Medium">Medium</option>
-                                                        <option value="Long">Long</option>
+                                                        <option value="Long">High</option>
                                                     </select>
                                                 </div>
                                                 <div className="learn-setting-row">
@@ -1066,7 +1066,7 @@ const BaseLayout = () => {
                                                 </div>
                                                 <div className="learn-setting-row">
                                                     <label>Tone</label>
-                                                    <select value={lessonSettings.tone ?? 'Casual'} onChange={e => updateLessonSetting('tone', e.target.value)}>
+                                                    <select value={lessonSettings.tone ?? 'Formal'} onChange={e => updateLessonSetting('tone', e.target.value)}>
                                                         <option value="Casual">Casual</option>
                                                         <option value="Formal">Formal</option>
                                                     </select>

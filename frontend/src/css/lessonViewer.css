@@ -482,6 +482,44 @@
 /* ============================================================
    LESSON COMPLETE
    ============================================================ */
+/* Review summary (displayed at top of review lessons) */
+.lesson-review-summary {
+    padding: var(--small-margin) var(--medium-margin);
+    margin-bottom: var(--medium-margin);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 10px;
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.03) 0%, rgba(255, 255, 255, 0.01) 100%);
+}
+.lesson-review-focus {
+    font-size: 14px;
+    color: var(--lightest);
+    margin-bottom: var(--small-margin);
+    line-height: 1.5;
+}
+.lesson-review-section {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: baseline;
+    margin-bottom: 6px;
+}
+.lesson-review-label {
+    font-size: 12px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+}
+.lesson-review-label.weak {
+    color: #e8a87c;
+}
+.lesson-review-label.strong {
+    color: #85d089;
+}
+.lesson-review-concepts {
+    font-size: 13px;
+    color: var(--light);
+}
+
 .lesson-complete {
     display: flex;
     justify-content: center;
@@ -556,6 +594,21 @@
     background: rgba(255, 255, 255, 0.1);
     transform: translateY(-1px);
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+}
+.lesson-action-button.practice {
+    background: rgba(59, 130, 246, 0.15);
+    color: #93bbfd;
+    border-color: rgba(59, 130, 246, 0.3);
+}
+.lesson-action-button.practice:hover {
+    background: rgba(59, 130, 246, 0.25);
+    transform: translateY(-1px);
+    box-shadow: 0 4px 12px rgba(59, 130, 246, 0.15);
+}
+.lesson-action-button.practice:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+    transform: none;
 }
 
 /* Next lessons */
@@ -985,7 +1038,7 @@
 
 .lesson-image-wrapper {
     width: 100%;
-    background: rgba(0, 0, 0, 0.2);
+    background: #ffffff;
     border-radius: 8px 8px 0 0;
     overflow: hidden;
     display: flex;

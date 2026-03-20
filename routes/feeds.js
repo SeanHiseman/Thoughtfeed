@@ -1,4 +1,5 @@
 import { ApplyAlgorithm } from '../custom_algorithms/applyAlgorithm.js';
+import { scoreLessonPriority } from '../custom_algorithms/priorityEngine.js';
 import authenticateCheck from '../functions/checks/authenticateCheck.js';
 import { callGrok } from './lessons.js';
 import { createGraphForChannel } from './knowledgeGraph.js';
@@ -560,7 +561,7 @@ router.post('/deep_feed_posts', standardLimiter, authenticateCheck, async (req, 
         const status = algorithmResult.status;
         const message = algorithmResult.message;
 
-        // For the lessons feed, attach course progress and re-sort so in-progress courses appear first
+        // For the lessons feed, attach course progress and apply adaptive priority scoring
         if ((deepFeedId === 'following' || deepFeedId === 'lessons') && userId && posts.length) {
             const lessonPostIds = posts.filter(p => p.is_lesson).map(p => p.post_id);
             if (lessonPostIds.length) {
@@ -579,12 +580,12 @@ router.post('/deep_feed_posts', standardLimiter, authenticateCheck, async (req, 
                 });
                 // Remove completed lessons
                 posts = posts.filter(p => !p.course_progress?.is_completed);
-                // Sort: in-progress courses first, then new lessons
-                posts.sort((a, b) => {
-                    const aInProgress = a.course_progress && !a.course_progress.is_completed ? 1 : 0;
-                    const bInProgress = b.course_progress && !b.course_progress.is_completed ? 1 : 0;
-                    return bInProgress - aInProgress;
-                });
+                // Adaptive priority scoring: sort by concept mastery gaps instead of chronological
+                try {
+                    posts = await scoreLessonPriority(posts, userId);
+                } catch (err) {
+                    console.error('[deep_feed_posts] priority scoring failed, falling back to default order:', err.message);
+                }
             }
         }
 

@@ -522,4 +522,72 @@ CREATE TABLE lesson_conversations (                                             
     UNIQUE INDEX idx_lc_user_post (user_id, post_id)
 );
 
+-- ============================================================
+-- CONCEPTS
+-- ============================================================
+
+CREATE TABLE IF NOT EXISTS `concepts` (
+    `concept_id` VARCHAR(36) NOT NULL,
+    `name` VARCHAR(200) NOT NULL,
+    `slug` VARCHAR(200) NOT NULL,
+    `channel_id` VARCHAR(36) DEFAULT NULL,
+    `created_at` DATETIME(3) DEFAULT CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (`concept_id`),
+    UNIQUE INDEX `idx_concept_slug_channel` (`slug`, `channel_id`),
+    INDEX `idx_concept_channel` (`channel_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ============================================================
+-- LESSON CONCEPTS (many-to-many: posts <-> concepts)
+-- ============================================================
+
+CREATE TABLE IF NOT EXISTS `lesson_concepts` (
+    `id` VARCHAR(36) NOT NULL,
+    `post_id` VARCHAR(36) NOT NULL,
+    `concept_id` VARCHAR(36) NOT NULL,
+    `created_at` DATETIME(3) DEFAULT CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (`id`),
+    UNIQUE INDEX `idx_lc_post_concept` (`post_id`, `concept_id`),
+    INDEX `idx_lc_concept` (`concept_id`),
+    CONSTRAINT `fk_lc_post` FOREIGN KEY (`post_id`) REFERENCES `posts` (`post_id`) ON DELETE CASCADE ON UPDATE CASCADE,
+    CONSTRAINT `fk_lc_concept` FOREIGN KEY (`concept_id`) REFERENCES `concepts` (`concept_id`) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ============================================================
+-- USER CONCEPT MASTERY
+-- ============================================================
+
+CREATE TABLE IF NOT EXISTS `user_concept_mastery` (
+    `mastery_id` VARCHAR(36) NOT NULL,
+    `user_id` VARCHAR(36) NOT NULL,
+    `concept_id` VARCHAR(36) NOT NULL,
+    `mastery` FLOAT NOT NULL DEFAULT 0,
+    `attempts` INT DEFAULT 0,
+    `last_tested_at` DATETIME(3) DEFAULT NULL,
+    `created_at` DATETIME(3) DEFAULT CURRENT_TIMESTAMP(3),
+    `updated_at` DATETIME(3) DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (`mastery_id`),
+    UNIQUE INDEX `idx_ucm_user_concept` (`user_id`, `concept_id`),
+    INDEX `idx_ucm_user` (`user_id`),
+    CONSTRAINT `fk_ucm_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`user_id`) ON DELETE CASCADE ON UPDATE CASCADE,
+    CONSTRAINT `fk_ucm_concept` FOREIGN KEY (`concept_id`) REFERENCES `concepts` (`concept_id`) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ============================================================
+-- LESSON SCORES (flat lesson score persistence)
+-- ============================================================
+
+CREATE TABLE IF NOT EXISTS `lesson_scores` (
+    `score_id` VARCHAR(36) NOT NULL,
+    `post_id` VARCHAR(36) NOT NULL,
+    `user_id` VARCHAR(36) NOT NULL,
+    `score` INT NOT NULL,
+    `total` INT NOT NULL,
+    `completed_at` DATETIME(3) DEFAULT CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (`score_id`),
+    UNIQUE INDEX `idx_ls_post_user` (`post_id`, `user_id`),
+    CONSTRAINT `fk_ls_post` FOREIGN KEY (`post_id`) REFERENCES `posts` (`post_id`) ON DELETE CASCADE ON UPDATE CASCADE,
+    CONSTRAINT `fk_ls_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`user_id`) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 SET FOREIGN_KEY_CHECKS = 1;
