@@ -79,26 +79,33 @@
   max-width: 95vw;
   max-height: 90vh;
   overflow-y: auto;
+  padding: 0;
 }
-
 .create-subject-modal-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: var(--medium-margin);
+  margin-bottom: 0;
+  position: sticky;
+  top: 0;
+  background: var(--primary-bg);
+  z-index: 1;
+  padding: 10px var(--medium-margin);
+  border-bottom: 1px solid var(--border-color);
 }
 
 .create-subject-modal-body {
   display: flex;
   flex-direction: column;
-  gap: var(--small-margin);
+  gap: 8px;
+  padding: 10px var(--medium-margin) var(--medium-margin);
 }
 
 .create-subject-label {
   font-size: var(--small-text);
   font-weight: 600;
   color: var(--lightest);
-  margin-bottom: 2px;
+  margin-bottom: 0;
 }
 
 .create-subject-members-only {

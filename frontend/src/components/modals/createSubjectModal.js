@@ -58,7 +58,7 @@ const CreateSubjectModal = ({
                         placeholder="Describe what this subject covers..."
                         value={subjectDesc}
                         maxLength={500}
-                        rows={3}
+                        rows={2}
                         onChange={e => setSubjectDesc(e.target.value)}
                     />
 
