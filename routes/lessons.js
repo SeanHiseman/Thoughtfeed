@@ -2593,78 +2593,119 @@ router.post('/publish_lesson', authenticateCheck, async (req, res) => {
 // Audio + Flashcard helpers
 // ============================================================
 
-/** Generate a TTS audio overview for a lesson and store the URL in lesson_content. */
+/** Generate narration script + TTS for a single chunk of text. Returns { audioUrl, script }. */
+const generateAudioChunk = async (postId, suffix, text, title) => {
+    const narrationCompletion = await grok.chat.completions.create({
+        model: 'grok-4-1-fast-non-reasoning',
+        max_tokens: 2048,
+        messages: [
+            { role: 'system', content: 'Convert this lesson content into a spoken audio overview. Be direct and informative — begin immediately with the subject matter. No introductions, greetings, sign-offs, or filler phrases. No "welcome", "today we explore", "ladies and gentlemen", or any conversational opener. Write as if narrating a documentary: precise, substantive, and authoritative. Remove all formatting. Keep it to 300-500 words. Separate ideas with paragraph breaks (double newline). Plain text only — no headings, no bullets, no markdown, no word count.' },
+            { role: 'user', content: `"${title}"\n\n${text}` }
+        ]
+    });
+    const script = narrationCompletion.choices[0].message.content.trim();
+    console.log(`[generateLessonAudio] Narration script (${script.length} chars) for ${postId}${suffix}`);
+
+    const ttsResponse = await openai.audio.speech.create({
+        model: 'tts-1',
+        voice: 'nova',
+        input: script.slice(0, 4000)
+    });
+    const audioBuffer = Buffer.from(await ttsResponse.arrayBuffer());
+
+    let audioUrl;
+    const audioFileName = `audio_${postId}${suffix}.mp3`;
+    if (process.env.NODE_ENV === 'production') {
+        const s3Key = `audio/${audioFileName}`;
+        await UploadToS3(s3Key, audioBuffer, 'audio/mpeg');
+        audioUrl = `https://${process.env.CLOUDFRONT_DOMAIN}/${s3Key}`;
+    } else {
+        const audioDir = path.join(__dirname, '..', 'media', 'audio');
+        if (!fs.existsSync(audioDir)) fs.mkdirSync(audioDir, { recursive: true });
+        fs.writeFileSync(path.join(audioDir, audioFileName), audioBuffer);
+        audioUrl = `/media/audio/${audioFileName}`;
+    }
+    return { audioUrl, script };
+};
+
+/** Generate TTS audio overviews — per-part for courses, single for flat lessons. */
 const generateLessonAudio = async (postId, lessonContent, title) => {
     try {
-        const rawText = extractLessonText(lessonContent);
-        if (!rawText) { console.log(`[generateLessonAudio] No text for ${postId}`); return; }
+        const isCourse = !!lessonContent?.parts;
 
-        const narrationCompletion = await grok.chat.completions.create({
-            model: 'grok-4-1-fast-non-reasoning',
-            max_tokens: 2048,
-            messages: [
-                { role: 'system', content: 'Convert this lesson into a spoken audio overview. Be direct and informative — begin immediately with the subject matter. No introductions, greetings, sign-offs, or filler phrases. No "welcome", "today we explore", "ladies and gentlemen", or any conversational opener. Write as if narrating a documentary: precise, substantive, and authoritative. Remove all formatting. Keep it to 500-700 words. Separate ideas with paragraph breaks (double newline). Plain text only — no headings, no bullets, no markdown, no word count.' },
-                { role: 'user', content: `Lesson: "${title}"\n\n${rawText}` }
-            ]
-        });
-        const script = narrationCompletion.choices[0].message.content.trim();
-        console.log(`[generateLessonAudio] Narration script (${script.length} chars) for ${postId}`);
+        if (isCourse) {
+            const partKeys = Object.keys(lessonContent.parts).sort();
+            for (const key of partKeys) {
+                const part = lessonContent.parts[key];
+                if (!part?.sections) continue;
+                const text = extractPartText(part);
+                if (!text) { console.log(`[generateLessonAudio] No text for ${postId} part ${key}`); continue; }
 
-        const ttsResponse = await openai.audio.speech.create({
-            model: 'tts-1',
-            voice: 'nova',
-            input: script.slice(0, 4000)
-        });
-        const audioBuffer = Buffer.from(await ttsResponse.arrayBuffer());
+                const partTitle = part.title ? `${title} — Part ${key}: ${part.title}` : `${title} — Part ${key}`;
+                const { audioUrl, script } = await generateAudioChunk(postId, `_p${key}`, text, partTitle);
 
-        let audioUrl;
-        const audioFileName = `audio_${postId}.mp3`;
-        if (process.env.NODE_ENV === 'production') {
-            const s3Key = `audio/${audioFileName}`;
-            await UploadToS3(s3Key, audioBuffer, 'audio/mpeg');
-            audioUrl = `https://${process.env.CLOUDFRONT_DOMAIN}/${s3Key}`;
+                // Re-fetch and update just this part's audio
+                const latest = await Posts.findByPk(postId, { attributes: ['lesson_content'] });
+                if (latest) {
+                    const lc = { ...latest.lesson_content };
+                    lc.parts = { ...lc.parts };
+                    lc.parts[key] = { ...lc.parts[key], audio_url: audioUrl, audio_transcript: script };
+                    await Posts.update({ lesson_content: lc }, { where: { post_id: postId } });
+                }
+                console.log(`[generateLessonAudio] Audio saved for ${postId} part ${key}: ${audioUrl}`);
+            }
         } else {
-            const audioDir = path.join(__dirname, '..', 'media', 'audio');
-            if (!fs.existsSync(audioDir)) fs.mkdirSync(audioDir, { recursive: true });
-            fs.writeFileSync(path.join(audioDir, audioFileName), audioBuffer);
-            audioUrl = `/media/audio/${audioFileName}`;
-        }
+            // Flat lesson — single audio
+            const rawText = extractLessonText(lessonContent);
+            if (!rawText) { console.log(`[generateLessonAudio] No text for ${postId}`); return; }
 
-        // Re-fetch lesson_content (it may have been updated, e.g. by streaming course task)
-        const latest = await Posts.findByPk(postId, { attributes: ['lesson_content'] });
-        if (latest) {
-            await Posts.update(
-                { lesson_content: { ...latest.lesson_content, audio_url: audioUrl, audio_transcript: script } },
-                { where: { post_id: postId } }
-            );
+            const { audioUrl, script } = await generateAudioChunk(postId, '', rawText, title);
+
+            const latest = await Posts.findByPk(postId, { attributes: ['lesson_content'] });
+            if (latest) {
+                await Posts.update(
+                    { lesson_content: { ...latest.lesson_content, audio_url: audioUrl, audio_transcript: script } },
+                    { where: { post_id: postId } }
+                );
+            }
+            console.log(`[generateLessonAudio] Audio saved for ${postId}: ${audioUrl}`);
         }
-        console.log(`[generateLessonAudio] Audio saved for ${postId}: ${audioUrl}`);
     } catch (err) {
         console.error(`[generateLessonAudio] Failed for ${postId}:`, err.message);
     }
 };
 
-/** Extract plain text from lesson content (content + takeaway sections only). */
+/** Extract plain text from sections array (content + takeaway sections only). */
+const addSectionsText = (sections, lines) => {
+    if (!Array.isArray(sections)) return;
+    for (const s of sections) {
+        if (s.type === 'content') {
+            if (s.title) lines.push(s.title + '.');
+            if (s.body) lines.push(s.body);
+        } else if (s.type === 'takeaways' && Array.isArray(s.items)) {
+            lines.push('Key takeaways: ' + s.items.join('. '));
+        }
+    }
+};
+
+/** Extract plain text from a single part object. */
+const extractPartText = (part) => {
+    const lines = [];
+    if (part?.title) lines.push(part.title + '.');
+    addSectionsText(part?.sections, lines);
+    return lines.join('\n\n').slice(0, 8000) || '';
+};
+
+/** Extract plain text from full lesson content (all parts or flat sections). */
 const extractLessonText = (lessonContent) => {
     const lines = [];
-    const addSections = (sections) => {
-        if (!Array.isArray(sections)) return;
-        for (const s of sections) {
-            if (s.type === 'content') {
-                if (s.title) lines.push(s.title + '.');
-                if (s.body) lines.push(s.body);
-            } else if (s.type === 'takeaways' && Array.isArray(s.items)) {
-                lines.push('Key takeaways: ' + s.items.join('. '));
-            }
-        }
-    };
     if (lessonContent?.sections) {
-        addSections(lessonContent.sections);
+        addSectionsText(lessonContent.sections, lines);
     } else if (lessonContent?.parts) {
         for (const key of Object.keys(lessonContent.parts).sort()) {
             const part = lessonContent.parts[key];
             if (part?.title) lines.push(`Part ${key}: ${part.title}.`);
-            addSections(part?.sections);
+            addSectionsText(part?.sections, lines);
         }
     }
     return lines.join('\n\n').slice(0, 8000);
@@ -2681,7 +2722,14 @@ router.post('/lesson_audio/:postId', authenticateCheck, standardLimiter, async (
         if (!post) return res.status(404).json({ success: false, error: 'Post not found' });
 
         const lc = post.lesson_content;
-        if (lc?.audio_url) return res.json({ success: true, audio_url: lc.audio_url });
+        const isCourse = !!lc?.parts;
+
+        // Check if audio already exists
+        if (!isCourse && lc?.audio_url) return res.json({ success: true, audio_url: lc.audio_url });
+        if (isCourse) {
+            const allPartsHaveAudio = Object.values(lc.parts).every(p => p?.audio_url);
+            if (allPartsHaveAudio) return res.json({ success: true, parts_audio: true });
+        }
 
         // Mark as auto-generated so frontend knows to poll, then trigger in background
         const updatedLc = { ...lc, audio_auto_generated: true };
