@@ -229,7 +229,16 @@ const BaseLayout = () => {
 				setLearnFile(null);
 				const fName = data.feed_name || feed?.feed_name;
 				const cName = data.channel_name || 'Main';
-				navigate(`/u/${fName}/${cName}/${data.post_id}`);
+				const prefix = data.is_subject ? 'g' : 'u';
+				navigate(`/${prefix}/${fName}/${cName}/${data.post_id}`);
+				if (data.is_subject && data.feed_id) {
+					const cached = JSON.parse(localStorage.getItem('followedFeeds') || '[]');
+					if (!cached.some(f => f.feed_id === data.feed_id)) {
+						cached.push({ feed_id: data.feed_id, feed_name: fName, feed_photo: data.feed_photo || null, link_type: 'g' });
+						localStorage.setItem('followedFeeds', JSON.stringify(cached));
+					}
+					updateFeeds();
+				}
 			} else {
 				setLearnError(data.error || 'Failed to generate lesson');
 			}

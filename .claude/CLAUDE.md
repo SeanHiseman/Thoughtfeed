@@ -17,4 +17,4 @@ Minimise code duplication. Use reusable helpers and functions where possible.
 
 No need to run react builds, I can do that myself
 
-Do not describe things in the frontend as 'generating', but rather 'building' or 'creating' etc.
+Do not describe things in the frontend as 'generating', but rather 'building' or 'creating' etc. Do not describe anything as being 'AI'

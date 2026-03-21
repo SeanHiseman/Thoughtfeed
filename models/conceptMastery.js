@@ -6,13 +6,15 @@ const Concepts = sequelize.define('concepts', {
     name: { type: STRING(200), allowNull: false },
     slug: { type: STRING(200), allowNull: false },
     channel_id: { type: STRING(36), allowNull: true },
+    node_id: { type: STRING(36), allowNull: true },
     created_at: { type: DataTypes.DATE(3), defaultValue: sequelize.literal('CURRENT_TIMESTAMP(3)') }
 }, {
     tableName: 'concepts',
     timestamps: false,
     indexes: [
         { unique: true, name: 'idx_concept_slug_channel', fields: ['slug', 'channel_id'] },
-        { name: 'idx_concept_channel', fields: ['channel_id'] }
+        { name: 'idx_concept_channel', fields: ['channel_id'] },
+        { name: 'idx_concept_node', fields: ['node_id'] }
     ]
 });
 

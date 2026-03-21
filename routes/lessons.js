@@ -1,4 +1,16 @@
-import { jsonrepair } from 'jsonrepair';
+import { jsonrepair as _jsonrepair } from 'jsonrepair';
+
+/** Wrapper around jsonrepair that logs context on failure instead of crashing the process. */
+const safeJsonRepair = (text, label = '') => {
+    try {
+        return _jsonrepair(text);
+    } catch (err) {
+        const pos = err.position || 0;
+        const snippet = text.slice(Math.max(0, pos - 80), pos + 80);
+        console.error(`[json-repair] Failed${label ? ` (${label})` : ''} at position ${pos}: ${err.message}\n  ...${snippet}...`);
+        throw new Error(`JSON repair failed${label ? ` (${label})` : ''}: ${err.message} at position ${pos}`);
+    }
+};
 import { Op } from 'sequelize';
 import authenticateCheck from '../functions/checks/authenticateCheck.js';
 import { ContentAnalyser } from '../functions/contentAnalyser.js';
@@ -6,7 +18,18 @@ import dotenv from 'dotenv';
 import { fileURLToPath } from 'url';
 import fs from 'fs';
 import { GenerateFileName } from '../functions/media_handling/generateFileName.js';
-import { Concepts, CourseProgress, Feeds, FeedChannels, LessonConcepts, LessonScores, LessonSections, Posts, UserConceptMastery, Users } from '../models/relationships.js';
+import { Concepts, CourseProgress, Feeds, FeedChannels, Followers, KnowledgeGraphs, KnowledgeNodes, LessonConcepts, LessonScores, LessonSections, Posts, UserConceptMastery, UserNodeProgress, Users } from '../models/relationships.js';
+import sequelize from '../databaseSetup.js';
+
+// Lazy import to avoid circular dependency with knowledgeGraph.js
+let _createGraphForChannel;
+const getCreateGraphForChannel = async () => {
+    if (!_createGraphForChannel) {
+        const mod = await import('./knowledgeGraph.js');
+        _createGraphForChannel = mod.createGraphForChannel;
+    }
+    return _createGraphForChannel;
+};
 import multer from 'multer';
 import path from 'path';
 import { createRequire } from 'module';
@@ -107,6 +130,445 @@ const shuffleQuizOptions = (lesson) => {
 
 const conceptSlug = (name) => name.toLowerCase().trim().replace(/\s+/g, ' ');
 
+/** Search Wikipedia for a relevant subject photo, download it, crop to square, and save.
+ *  Returns the stored path/URL or null. */
+const feedImagesDir = path.join(__dirname, '..', 'media', 'feed_images');
+const fetchSubjectPhoto = async (query) => {
+    try {
+        const queryLower = query.toLowerCase();
+
+        // 1. Search Wikipedia for articles matching the subject
+        const searchParams = new URLSearchParams({
+            action: 'query', list: 'search', srsearch: query, srlimit: '5',
+            format: 'json', origin: '*'
+        });
+        const searchResp = await fetch(`https://en.wikipedia.org/w/api.php?${searchParams}`);
+        if (!searchResp.ok) return null;
+        const articles = (await searchResp.json())?.query?.search || [];
+        if (!articles.length) return null;
+
+        // 2. Filter to articles whose title is relevant to the query
+        const relevant = articles.filter(a => {
+            const tLower = a.title.toLowerCase();
+            return tLower.includes(queryLower) || queryLower.includes(tLower) ||
+                queryLower.split(/\s+/).filter(w => w.length > 3).some(w => tLower.includes(w));
+        });
+        const candidates = relevant.length ? relevant : [articles[0]];
+
+        // 3. Get lead images for relevant articles
+        const imgParams = new URLSearchParams({
+            action: 'query', titles: candidates.slice(0, 3).map(a => a.title).join('|'),
+            prop: 'pageimages', pithumbsize: '400', piprop: 'thumbnail|name',
+            format: 'json', origin: '*'
+        });
+        const imgResp = await fetch(`https://en.wikipedia.org/w/api.php?${imgParams}`);
+        if (!imgResp.ok) return null;
+        const pages = Object.values((await imgResp.json())?.query?.pages || {}).filter(p => p.thumbnail?.source);
+
+        // 4. Fallback: Openverse/Wikimedia
+        let imageUrl = null;
+        if (pages.length) {
+            imageUrl = pages[0].thumbnail.source;
+        } else {
+            const ovParams = new URLSearchParams({ q: query, page_size: '5', source: 'wikimedia' });
+            const ovResp = await fetch(`https://api.openverse.org/v1/images/?${ovParams}`, { headers: { 'Accept': 'application/json' } });
+            if (ovResp.ok) {
+                const results = (await ovResp.json())?.results || [];
+                if (results.length) imageUrl = results[0].url;
+            }
+        }
+        if (!imageUrl) return null;
+
+        // 5. Download and crop to square
+        const dlResp = await fetch(imageUrl);
+        if (!dlResp.ok) return null;
+        const rawBuffer = Buffer.from(await dlResp.arrayBuffer());
+        const sharp = (await import('sharp')).default;
+        const metadata = await sharp(rawBuffer).metadata();
+        const cropped = await sharp(rawBuffer)
+            .resize(200, 200, { fit: 'cover', position: 'centre' })
+            .jpeg({ quality: 60 })
+            .toBuffer();
+
+        const fileName = `feed-image-${v4()}.jpg`;
+
+        // 6. Save to S3 or local
+        if (process.env.NODE_ENV === 'production') {
+            const s3Key = `feed-images/${fileName}`;
+            await UploadToS3(s3Key, cropped, 'image/jpeg');
+            return `https://${process.env.CLOUDFRONT_DOMAIN}/${s3Key}`;
+        } else {
+            if (!fs.existsSync(feedImagesDir)) fs.mkdirSync(feedImagesDir, { recursive: true });
+            fs.writeFileSync(path.join(feedImagesDir, fileName), cropped);
+            return `/media/feed_images/${fileName}`;
+        }
+    } catch (err) {
+        console.error(`[fetchSubjectPhoto] Error for "${query}":`, err.message);
+        return null;
+    }
+};
+
+// ============================================================
+// Topic resolution — find or create the right subject/topic for a lesson
+// ============================================================
+
+/**
+ * Resolve where a lesson prompt belongs in the subject/topic hierarchy.
+ * Returns { feed_id, channel_id, feed_name, channel_name, node_id, is_subject, created }.
+ * If an existing lesson already covers the prompt, returns { existing_post_id } instead.
+ */
+const resolveTopicForLesson = async (prompt, userId, viewerId, hasMembership) => {
+    const log = (step) => console.log(`[resolve] ${step}`);
+    const promptLower = prompt.toLowerCase().trim();
+    log(`START prompt="${prompt.slice(0, 60)}"`);
+
+    // 1. Get all public subjects + any private ones the user follows
+    const followedRows = await Followers.findAll({
+        where: { follower_id: viewerId },
+        attributes: ['feed_id'],
+        raw: true
+    });
+    const followedFeedIds = new Set(followedRows.map(r => r.feed_id));
+
+    const subjects = await Feeds.findAll({
+        where: {
+            is_group: true,
+            [Op.or]: [
+                { type: 'public' },
+                ...(followedFeedIds.size ? [{ feed_id: { [Op.in]: [...followedFeedIds] } }] : [])
+            ]
+        },
+        attributes: ['feed_id', 'feed_name', 'description'],
+        raw: true
+    });
+
+    // 2. For each subject, get its topics
+    const subjectFeedIds = subjects.map(s => s.feed_id);
+    let allTopics = [];
+    if (subjectFeedIds.length) {
+        allTopics = await FeedChannels.findAll({
+            where: { feed_id: { [Op.in]: subjectFeedIds }, channel_name: { [Op.ne]: 'Main' } },
+            attributes: ['channel_id', 'channel_name', 'feed_id'],
+            raw: true
+        });
+    }
+    log(`Found ${subjects.length} subjects, ${allTopics.length} topics (${followedFeedIds.size} followed)`);
+
+    // Helper: auto-follow a subject if not already following
+    const ensureFollowing = async (feedId) => {
+        if (followedFeedIds.has(feedId)) return;
+        await Followers.findOrCreate({
+            where: { follower_id: viewerId, feed_id: feedId },
+            defaults: { follow_id: v4(), follower_id: viewerId, feed_id: feedId }
+        });
+        await Feeds.increment('follower_count', { by: 1, where: { feed_id: feedId } });
+        log(`Auto-followed subject ${feedId}`);
+    };
+
+    // Helper: split into meaningful words (>= 3 chars, exclude common stop words)
+    const STOP_WORDS = new Set(['the', 'and', 'for', 'are', 'but', 'not', 'you', 'all', 'can', 'her', 'was', 'one', 'our', 'out', 'how', 'its', 'about', 'into', 'from', 'with', 'this', 'that', 'have', 'been', 'they', 'their', 'what', 'when', 'will', 'each', 'make', 'like', 'long', 'look', 'many', 'some', 'than', 'them', 'then', 'over', 'such', 'take', 'only', 'come', 'could', 'after', 'other', 'which', 'these', 'most', 'also', 'made', 'just', 'more', 'very', 'much', 'different', 'types', 'type', 'kind', 'kinds', 'various', 'learn', 'learning', 'about', 'introduction', 'intro', 'basics', 'basic', 'guide', 'overview']);
+    const meaningfulWords = (text) => text.toLowerCase().split(/\s+/).filter(w => w.length >= 3 && !STOP_WORDS.has(w));
+
+    // 3. Try to match prompt against existing topics (strict string match)
+    // Only match when ALL meaningful words in the topic appear in the prompt
+    let bestMatch = null;
+    let bestScore = 0;
+    const promptContentWords = meaningfulWords(promptLower);
+    for (const topic of allTopics) {
+        const topicLower = topic.channel_name.toLowerCase();
+        const topicContentWords = meaningfulWords(topicLower);
+        if (topicContentWords.length === 0) continue;
+        let score = 0;
+
+        // Full phrase containment — topic name is entirely within the prompt or vice versa
+        if (topicContentWords.length >= 2 && (promptLower.includes(topicLower) || topicLower.includes(promptLower))) {
+            score = topicLower.length / Math.max(promptLower.length, topicLower.length);
+        } else if (promptContentWords.length > 0) {
+            // Strict word overlap — ALL topic words must appear in the prompt
+            const overlap = topicContentWords.filter(w => promptContentWords.includes(w));
+            if (overlap.length === topicContentWords.length) {
+                score = overlap.length / promptContentWords.length;
+            }
+        }
+        if (score > bestScore && score > 0.3) {
+            bestScore = score;
+            bestMatch = topic;
+        }
+    }
+    if (bestMatch) log(`Topic match: "${bestMatch.channel_name}" (score=${bestScore.toFixed(2)})`);
+
+    // 4. If no fast match, try matching against subject names
+    // ALL meaningful subject words must appear in the prompt
+    if (!bestMatch) {
+        for (const subject of subjects) {
+            const subjectContentWords = meaningfulWords(subject.feed_name);
+            if (subjectContentWords.length === 0) continue;
+            const overlap = subjectContentWords.filter(w => promptContentWords.includes(w));
+            if (overlap.length === subjectContentWords.length) {
+                bestMatch = { feed_id: subject.feed_id, feed_name: subject.feed_name, needsTopicResolution: true };
+                log(`Subject name match: "${subject.feed_name}" (${overlap.join(', ')} matched)`);
+                break;
+            }
+        }
+    }
+
+    // 5. If still no match, use AI to classify — but only into genuinely matching subjects
+    if (!bestMatch && subjects.length > 0) {
+        log('No string match — calling AI classifier');
+        try {
+            const subjectList = subjects.map(s => {
+                const topics = allTopics.filter(t => t.feed_id === s.feed_id).map(t => t.channel_name);
+                return `${s.feed_name}: [${topics.join(', ')}]`;
+            }).join('\n');
+            const classifyCompletion = await grok.chat.completions.create({
+                model: 'grok-4-1-fast-non-reasoning',
+                max_tokens: 128,
+                response_format: { type: 'json_object' },
+                messages: [
+                    { role: 'system', content: `You are classifying a lesson prompt into an existing subject/topic.
+CRITICAL RULES:
+- Return "new" for BOTH subject and topic unless the prompt CLEARLY and UNAMBIGUOUSLY belongs to an existing subject.
+- A shared word alone does NOT mean the prompt belongs there. The core domain must match, not just an adjective or modifier.
+- When in doubt, return "new". It is much better to create a new subject than to misfile a lesson.
+Return JSON: {"subject":"exact subject name or new","topic":"exact topic name or new"}` },
+                    { role: 'user', content: `Prompt: "${prompt}"\n\nExisting subjects and topics:\n${subjectList}` }
+                ]
+            });
+            const classified = JSON.parse(classifyCompletion.choices[0].message.content.trim());
+            log(`AI classified: subject="${classified.subject}", topic="${classified.topic}"`);
+            if (classified.subject && classified.subject !== 'new') {
+                const matchedSubject = subjects.find(s => s.feed_name.toLowerCase() === classified.subject.toLowerCase());
+                if (matchedSubject) {
+                    if (classified.topic && classified.topic !== 'new') {
+                        const matchedTopic = allTopics.find(t => t.feed_id === matchedSubject.feed_id && t.channel_name.toLowerCase() === classified.topic.toLowerCase());
+                        if (matchedTopic) {
+                            bestMatch = matchedTopic;
+                        } else {
+                            bestMatch = { feed_id: matchedSubject.feed_id, feed_name: matchedSubject.feed_name, needsTopicResolution: true, suggestedTopic: classified.topic };
+                        }
+                    } else {
+                        bestMatch = { feed_id: matchedSubject.feed_id, feed_name: matchedSubject.feed_name, needsTopicResolution: true, suggestedTopic: classified.topic };
+                    }
+                }
+            }
+        } catch (err) {
+            console.error('[resolve] AI classify failed:', err.message);
+        }
+    }
+
+    if (!bestMatch) log('No match found in existing subjects/topics');
+
+    // 6. If matched a topic, check for existing lesson (duplicate detection)
+    if (bestMatch?.channel_id) {
+        const existing = await findExistingLesson(prompt, bestMatch.channel_id);
+        if (existing) {
+            await ensureFollowing(bestMatch.feed_id);
+            log(`RESULT: existing lesson ${existing.post_id} in topic "${bestMatch.channel_name}"`);
+            return { existing_post_id: existing.post_id, feed_id: bestMatch.feed_id, channel_id: bestMatch.channel_id };
+        }
+
+        // Check for matching graph node
+        const subject = subjects.find(s => s.feed_id === bestMatch.feed_id);
+        const graph = await KnowledgeGraphs.findOne({ where: { topic_id: bestMatch.channel_id }, attributes: ['graph_id'] });
+        let node_id = null;
+        if (graph) {
+            const nodes = await KnowledgeNodes.findAll({ where: { graph_id: graph.graph_id }, attributes: ['node_id', 'title', 'post_id'], raw: true });
+            const match = nodes.find(n => {
+                const nSlug = conceptSlug(n.title);
+                return nSlug.includes(promptLower) || promptLower.includes(nSlug);
+            });
+            if (match) {
+                if (match.post_id) {
+                    await ensureFollowing(bestMatch.feed_id);
+                    log(`RESULT: existing node lesson ${match.post_id} ("${match.title}")`);
+                    return { existing_post_id: match.post_id, feed_id: bestMatch.feed_id, channel_id: bestMatch.channel_id };
+                }
+                node_id = match.node_id;
+                log(`Matched graph node "${match.title}" (no lesson yet)`);
+            }
+        }
+
+        await ensureFollowing(bestMatch.feed_id);
+        log(`RESULT: generate in topic "${bestMatch.channel_name}" (subject="${subject?.feed_name}")${node_id ? ` node=${node_id}` : ''}`);
+        return {
+            feed_id: bestMatch.feed_id, channel_id: bestMatch.channel_id,
+            feed_name: subject?.feed_name, channel_name: bestMatch.channel_name,
+            node_id, is_subject: true
+        };
+    }
+
+    // 7. If matched a subject but needs a new topic
+    if (bestMatch?.needsTopicResolution) {
+        const topicName = (bestMatch.suggestedTopic && bestMatch.suggestedTopic !== 'new')
+            ? bestMatch.suggestedTopic.slice(0, 50)
+            : prompt.slice(0, 50);
+        const maxOrder = await FeedChannels.max('display_order', { where: { feed_id: bestMatch.feed_id } }) || 0;
+        const newChannel = await FeedChannels.create({
+            channel_id: v4(), channel_name: topicName, feed_id: bestMatch.feed_id,
+            is_posts: true, is_chat: true, display_order: maxOrder + 1
+        });
+        // Generate knowledge graph in background
+        getCreateGraphForChannel().then(fn => fn(newChannel.channel_id, hasMembership)).catch(err =>
+            console.error(`[resolve] Graph generation failed for "${topicName}":`, err.message)
+        );
+        await ensureFollowing(bestMatch.feed_id);
+        log(`RESULT: created topic "${topicName}" in subject "${bestMatch.feed_name}"`);
+        return {
+            feed_id: bestMatch.feed_id, channel_id: newChannel.channel_id,
+            feed_name: bestMatch.feed_name, channel_name: topicName,
+            is_subject: true, created: 'topic'
+        };
+    }
+
+    // 8. No match at all — create a new subject with a topic
+    try {
+        log('Creating new subject via AI classification');
+        const classifyCompletion = await grok.chat.completions.create({
+            model: 'grok-4-1-fast-non-reasoning',
+            max_tokens: 128,
+            response_format: { type: 'json_object' },
+            messages: [
+                { role: 'system', content: 'Given a lesson prompt, determine the academic subject and specific topic. Return JSON: {"subject":"broad subject name","topic":"specific topic name"}' },
+                { role: 'user', content: `"${prompt}"` }
+            ]
+        });
+        const { subject: subjectName, topic: topicName } = JSON.parse(classifyCompletion.choices[0].message.content.trim());
+        const feedName = (subjectName || prompt).slice(0, 30);
+        const channelName = (topicName || prompt).slice(0, 50);
+
+        const newFeedId = v4();
+        const newFeed = await Feeds.create({
+            feed_id: newFeedId, feed_name: feedName, follower_count: 1,
+            type: 'public', is_group: true, feed_owner: userId
+        });
+        await FeedChannels.create({
+            channel_id: v4(), channel_name: 'Main', feed_id: newFeedId,
+            is_posts: true, is_chat: true
+        });
+        const newChannel = await FeedChannels.create({
+            channel_id: v4(), channel_name: channelName, feed_id: newFeedId,
+            is_posts: true, is_chat: true, display_order: 1
+        });
+        await Followers.create({
+            follow_id: v4(), follower_id: viewerId, feed_id: newFeedId,
+            is_mod: true, is_admin: true
+        });
+        // Generate knowledge graph in background
+        getCreateGraphForChannel().then(fn => fn(newChannel.channel_id, hasMembership)).catch(err =>
+            console.error(`[resolve] Graph generation failed for "${feedName}/${channelName}":`, err.message)
+        );
+        // Find a subject photo
+        let feedPhoto = null;
+        try {
+            feedPhoto = await fetchSubjectPhoto(feedName);
+            if (feedPhoto) {
+                await Feeds.update({ feed_photo: feedPhoto }, { where: { feed_id: newFeedId } });
+                log(`Set photo for "${feedName}"`);
+            } else {
+                log(`No photo found for "${feedName}"`);
+            }
+        } catch (err) {
+            console.error(`[resolve] Photo fetch failed for "${feedName}":`, err.message);
+        }
+
+        log(`RESULT: created subject "${feedName}" + topic "${channelName}"`);
+        return {
+            feed_id: newFeedId, channel_id: newChannel.channel_id,
+            feed_name: feedName, channel_name: channelName,
+            feed_photo: feedPhoto, is_subject: true, created: 'subject'
+        };
+    } catch (err) {
+        console.error('[resolve] Failed to create new subject:', err.message);
+        return null;
+    }
+};
+
+/**
+ * Check if an existing lesson already covers this prompt in the given channel.
+ * Uses MySQL FULLTEXT search on title/text_body.
+ */
+const findExistingLesson = async (prompt, channelId) => {
+    try {
+        const escaped = prompt.replace(/['"]/g, '');
+        if (!escaped.trim()) return null;
+        const matches = await Posts.findAll({
+            where: {
+                is_lesson: true,
+                channel_id: channelId,
+                [Op.and]: [sequelize.literal(`MATCH(title, text_body) AGAINST(${sequelize.escape(escaped)} IN NATURAL LANGUAGE MODE)`)]
+            },
+            attributes: ['post_id', 'title', 'feed_id', 'channel_id'],
+            limit: 3,
+            order: sequelize.literal(`MATCH(title, text_body) AGAINST(${sequelize.escape(escaped)} IN NATURAL LANGUAGE MODE) DESC`)
+        });
+        if (!matches.length) {
+            console.log(`[duplicate] No FULLTEXT matches for "${prompt.slice(0, 40)}" in channel ${channelId}`);
+            return null;
+        }
+        console.log(`[duplicate] ${matches.length} candidates: ${matches.map(m => `"${m.title}"`).join(', ')}`);
+        const promptSlug = conceptSlug(prompt);
+        for (const m of matches) {
+            const titleSlug = conceptSlug(m.title || '');
+            if (titleSlug.includes(promptSlug) || promptSlug.includes(titleSlug)) {
+                console.log(`[duplicate] Match: "${m.title}" (${m.post_id})`);
+                return m;
+            }
+            const pWords = promptSlug.split(' ').filter(w => w.length > 2);
+            const tWords = titleSlug.split(' ').filter(w => w.length > 2);
+            const overlap = pWords.filter(w => tWords.includes(w)).length;
+            if (pWords.length > 0 && overlap / pWords.length >= 0.7) {
+                console.log(`[duplicate] Match (${Math.round(overlap / pWords.length * 100)}% overlap): "${m.title}" (${m.post_id})`);
+                return m;
+            }
+        }
+        console.log(`[duplicate] No title similarity match — will generate new`);
+        return null;
+    } catch (err) {
+        console.error('[duplicate] Error:', err.message);
+        return null;
+    }
+};
+
+/**
+ * Link a newly generated lesson post to a knowledge graph node.
+ * If matchedNodeId is provided, links directly. Otherwise finds or creates a node.
+ */
+const linkLessonToGraphNode = async (postId, channelId, matchedNodeId, lessonTitle) => {
+    try {
+        if (matchedNodeId) {
+            await KnowledgeNodes.update({ post_id: postId, is_generating: false }, { where: { node_id: matchedNodeId, post_id: null } });
+            console.log(`[graph-link] Linked post ${postId} to pre-matched node ${matchedNodeId}`);
+            return;
+        }
+        const graph = await KnowledgeGraphs.findOne({ where: { topic_id: channelId }, attributes: ['graph_id'] });
+        if (!graph) { console.log(`[graph-link] No graph for channel ${channelId} — skipping`); return; }
+        const nodes = await KnowledgeNodes.findAll({ where: { graph_id: graph.graph_id }, attributes: ['node_id', 'title', 'post_id', 'depth'], raw: true });
+        const titleSlug = conceptSlug(lessonTitle);
+        const match = nodes.find(n => {
+            const nSlug = conceptSlug(n.title);
+            return !n.post_id && (nSlug.includes(titleSlug) || titleSlug.includes(nSlug));
+        });
+        if (match) {
+            await KnowledgeNodes.update({ post_id: postId }, { where: { node_id: match.node_id } });
+            console.log(`[graph-link] Linked post ${postId} to existing node "${match.title}"`);
+        } else {
+            const maxDepth = nodes.length ? Math.max(...nodes.map(n => n.depth || 0)) : 0;
+            const nodesAtNewDepth = nodes.filter(n => (n.depth || 0) === maxDepth + 1).length;
+            await KnowledgeNodes.create({
+                node_id: v4(), graph_id: graph.graph_id,
+                title: lessonTitle.slice(0, 200), description: '',
+                post_id: postId, position_x: nodesAtNewDepth * 250,
+                position_y: (maxDepth + 1) * 150, depth: maxDepth + 1,
+                prerequisites: [], is_generating: false
+            });
+            await KnowledgeGraphs.increment('node_count', { where: { graph_id: graph.graph_id } });
+            console.log(`[graph-link] Created new node "${lessonTitle.slice(0, 50)}" at depth ${maxDepth + 1} for post ${postId}`);
+        }
+    } catch (err) {
+        console.error(`[graph-link] Error for post ${postId}:`, err.message);
+    }
+};
+
 /** Extract concepts from lesson content via a quick AI call when Grok didn't include them. */
 const extractConceptsFallback = async (lessonContent) => {
     try {
@@ -138,10 +600,10 @@ const extractAndStoreConceptsBackground = (postId, lessonContent, channelId) => 
         try {
             let concepts = lessonContent.concepts;
             if (!Array.isArray(concepts) || !concepts.length) {
-                console.log(`[concepts] No concepts array in lesson ${postId}, using fallback extraction`);
+                console.log(`[concepts] No concepts in JSON for ${postId}, using fallback`);
                 concepts = await extractConceptsFallback(lessonContent);
                 if (!concepts.length) {
-                    console.log(`[concepts] Fallback also returned no concepts for ${postId}`);
+                    console.log(`[concepts] Fallback returned nothing for ${postId}`);
                     return;
                 }
             }
@@ -160,7 +622,30 @@ const extractAndStoreConceptsBackground = (postId, lessonContent, channelId) => 
                     defaults: { id: v4(), post_id: postId, concept_id: concept.concept_id }
                 });
             }
-            console.log(`[concepts] Stored ${concepts.length} concepts for post ${postId}`);
+            console.log(`[concepts] ${concepts.length} stored for ${postId}: ${concepts.slice(0, 4).join(', ')}${concepts.length > 4 ? '...' : ''}`);
+
+            // Match concepts to knowledge graph nodes in the same topic
+            if (channelId) {
+                const graph = await KnowledgeGraphs.findOne({ where: { topic_id: channelId }, attributes: ['graph_id'] });
+                if (graph) {
+                    const nodes = await KnowledgeNodes.findAll({
+                        where: { graph_id: graph.graph_id },
+                        attributes: ['node_id', 'title'], raw: true
+                    });
+                    let linked = 0;
+                    for (const [slug, cId] of Object.entries(conceptIdMap)) {
+                        const matchingNode = nodes.find(n => {
+                            const nSlug = conceptSlug(n.title);
+                            return nSlug === slug || nSlug.includes(slug) || slug.includes(nSlug);
+                        });
+                        if (matchingNode) {
+                            await Concepts.update({ node_id: matchingNode.node_id }, { where: { concept_id: cId, node_id: null } });
+                            linked++;
+                        }
+                    }
+                    if (linked) console.log(`[concepts] Linked ${linked}/${Object.keys(conceptIdMap).length} to graph nodes for ${postId}`);
+                }
+            }
 
             // Store content sections in lesson_sections for fast retrieval
             const allSections = [];
@@ -201,7 +686,7 @@ const extractAndStoreConceptsBackground = (postId, lessonContent, channelId) => 
                 });
                 stored++;
             }
-            if (stored) console.log(`[sections] Stored ${stored} content sections for post ${postId}`);
+            if (stored) console.log(`[sections] ${stored} sections indexed for ${postId}`);
         } catch (err) {
             console.error(`[concepts] Error storing concepts for post ${postId}:`, err.message);
         }
@@ -276,7 +761,7 @@ const updateConceptMastery = async (userId, postId, score, total, questionResult
                 }
                 updated++;
             }
-            console.log(`[mastery] Per-concept update for ${updated} concepts, user=${userId}`);
+            console.log(`[mastery] Updated ${updated} concepts for user ${userId}`);
             return;
         }
 
@@ -311,7 +796,7 @@ const updateConceptMastery = async (userId, postId, score, total, questionResult
                 });
             }
         }
-        console.log(`[mastery] Flat update for ${lessonConcepts.length} concepts, user=${userId}, score=${score}/${total}`);
+        console.log(`[mastery] Flat ${score}/${total} → ${lessonConcepts.length} concepts for user ${userId}`);
     } catch (err) {
         console.error(`[mastery] Error updating mastery for user=${userId}, post=${postId}:`, err.message);
     }
@@ -607,7 +1092,7 @@ ${NO_EMOJI_RULE}`;
                 response_format: { type: 'json_object' },
                 messages: [{ role: 'system', content: systemPrompt }, { role: 'user', content: userPrompt }]
             });
-            const parsed = JSON.parse(jsonrepair(completion.choices[0].message.content.trim()));
+            const parsed = JSON.parse(safeJsonRepair(completion.choices[0].message.content.trim(), 'final_test'));
             if (!parsed?.sections?.length) throw new Error('Empty final test returned');
 
             const cur = await Posts.findByPk(postId, { attributes: ['lesson_content'] });
@@ -917,7 +1402,7 @@ const resolveSourcesWithSearch = async (topic) => {
         // Fall back to parsing the model's JSON text response
         if (!text) return null;
         const cleaned = text.replace(/^```json?\s*/i, '').replace(/\s*```$/i, '').trim();
-        const parsed = JSON.parse(jsonrepair(cleaned));
+        const parsed = JSON.parse(safeJsonRepair(cleaned, 'sources'));
         const arr = Array.isArray(parsed) ? parsed : (parsed.sources || parsed.references || []);
         const valid = arr.filter(s => s?.title && typeof s.url === 'string' && s.url.startsWith('http'));
         return valid.length >= 1 ? valid : null;
@@ -1040,7 +1525,7 @@ const callGrok = async (systemPrompt, userPrompt, hasMembership, imageAttachment
     }
     const tokens = maxTokensOverride || (hasMembership ? 16384 : 8192);
     const model = modelOverride || 'grok-4-1-fast-non-reasoning';
-    console.log(`[callGrok] model=${model}, max_tokens=${tokens}`);
+    console.log(`[grok] ${model} (${tokens} tokens)`);
     const completion = await grok.chat.completions.create({
         model,
         max_tokens: tokens,
@@ -1050,7 +1535,7 @@ const callGrok = async (systemPrompt, userPrompt, hasMembership, imageAttachment
             { role: 'user', content: userContent }
         ]
     });
-    const parsed = JSON.parse(jsonrepair(completion.choices[0].message.content.trim()));
+    const parsed = JSON.parse(safeJsonRepair(completion.choices[0].message.content.trim(), 'lesson'));
     const title = parsed.title || '';
     // Resolve all media sections (images, videos, interactives) in parallel
     const resolvePromises = [];
@@ -1149,7 +1634,7 @@ const callGrokStreaming = async (systemPrompt, userPrompt, hasMembership, imageA
     }
     const tokens = maxTokensOverride || (hasMembership ? 16384 : 8192);
     const model = modelOverride || 'grok-4-1-fast-non-reasoning';
-    console.log(`[callGrokStreaming] model=${model}, max_tokens=${tokens}`);
+    console.log(`[grok] ${model} streaming (${tokens} tokens)`);
 
     let stream;
     try {
@@ -1193,7 +1678,7 @@ const callGrokStreaming = async (systemPrompt, userPrompt, hasMembership, imageA
             }
         }
         streamDone = true;
-        const parsed = JSON.parse(jsonrepair(fullText.trim()));
+        const parsed = JSON.parse(safeJsonRepair(fullText.trim(), 'course_stream'));
         if (!firstPartResolved) {
             resolveFirstPart({ type: 'complete', data: { parsed, usage } });
         }
@@ -1267,20 +1752,44 @@ router.post('/generate_lesson', authenticateCheck, fileUpload.single('attachment
             }
         }
 
-        log(`START prompt="${prompt?.slice(0, 50)}" feed=${feed_id} channel=${channel_id}${attachmentType ? ` +${attachmentType}` : ''}`);
+        log(`START "${prompt?.slice(0, 60)}"${attachmentType ? ` +${attachmentType}` : ''}`);
 
         if (!prompt || !prompt.trim()) {
             clearTimeout(timeout);
             return res.status(400).json({ success: false, error: 'Prompt is required' });
         }
-        if (!feed_id || !channel_id) {
-            clearTimeout(timeout);
-            return res.status(400).json({ success: false, error: 'Feed and channel are required' });
-        }
         const viewerId = req.session.viewer_id;
+        const userId = req.session.user_id;
         if (!viewerId) {
             clearTimeout(timeout);
             return res.status(401).json({ success: false, error: 'Not authenticated' });
+        }
+
+        // Resolve the right subject/topic for this lesson
+        const resolved = await resolveTopicForLesson(prompt, userId, viewerId, hasMembership);
+        log(`Topic resolved`);
+        if (resolved?.existing_post_id) {
+            clearTimeout(timeout);
+            log(`EXISTING LESSON — redirecting to ${resolved.existing_post_id}`);
+            const feedRec = await Feeds.findByPk(resolved.feed_id, { attributes: ['feed_name', 'is_group'] });
+            const chanRec = await FeedChannels.findByPk(resolved.channel_id, { attributes: ['channel_name'] });
+            return res.json({
+                success: true, post_id: resolved.existing_post_id,
+                feed_id: resolved.feed_id, feed_name: feedRec?.feed_name,
+                channel_name: chanRec?.channel_name,
+                is_subject: feedRec?.is_group || false, existing: true
+            });
+        }
+        // Use resolved location, or fall back to the provided feed_id/channel_id
+        const effectiveFeedId = resolved?.feed_id || feed_id;
+        const effectiveChannelId = resolved?.channel_id || channel_id;
+        const matchedNodeId = resolved?.node_id || null;
+        const isSubject = resolved?.is_subject || false;
+        log(`Target: feed=${effectiveFeedId} channel=${effectiveChannelId}${resolved?.created ? ` (new ${resolved.created})` : ''}${matchedNodeId ? ` node=${matchedNodeId}` : ''}`);
+
+        if (!effectiveFeedId || !effectiveChannelId) {
+            clearTimeout(timeout);
+            return res.status(400).json({ success: false, error: 'Could not determine where to place this lesson' });
         }
         const paragraphLength = SECTION_LENGTH_MAP[sectionLength] || '2-3 paragraphs';
 
@@ -1404,7 +1913,7 @@ router.post('/generate_lesson', authenticateCheck, fileUpload.single('attachment
         let completion;
 
         if (isCourse) {
-            log(`Course mode (streaming): ${partCount} parts, ${sectionCount} sections/part, detail: ${paragraphLength}`);
+            log(`Course: ${partCount} parts, ${sectionCount} sections/part`);
 
             const systemPrompt = `Generate educational JSON courses. The JSON response MUST include a top-level "concepts" array — this is mandatory, not optional. ${difficulty} difficulty. Body: ${paragraphLength}, plain text, no markdown except Wikipedia links. ${quizWrittenRule}
 ${CONCEPTS_RULE}
@@ -1429,7 +1938,7 @@ You MUST follow the exact structure in the user message — do not add or remove
 
             const courseTokenBudget = estimateTokenBudget(sectionCount, sectionLength, partCount);
             const courseModel = 'grok-4-1-fast-non-reasoning';
-            log(`Calling Grok API streaming (course — ${partCount} parts, budget: ${courseTokenBudget} tokens)...`);
+            log(`Calling Grok (streaming, ${courseTokenBudget} tokens)`);
 
             const streamRef = await callGrokStreaming(systemPrompt, userPrompt, hasMembership, imagePayload, courseTokenBudget, courseModel);
             const firstResult = await streamRef.firstPartPromise;
@@ -1437,7 +1946,7 @@ You MUST follow the exact structure in the user message — do not add or remove
             if (firstResult.type === 'partial') {
                 // ── Early response: return part 1 immediately ──
                 const { title, outline, part1 } = firstResult.data;
-                log(`First part extracted early: "${title}"`);
+                log(`Part 1 ready: "${title}"`);
 
                 // Resolve media for part 1 only
                 part1.sections = await resolveAllSections(part1.sections, title);
@@ -1495,8 +2004,8 @@ You MUST follow the exact structure in the user message — do not add or remove
                 const [,, feedRecord, channelRecord] = await Promise.all([
                     Posts.create({
                         post_id: postId,
-                        feed_id,
-                        channel_id,
+                        feed_id: effectiveFeedId,
+                        channel_id: effectiveChannelId,
                         poster_id: viewerId,
                         title: title || 'Untitled Course',
                         content: contentUrl,
@@ -1508,20 +2017,23 @@ You MUST follow the exact structure in the user message — do not add or remove
                         boost_amount: 1.0
                     }),
                     Promise.all([
-                        Feeds.increment('post_count', { by: 1, where: { feed_id } }),
-                        FeedChannels.increment('post_count', { by: 1, where: { channel_id } }),
-                        viewerId !== feed_id ? Feeds.increment('post_count', { by: 1, where: { feed_id: viewerId } }) : null
+                        Feeds.increment('post_count', { by: 1, where: { feed_id: effectiveFeedId } }),
+                        FeedChannels.increment('post_count', { by: 1, where: { channel_id: effectiveChannelId } }),
+                        viewerId !== effectiveFeedId ? Feeds.increment('post_count', { by: 1, where: { feed_id: viewerId } }) : null
                     ]),
-                    Feeds.findByPk(feed_id, { attributes: ['feed_name'] }),
-                    FeedChannels.findByPk(channel_id, { attributes: ['channel_name'] })
+                    Feeds.findByPk(effectiveFeedId, { attributes: ['feed_name', 'feed_photo', 'is_group'] }),
+                    FeedChannels.findByPk(effectiveChannelId, { attributes: ['channel_name'] })
                 ]);
 
-                log(`EARLY RESPONSE — part 1 sent, total ${Date.now() - startTime}ms`);
+                log(`Response sent (part 1)`);
                 res.status(201).json({
                     success: true,
                     post_id: postId,
+                    feed_id: effectiveFeedId,
                     feed_name: feedRecord?.feed_name,
-                    channel_name: channelRecord?.channel_name
+                    feed_photo: resolved?.feed_photo || feedRecord?.feed_photo || null,
+                    channel_name: channelRecord?.channel_name,
+                    is_subject: feedRecord?.is_group || false
                 });
 
                 // ── Background: poll stream for each new part, resolve media, save to DB incrementally ──
@@ -1587,7 +2099,7 @@ You MUST follow the exact structure in the user message — do not add or remove
                         if (courseHasDiagram) content._diagram_pending = true;
 
                         await Posts.update({ lesson_content: content }, { where: { post_id: postId } });
-                        log(`[bg] Course fully saved — ${Date.now() - startTime}ms total`);
+                        log(`[bg] Course complete`);
 
                         if (courseHasInteractive) {
                             generateInteractiveSectionsBackground(postId, content.title || '');
@@ -1612,7 +2124,8 @@ You MUST follow the exact structure in the user message — do not add or remove
                             );
                         }
                         resolveSourcesBackground(postId, title, true);
-                        extractAndStoreConceptsBackground(postId, content, channel_id);
+                        extractAndStoreConceptsBackground(postId, content, effectiveChannelId);
+                        linkLessonToGraphNode(postId, effectiveChannelId, matchedNodeId, title);
                     } catch (err) {
                         console.error('[generate_lesson:bg] Error:', err);
                         try {
@@ -1631,7 +2144,7 @@ You MUST follow the exact structure in the user message — do not add or remove
             }
 
             // Fallback: stream finished before first part extracted — use full response
-            log('Stream completed without early extraction, using full response');
+            log('Full response (no early extraction)');
             lesson = firstResult.data.parsed;
             completion = { usage: { prompt_tokens: firstResult.data.usage?.prompt_tokens || 0, completion_tokens: firstResult.data.usage?.completion_tokens || 0 } };
             // Resolve all media sections (stream gave us raw JSON without resolution)
@@ -1662,10 +2175,10 @@ You MUST follow the exact structure in the user message — do not add or remove
             lesson.includeInteractive = includeInteractive;
             if (!lesson.final_test) lesson.final_test = null;
             const generatedPartKeys = Object.keys(lesson.parts || {});
-            log(`Parsed course: "${lesson.title}", ${lesson.outline?.length} parts outlined, ${generatedPartKeys.length} parts generated, final_test: ${!!lesson.final_test}`);
+            log(`Parsed: "${lesson.title}" (${generatedPartKeys.length} parts)`);
         } else {
             const lessonModel = 'grok-4-1-fast-non-reasoning';
-            log(`Using model: ${lessonModel}, sections: ${sectionCount}, detail: ${paragraphLength}`);
+            log(`Flat lesson: ${sectionCount} sections`);
 
             const systemPrompt = `Generate educational JSON lessons. The JSON response MUST include a top-level "concepts" array — this is mandatory, not optional. ${difficulty} difficulty. Body: ${paragraphLength}, plain text, no markdown except Wikipedia links. ${quizWrittenRule}
 ${CONCEPTS_RULE}
@@ -1685,10 +2198,9 @@ further_learning: include 3-5 topics the learner could explore next to deepen or
 {"title":"...","sections":[<${sectionCount} sections: mix of content, visual (image/video/diagram/chart where appropriate), quiz — LAST section MUST be takeaways>],"sources":[],"further_learning":[{"title":"...","description":"..."}],"concepts":["specific concept 1","specific concept 2","..."]}`;
 
             const lessonTokenBudget = estimateTokenBudget(sectionCount, sectionLength, 0);
-            log(`Calling Grok API (budget: ${lessonTokenBudget} tokens, model: ${lessonModel})...`);
+            log(`Calling Grok (${lessonTokenBudget} tokens)`);
             ({ parsed: lesson, completion } = await callGrok(systemPrompt, userPrompt, hasMembership, imagePayload, lessonTokenBudget, lessonModel));
-            log(`Grok API complete — input: ${completion.usage?.prompt_tokens}, output: ${completion.usage?.completion_tokens}`);
-            log(`Parsed lesson: "${lesson.title}", ${lesson.sections?.length} sections, concepts: ${JSON.stringify(lesson.concepts || 'MISSING')}`);
+            log(`Parsed: "${lesson.title}" (${lesson.sections?.length} sections, ${lesson.concepts?.length || 0} concepts)`);
         }
 
         clearTimeout(timeout);
@@ -1701,7 +2213,6 @@ further_learning: include 3-5 topics the learner could explore next to deepen or
                     if (lesson.parts[key]?.sections) lesson.parts[key].sections = filterSections(lesson.parts[key].sections);
                 }
             }
-            log(`Filtered disabled types: ${[...disabledTypes].join(', ')}`);
         }
         // Enforce max 1 interactive and max 1 diagram across the whole lesson
         capInteractiveSections(lesson);
@@ -1754,8 +2265,6 @@ further_learning: include 3-5 topics the learner could explore next to deepen or
             })(),
             contentAnalyser.extractTextBody(finalHtml)
         ]);
-        log('HTML stored + text extracted');
-
         // Create post + fetch feed/channel names in parallel
         if (hasMembership) lesson.audio_auto_generated = true;
         const hasInteractive = (lesson.sections || []).some(s => s.type === 'interactive');
@@ -1766,8 +2275,8 @@ further_learning: include 3-5 topics the learner could explore next to deepen or
         const [,, feedRecord, channelRecord] = await Promise.all([
             Posts.create({
                 post_id: postId,
-                feed_id,
-                channel_id,
+                feed_id: effectiveFeedId,
+                channel_id: effectiveChannelId,
                 poster_id: viewerId,
                 title: lesson.title || (isCourse ? 'Untitled Course' : 'Untitled Lesson'),
                 content: contentUrl,
@@ -1779,22 +2288,23 @@ further_learning: include 3-5 topics the learner could explore next to deepen or
                 boost_amount: 1.0
             }),
             Promise.all([
-                Feeds.increment('post_count', { by: 1, where: { feed_id } }),
-                FeedChannels.increment('post_count', { by: 1, where: { channel_id } }),
-                viewerId !== feed_id ? Feeds.increment('post_count', { by: 1, where: { feed_id: viewerId } }) : null,
+                Feeds.increment('post_count', { by: 1, where: { feed_id: effectiveFeedId } }),
+                FeedChannels.increment('post_count', { by: 1, where: { channel_id: effectiveChannelId } }),
+                viewerId !== effectiveFeedId ? Feeds.increment('post_count', { by: 1, where: { feed_id: viewerId } }) : null,
                 trackUsage(completion, req.session)
             ]),
-            Feeds.findByPk(feed_id, { attributes: ['feed_name'] }),
-            FeedChannels.findByPk(channel_id, { attributes: ['channel_name'] })
+            Feeds.findByPk(effectiveFeedId, { attributes: ['feed_name', 'feed_photo', 'is_group'] }),
+            FeedChannels.findByPk(effectiveChannelId, { attributes: ['channel_name'] })
         ]);
-        log('Post created + counts incremented');
-
-        log(`DONE — total ${Date.now() - startTime}ms`);
+        log(`DONE`);
         res.status(201).json({
             success: true,
             post_id: postId,
+            feed_id: effectiveFeedId,
             feed_name: feedRecord?.feed_name,
-            channel_name: channelRecord?.channel_name
+            feed_photo: resolved?.feed_photo || feedRecord?.feed_photo || null,
+            channel_name: channelRecord?.channel_name,
+            is_subject: feedRecord?.is_group || false
         });
 
         if (hasInteractive) {
@@ -1814,7 +2324,8 @@ further_learning: include 3-5 topics the learner could explore next to deepen or
             );
         }
         resolveSourcesBackground(postId, lesson.title || '', false);
-        extractAndStoreConceptsBackground(postId, lesson, channel_id);
+        extractAndStoreConceptsBackground(postId, lesson, effectiveChannelId);
+        linkLessonToGraphNode(postId, effectiveChannelId, matchedNodeId, lesson.title || '');
     } catch (error) {
         clearTimeout(timeout);
         console.error(new Date().toISOString(), '/generate_lesson error:', error);
@@ -2191,7 +2702,7 @@ const generateLessonFlashcards = async (postId, lessonContent, title) => {
                 { role: 'user', content: `Lesson: "${title}"\n\n${rawText}` }
             ]
         });
-        const parsed = JSON.parse(jsonrepair(completion.choices[0].message.content.trim()));
+        const parsed = JSON.parse(safeJsonRepair(completion.choices[0].message.content.trim(), 'flashcards'));
         const flashcards = parsed.flashcards || [];
         if (!flashcards.length) { console.log(`[generateLessonFlashcards] No flashcards returned for ${postId}`); return; }
 
@@ -2401,7 +2912,7 @@ Generate ${questionCount} ${questionType} questions targeting the weak concepts.
                 { role: 'user', content: userPrompt }
             ]
         });
-        const quizParsed = JSON.parse(jsonrepair(quizCompletion.choices[0].message.content.trim()));
+        const quizParsed = JSON.parse(safeJsonRepair(quizCompletion.choices[0].message.content.trim(), 'review_quiz'));
         log(`Generated ${quizParsed.questions?.length || 0} questions`);
         clearTimeout(timeout);
 
@@ -2527,5 +3038,5 @@ Generate ${questionCount} ${questionType} questions targeting the weak concepts.
     }
 });
 
-export { SECTION_TYPES_DOC, VISUAL_MIX_DOC, STRUCTURE_RULES, sectionSchemaExamples, callGrok, resolveAllSections, generateLessonAudio, generateLessonFlashcards, generateInteractiveSectionsBackground, generateDiagramSectionsBackground };
+export { SECTION_TYPES_DOC, VISUAL_MIX_DOC, STRUCTURE_RULES, CONCEPTS_RULE, sectionSchemaExamples, callGrok, resolveAllSections, extractAndStoreConceptsBackground, generateLessonAudio, generateLessonFlashcards, generateInteractiveSectionsBackground, generateDiagramSectionsBackground };
 export default router;

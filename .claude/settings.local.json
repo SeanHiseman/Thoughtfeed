@@ -20,7 +20,8 @@
       "Bash(node:*)",
       "Bash(npx:*)",
       "Bash(npx esbuild:*)",
-      "Bash(python3:*)"
+      "Bash(python3:*)",
+      "Bash(npm ls:*)"
     ]
   }
 }

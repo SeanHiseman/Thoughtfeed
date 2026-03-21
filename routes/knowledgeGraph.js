@@ -1,7 +1,7 @@
 import authenticateCheck from '../functions/checks/authenticateCheck.js';
 import { standardLimiter } from '../functions/checks/limiters.js';
 import { Feeds, FeedChannels, KnowledgeGraphs, KnowledgeNodes, Posts, UserNodeProgress, Users } from '../models/relationships.js';
-import { callGrok, SECTION_TYPES_DOC, VISUAL_MIX_DOC, STRUCTURE_RULES, resolveAllSections, generateLessonAudio, generateLessonFlashcards, generateInteractiveSectionsBackground, generateDiagramSectionsBackground } from './lessons.js';
+import { callGrok, SECTION_TYPES_DOC, VISUAL_MIX_DOC, STRUCTURE_RULES, CONCEPTS_RULE, resolveAllSections, extractAndStoreConceptsBackground, generateLessonAudio, generateLessonFlashcards, generateInteractiveSectionsBackground, generateDiagramSectionsBackground } from './lessons.js';
 import { Router } from 'express';
 import { v4 } from 'uuid';
 import { Op } from 'sequelize';
@@ -436,7 +436,8 @@ Rules:
 - Include at least 1 quiz and 1 content section
 - Build on prerequisite knowledge — don't repeat what was already taught
 - Make content specific and practical, not generic overviews
-- Only use LaTeX if the topic genuinely involves mathematical or scientific notation. For non-scientific subjects write everything in plain text — no LaTeX. When appropriate, use $...$ for inline math and $$...$$ for block equations`;
+- Only use LaTeX if the topic genuinely involves mathematical or scientific notation. For non-scientific subjects write everything in plain text — no LaTeX. When appropriate, use $...$ for inline math and $$...$$ for block equations
+${CONCEPTS_RULE}`;
 
             const userPrompt = `Create a lesson on: ${node.title}\n\nTopic description: ${node.description || node.title}`;
 
@@ -501,6 +502,7 @@ Rules:
             );
             if (hasInteractive) generateInteractiveSectionsBackground(postId, title);
             if (hasDiagram) generateDiagramSectionsBackground(postId, title);
+            extractAndStoreConceptsBackground(postId, parsed, graph.topic_id);
         } catch (innerErr) {
             // Clear generating lock on error
             await KnowledgeNodes.update({ is_generating: false }, { where: { node_id: nodeId } });

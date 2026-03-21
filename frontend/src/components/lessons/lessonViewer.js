@@ -1696,7 +1696,7 @@ const LessonContent = ({ lessonContent, postId, channelId, feedId, initialChatMe
                             />
                             : <div className="lesson-feature-gate">
                                 <FaLock className="lesson-gate-lock-icon" />
-                                <span>Get <Link to={`/settings/${viewer?.feed_name}/membership`}>membership</Link> to use the AI tutor</span>
+                                <span>Get <Link to={`/settings/${viewer?.feed_name}/membership`}>membership</Link> to use the personal tutor</span>
                               </div>
                     )}
                 </>

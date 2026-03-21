@@ -133,6 +133,9 @@ LessonConversations.belongsTo(Posts, { foreignKey: 'post_id', as: 'post' });
 Concepts.belongsTo(FeedChannels, { foreignKey: 'channel_id', as: 'channel' });
 FeedChannels.hasMany(Concepts, { foreignKey: 'channel_id', as: 'concepts' });
 
+Concepts.belongsTo(KnowledgeNodes, { foreignKey: 'node_id', as: 'node' });
+KnowledgeNodes.hasMany(Concepts, { foreignKey: 'node_id', as: 'concepts' });
+
 LessonConcepts.belongsTo(Posts, { foreignKey: 'post_id', as: 'post' });
 Posts.hasMany(LessonConcepts, { foreignKey: 'post_id', as: 'lessonConcepts', onDelete: 'CASCADE' });
 LessonConcepts.belongsTo(Concepts, { foreignKey: 'concept_id', as: 'concept' });

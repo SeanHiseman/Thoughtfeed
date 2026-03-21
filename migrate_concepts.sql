@@ -33,6 +33,9 @@ CREATE TABLE IF NOT EXISTS `user_concept_mastery` (
     INDEX `idx_ucm_user` (`user_id`)
 );
 
+ALTER TABLE `concepts` ADD COLUMN `node_id` VARCHAR(36) DEFAULT NULL;
+ALTER TABLE `concepts` ADD INDEX `idx_concept_node` (`node_id`);
+
 CREATE TABLE IF NOT EXISTS `lesson_sections` (
     `section_id` VARCHAR(36) NOT NULL,
     `post_id` VARCHAR(36) NOT NULL,

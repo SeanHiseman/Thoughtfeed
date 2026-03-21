@@ -531,10 +531,12 @@ CREATE TABLE IF NOT EXISTS `concepts` (
     `name` VARCHAR(200) NOT NULL,
     `slug` VARCHAR(200) NOT NULL,
     `channel_id` VARCHAR(36) DEFAULT NULL,
+    `node_id` VARCHAR(36) DEFAULT NULL,
     `created_at` DATETIME(3) DEFAULT CURRENT_TIMESTAMP(3),
     PRIMARY KEY (`concept_id`),
     UNIQUE INDEX `idx_concept_slug_channel` (`slug`, `channel_id`),
-    INDEX `idx_concept_channel` (`channel_id`)
+    INDEX `idx_concept_channel` (`channel_id`),
+    INDEX `idx_concept_node` (`node_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ============================================================

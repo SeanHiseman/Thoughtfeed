@@ -4,7 +4,7 @@ import authenticateCheck from '../functions/checks/authenticateCheck.js';
 import { callGrok } from './lessons.js';
 import { createGraphForChannel } from './knowledgeGraph.js';
 import ConnectCheck from '../functions/checks/connectCheck.js';
-import { ConnectRequests, CourseProgress, DeepFeeds, DeepFeedContent, Feeds, FeedChannels, FeedChannelMessages, FeedChannelViews, Followers, FollowRequests, KnowledgeGraphs, KnowledgeNodes, Posts, PostVotes, Reposts, SavedPosts, SavedPostChannels, UserNodeProgress, Users } from '../models/relationships.js';
+import { Concepts, ConnectRequests, CourseProgress, DeepFeeds, DeepFeedContent, Feeds, FeedChannels, FeedChannelMessages, FeedChannelViews, Followers, FollowRequests, KnowledgeGraphs, KnowledgeNodes, LessonConcepts, LessonConversations, LessonScores, LessonSections, Posts, PostVotes, Reposts, SavedPosts, SavedPostChannels, UserNodeProgress, Users } from '../models/relationships.js';
 import DeleteMedia from '../functions/media_handling/deleteMedia.js';
 import { DeleteFromS3, UploadToS3 } from '../functions/media_handling/s3Handling.js';
 import dotenv from 'dotenv';
@@ -673,8 +673,15 @@ router.delete('/delete_feed', standardLimiter, authenticateCheck, async (req, re
             if (postIds.length) {
                 await CourseProgress.destroy({ where: { post_id: { [Op.in]: postIds } }, transaction });
                 await SavedPosts.destroy({ where: { post_id: { [Op.in]: postIds } }, transaction });
+                await PostVotes.destroy({ where: { post_id: { [Op.in]: postIds } }, transaction });
+                await LessonConcepts.destroy({ where: { post_id: { [Op.in]: postIds } }, transaction });
+                await LessonSections.destroy({ where: { post_id: { [Op.in]: postIds } }, transaction });
+                await LessonScores.destroy({ where: { post_id: { [Op.in]: postIds } }, transaction });
+                await LessonConversations.destroy({ where: { post_id: { [Op.in]: postIds } }, transaction });
             }
 
+            // Delete concepts scoped to these channels
+            await Concepts.destroy({ where: { channel_id: { [Op.in]: channelIds } }, transaction });
             await Posts.destroy({ where: { channel_id: { [Op.in]: channelIds } }, transaction });
             await FeedChannelMessages.destroy({ where: { channel_id: { [Op.in]: channelIds } }, transaction });
             await FeedChannels.destroy({ where: { feed_id: feedId }, transaction });
@@ -704,6 +711,29 @@ router.delete('/delete_feed_channel', higherLimiter, authenticateCheck, async (r
         if (!channelId) {
             return res.status(400).json({ success: false, message: 'Channel ID is required' });
         }
+        // Gather post IDs for cascading cleanup
+        const posts = await Posts.findAll({ where: { channel_id: channelId }, attributes: ['post_id'], transaction });
+        const postIds = posts.map(p => p.post_id);
+        if (postIds.length) {
+            await PostVotes.destroy({ where: { post_id: { [Op.in]: postIds } }, transaction });
+            await SavedPosts.destroy({ where: { post_id: { [Op.in]: postIds } }, transaction });
+            await CourseProgress.destroy({ where: { post_id: { [Op.in]: postIds } }, transaction });
+            await LessonConcepts.destroy({ where: { post_id: { [Op.in]: postIds } }, transaction });
+            await LessonSections.destroy({ where: { post_id: { [Op.in]: postIds } }, transaction });
+            await LessonScores.destroy({ where: { post_id: { [Op.in]: postIds } }, transaction });
+            await LessonConversations.destroy({ where: { post_id: { [Op.in]: postIds } }, transaction });
+            await KnowledgeNodes.update({ post_id: null }, { where: { post_id: { [Op.in]: postIds } }, transaction });
+        }
+        // Delete knowledge graph for this topic
+        const graphs = await KnowledgeGraphs.findAll({ where: { topic_id: channelId }, attributes: ['graph_id'], transaction });
+        const graphIds = graphs.map(g => g.graph_id);
+        if (graphIds.length) {
+            await UserNodeProgress.destroy({ where: { graph_id: { [Op.in]: graphIds } }, transaction });
+            await KnowledgeNodes.destroy({ where: { graph_id: { [Op.in]: graphIds } }, transaction });
+            await KnowledgeGraphs.destroy({ where: { graph_id: { [Op.in]: graphIds } }, transaction });
+        }
+        // Delete concepts scoped to this channel
+        await Concepts.destroy({ where: { channel_id: channelId }, transaction });
         await FeedChannelMessages.destroy({ where: { channel_id: channelId }, transaction });
         await Posts.destroy({ where: { channel_id: channelId }, transaction });
         const deletedCount = await FeedChannels.destroy({ where: { channel_id: channelId }, transaction });

@@ -1,4 +1,4 @@
-import { Feeds, FeedChannels, KnowledgeGraphs, KnowledgeNodes, LessonConversations, Posts, PostDrafts, PostVotes, Reposts, SavedPosts, Users, ViewedPosts } from '../models/relationships.js';
+import { CourseProgress, Feeds, FeedChannels, KnowledgeGraphs, KnowledgeNodes, LessonConcepts, LessonConversations, LessonScores, LessonSections, Posts, PostDrafts, PostVotes, Reposts, SavedPosts, Users, ViewedPosts } from '../models/relationships.js';
 import { ApplyAlgorithm } from '../custom_algorithms/applyAlgorithm.js';
 import authenticateCheck from '../functions/checks/authenticateCheck.js';
 import cheerio from 'cheerio';
@@ -770,6 +770,11 @@ router.delete('/remove_post', standardLimiter, authenticateCheck, async (req, re
 			await PostVotes.destroy({ where: { post_id: post.post_id }, transaction });
 			await SavedPosts.destroy({ where: { post_id: post.post_id }, transaction });
 			await ViewedPosts.destroy({ where: { post_id: post.post_id }, transaction });
+			await CourseProgress.destroy({ where: { post_id: post.post_id }, transaction });
+			await LessonConcepts.destroy({ where: { post_id: post.post_id }, transaction });
+			await LessonSections.destroy({ where: { post_id: post.post_id }, transaction });
+			await LessonScores.destroy({ where: { post_id: post.post_id }, transaction });
+			await LessonConversations.destroy({ where: { post_id: post.post_id }, transaction });
 			await Posts.destroy({ where: { post_id: post.post_id }, transaction });
 			await Feeds.decrement('post_count', { by: 1, where: { feed_id: foundPost.feed_id }, transaction });
 			await FeedChannels.decrement('post_count', { by: 1, where: { channel_id: foundPost.channel_id }, transaction });

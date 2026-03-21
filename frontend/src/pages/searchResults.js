@@ -292,7 +292,7 @@ const SearchResults = () => {
 						{dropdownOpen && (
 							<ul style={{ marginLeft: '10px' }}>
 								<li className={`channel-link ${selectedView === 'feeds' && feedTypeFilter === 'all' ? 'selected' : ''}`} onClick={(e) => { e.stopPropagation(); setSelectedView('feeds'); setFeedTypeFilter('all'); }}>All feeds</li>
-								<li className={`channel-link ${selectedView === 'feeds' && feedTypeFilter === 'group' ? 'selected' : ''}`} onClick={(e) => { e.stopPropagation(); setSelectedView('feeds'); setFeedTypeFilter('group'); }}>Groups</li>
+								<li className={`channel-link ${selectedView === 'feeds' && feedTypeFilter === 'group' ? 'selected' : ''}`} onClick={(e) => { e.stopPropagation(); setSelectedView('feeds'); setFeedTypeFilter('group'); }}>Subjects</li>
 								<li className={`channel-link ${selectedView === 'feeds' && feedTypeFilter === 'user' ? 'selected' : ''}`} onClick={(e) => { e.stopPropagation(); setSelectedView('feeds'); setFeedTypeFilter('user'); }}>Users</li>
 							</ul>
 						)}
