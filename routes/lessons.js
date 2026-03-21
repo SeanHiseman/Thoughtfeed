@@ -129,6 +129,7 @@ const shuffleQuizOptions = (lesson) => {
 // ============================================================
 
 const conceptSlug = (name) => name.toLowerCase().trim().replace(/\s+/g, ' ');
+const WIKI_HEADERS = { 'User-Agent': 'Thoughtfeed/1.0 (educational platform; contact@thoughtfeed.com)', 'Accept': 'application/json' };
 
 /** Search Wikipedia for a relevant subject photo, download it, crop to square, and save.
  *  Returns the stored path/URL or null. */
@@ -142,10 +143,10 @@ const fetchSubjectPhoto = async (query) => {
             action: 'query', list: 'search', srsearch: query, srlimit: '5',
             format: 'json', origin: '*'
         });
-        const searchResp = await fetch(`https://en.wikipedia.org/w/api.php?${searchParams}`);
-        if (!searchResp.ok) return null;
+        const searchResp = await fetch(`https://en.wikipedia.org/w/api.php?${searchParams}`, { headers: WIKI_HEADERS });
+        if (!searchResp.ok) { console.log(`[subject-photo] Wikipedia search failed: ${searchResp.status}`); return null; }
         const articles = (await searchResp.json())?.query?.search || [];
-        if (!articles.length) return null;
+        if (!articles.length) { console.log(`[subject-photo] No Wikipedia articles for "${query}"`); return null; }
 
         // 2. Filter to articles whose title is relevant to the query
         const relevant = articles.filter(a => {
@@ -154,22 +155,29 @@ const fetchSubjectPhoto = async (query) => {
                 queryLower.split(/\s+/).filter(w => w.length > 3).some(w => tLower.includes(w));
         });
         const candidates = relevant.length ? relevant : [articles[0]];
+        console.log(`[subject-photo] Candidates: ${candidates.map(a => a.title).join(', ')}`);
 
-        // 3. Get lead images for relevant articles
-        const imgParams = new URLSearchParams({
-            action: 'query', titles: candidates.slice(0, 3).map(a => a.title).join('|'),
-            prop: 'pageimages', pithumbsize: '400', piprop: 'thumbnail|name',
-            format: 'json', origin: '*'
-        });
-        const imgResp = await fetch(`https://en.wikipedia.org/w/api.php?${imgParams}`);
-        if (!imgResp.ok) return null;
-        const pages = Object.values((await imgResp.json())?.query?.pages || {}).filter(p => p.thumbnail?.source);
+        // 3. Get lead images — try each candidate individually until one has a thumbnail
+        let imageUrl = null;
+        for (const candidate of candidates.slice(0, 3)) {
+            const imgParams = new URLSearchParams({
+                action: 'query', titles: candidate.title,
+                prop: 'pageimages', pithumbsize: '400', piprop: 'thumbnail|name',
+                format: 'json', origin: '*'
+            });
+            const imgResp = await fetch(`https://en.wikipedia.org/w/api.php?${imgParams}`, { headers: WIKI_HEADERS });
+            if (!imgResp.ok) continue;
+            const pages = Object.values((await imgResp.json())?.query?.pages || {}).filter(p => p.thumbnail?.source);
+            if (pages.length) {
+                imageUrl = pages[0].thumbnail.source;
+                console.log(`[subject-photo] Found image from "${candidate.title}"`);
+                break;
+            }
+        }
 
         // 4. Fallback: Openverse/Wikimedia
-        let imageUrl = null;
-        if (pages.length) {
-            imageUrl = pages[0].thumbnail.source;
-        } else {
+        if (!imageUrl) {
+            console.log(`[subject-photo] No Wikipedia thumbnails, trying Openverse`);
             const ovParams = new URLSearchParams({ q: query, page_size: '5', source: 'wikimedia' });
             const ovResp = await fetch(`https://api.openverse.org/v1/images/?${ovParams}`, { headers: { 'Accept': 'application/json' } });
             if (ovResp.ok) {
@@ -177,33 +185,30 @@ const fetchSubjectPhoto = async (query) => {
                 if (results.length) imageUrl = results[0].url;
             }
         }
-        if (!imageUrl) return null;
+        if (!imageUrl) { console.log(`[subject-photo] No image found for "${query}"`); return null; }
 
-        // 5. Download and crop to square
+        // 5. Download the image
         const dlResp = await fetch(imageUrl);
-        if (!dlResp.ok) return null;
+        if (!dlResp.ok) { console.log(`[subject-photo] Download failed: ${dlResp.status} for ${imageUrl}`); return null; }
         const rawBuffer = Buffer.from(await dlResp.arrayBuffer());
-        const sharp = (await import('sharp')).default;
-        const metadata = await sharp(rawBuffer).metadata();
-        const cropped = await sharp(rawBuffer)
-            .resize(200, 200, { fit: 'cover', position: 'centre' })
-            .jpeg({ quality: 60 })
-            .toBuffer();
-
-        const fileName = `feed-image-${v4()}.jpg`;
+        const contentType = dlResp.headers.get('content-type') || 'image/jpeg';
+        const ext = contentType.includes('png') ? '.png' : contentType.includes('webp') ? '.webp' : '.jpg';
+        const fileName = `feed-image-${v4()}${ext}`;
 
         // 6. Save to S3 or local
         if (process.env.NODE_ENV === 'production') {
             const s3Key = `feed-images/${fileName}`;
-            await UploadToS3(s3Key, cropped, 'image/jpeg');
+            await UploadToS3(s3Key, rawBuffer, contentType);
             return `https://${process.env.CLOUDFRONT_DOMAIN}/${s3Key}`;
         } else {
             if (!fs.existsSync(feedImagesDir)) fs.mkdirSync(feedImagesDir, { recursive: true });
-            fs.writeFileSync(path.join(feedImagesDir, fileName), cropped);
+            const filePath = path.join(feedImagesDir, fileName);
+            fs.writeFileSync(filePath, rawBuffer);
+            console.log(`[subject-photo] Saved ${rawBuffer.length} bytes to ${filePath}`);
             return `/media/feed_images/${fileName}`;
         }
     } catch (err) {
-        console.error(`[fetchSubjectPhoto] Error for "${query}":`, err.message);
+        console.error(`[subject-photo] Error for "${query}":`, err.message);
         return null;
     }
 };
@@ -1133,7 +1138,7 @@ const fetchWikipediaLeadImage = async (query) => {
                 action: 'query', list: 'search', srsearch: q, srlimit: '3',
                 format: 'json', origin: '*'
             });
-            const searchResp = await fetch(`https://en.wikipedia.org/w/api.php?${searchParams}`);
+            const searchResp = await fetch(`https://en.wikipedia.org/w/api.php?${searchParams}`, { headers: WIKI_HEADERS });
             if (!searchResp.ok) continue;
             const searchData = await searchResp.json();
             const titles = (searchData?.query?.search || []).map(r => r.title);
@@ -1145,7 +1150,7 @@ const fetchWikipediaLeadImage = async (query) => {
                 prop: 'pageimages', pithumbsize: '1200', piprop: 'thumbnail|name',
                 format: 'json', origin: '*'
             });
-            const imgResp = await fetch(`https://en.wikipedia.org/w/api.php?${imgParams}`);
+            const imgResp = await fetch(`https://en.wikipedia.org/w/api.php?${imgParams}`, { headers: WIKI_HEADERS });
             if (!imgResp.ok) continue;
             const imgData = await imgResp.json();
             const pages = Object.values(imgData?.query?.pages || {}).filter(p => p.thumbnail?.source);
@@ -1722,6 +1727,7 @@ router.post('/generate_lesson', authenticateCheck, fileUpload.single('attachment
         const hasMembership = req.session.has_membership || false;
         const includeQuiz = raw.includeQuiz === false || raw.includeQuiz === 'false' ? false : true;
         const includeWritten = raw.includeWritten === false || raw.includeWritten === 'false' ? false : true;
+        const includeImages = raw.includeImages === false || raw.includeImages === 'false' ? false : true;
         const includeCharts = hasMembership && raw.includeCharts !== false && raw.includeCharts !== 'false';
         const includeVideo = raw.includeVideo === false || raw.includeVideo === 'false' ? false : true;
         const includeInteractive = false; // temporarily disabled — const includeInteractive = hasMembership && raw.includeInteractive !== false && raw.includeInteractive !== 'false';
@@ -1809,17 +1815,21 @@ router.post('/generate_lesson', authenticateCheck, fileUpload.single('attachment
         }
         if (includeQuiz || includeWritten) quizWrittenRule += '\n- Quiz and written questions must ONLY test knowledge explicitly taught in sections that appear BEFORE the question — never reference concepts from later sections or content not yet covered';
         if (includeQuiz) quizWrittenRule += '\n- Each quiz section must contain a question_bank of exactly 3 different questions testing the same concept from different angles. All 3 questions must ONLY use information from preceding content sections. Each question must have exactly one correct answer and three plausible distractors that reflect realistic misunderstandings. Questions should test deeper understanding — apply concepts to new scenarios, ask "why" or "what would happen if", require combining ideas, or test common misconceptions';
-        if (!includeCharts) quizWrittenRule += '\n- Do NOT include any chart, diagram, or image sections';
+        if (!includeImages) quizWrittenRule += '\n- Do NOT include any image sections';
+        if (!includeCharts) quizWrittenRule += '\n- Do NOT include any chart or diagram sections';
         if (!includeVideo) quizWrittenRule += '\n- Do NOT include any video sections';
         if (!includeInteractive) quizWrittenRule += '\n- Do NOT include any interactive sections';
 
         // Build filtered section types and visual mix docs
         let sectionTypesDoc = SECTION_TYPES_DOC;
         let visualMixDoc = VISUAL_MIX_DOC;
+        if (!includeImages) {
+            sectionTypesDoc = sectionTypesDoc.replace(/^- image:.*$/m, '');
+            visualMixDoc = visualMixDoc.replace(/include at least 1 image/g, '');
+        }
         if (!includeCharts) {
             sectionTypesDoc = sectionTypesDoc.replace(/^- chart:.*$/m, '');
             sectionTypesDoc = sectionTypesDoc.replace(/^- diagram:.*$/m, '');
-            sectionTypesDoc = sectionTypesDoc.replace(/^- image:.*$/m, '');
             visualMixDoc = visualMixDoc.replace(/Add charts when data exists\. /g, '');
             visualMixDoc = visualMixDoc.replace(/Use diagrams for processes\. /g, '');
         }
@@ -1847,7 +1857,8 @@ router.post('/generate_lesson', authenticateCheck, fileUpload.single('attachment
 
         // Pre-compute disabled types set (needed for both streaming and non-streaming paths)
         const disabledTypes = new Set();
-        if (!includeCharts) { disabledTypes.add('chart'); disabledTypes.add('diagram'); disabledTypes.add('image'); }
+        if (!includeImages) disabledTypes.add('image');
+        if (!includeCharts) { disabledTypes.add('chart'); disabledTypes.add('diagram'); }
         if (!includeVideo) disabledTypes.add('video');
         if (!includeInteractive) disabledTypes.add('interactive');
         const filterSections = (sections) => sections ? sections.filter(s => !disabledTypes.has(s.type)) : sections;
@@ -1963,7 +1974,7 @@ You MUST follow the exact structure in the user message — do not add or remove
                     _streaming: true,
                     difficulty,
                     section_length: paragraphLength,
-                    includeQuiz, includeWritten, includeCharts, includeVideo, includeInteractive,
+                    includeQuiz, includeWritten, includeImages, includeCharts, includeVideo, includeInteractive,
                     ...(hasMembership ? { audio_auto_generated: true } : {})
                 };
 
@@ -2170,6 +2181,7 @@ You MUST follow the exact structure in the user message — do not add or remove
             lesson.section_length = paragraphLength;
             lesson.includeQuiz = includeQuiz;
             lesson.includeWritten = includeWritten;
+            lesson.includeImages = includeImages;
             lesson.includeCharts = includeCharts;
             lesson.includeVideo = includeVideo;
             lesson.includeInteractive = includeInteractive;

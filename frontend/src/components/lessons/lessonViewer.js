@@ -175,7 +175,18 @@ const SectionRenderer = ({ sections, lessonTitle, answers, setAnswers, writtenAn
             ? opts.map(o => stripPrefix(typeof o === 'string' ? o : (o?.text || o?.label || JSON.stringify(o))))
             : [];
 
-        const processed = sections.map((s, idx) => {
+        const processed = sections.filter(s => {
+            if (!s || !s.type) return false;
+            if (s.type === 'content' && !s.body) return false;
+            if (s.type === 'quiz' && !s.question && (!s.question_bank || !s.question_bank.length)) return false;
+            if (s.type === 'written' && !s.question) return false;
+            if (s.type === 'chart' && !s.url && (!Array.isArray(s.data) || !s.data.length)) return false;
+            if (s.type === 'image' && !s.url) return false;
+            if (s.type === 'video' && !s.videoId) return false;
+            if ((s.type === 'diagram' || s.type === 'interactive') && !s.html && !s.url) return false;
+            if (s.type === 'takeaways' && !s.points?.length && !s.body) return false;
+            return true;
+        }).map((s, idx) => {
             if (s.type !== 'quiz') return s;
 
             // Reuse cached version if same section and not a new attempt

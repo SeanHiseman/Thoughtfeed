@@ -245,7 +245,7 @@ const ExplorePage = () => {
 					<ul>
 						<li className="channel-link" onClick={() => setFilter("all")}>All</li>
 						<li className="channel-link" onClick={() => setFilter("posts")}>Posts</li>
-						<li className="channel-link" onClick={() => setFilter("feeds")}>Subjects</li>
+						<li className="channel-link" onClick={() => setFilter("feeds")}>Feeds</li>
 					</ul>
 				</nav>
 				<p className="small-text faded-text">{isAuthenticated ? errorMessage : ""}</p>

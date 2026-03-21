@@ -700,7 +700,7 @@ router.post("/explore_posts", standardLimiter, async (req, res) => {
             attributes: ["upvotes", "downvotes"],
             required: false,
         }];
-        const where = { is_private: false };
+        const where = { is_private: false, parent_id: null };
         if (viewerId) where.poster_id = { [Op.ne]: viewerId };
         const posts = await Posts.findAll({
             where,

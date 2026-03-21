@@ -21,7 +21,10 @@
       "Bash(npx:*)",
       "Bash(npx esbuild:*)",
       "Bash(python3:*)",
-      "Bash(npm ls:*)"
+      "Bash(npm ls:*)",
+      "Bash(curl -s \"https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=Architecture&srlimit=5&format=json&origin=*\")",
+      "Bash(python -m json.tool)",
+      "Bash(curl:*)"
     ]
   }
 }
