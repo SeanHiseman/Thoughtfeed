@@ -1402,6 +1402,23 @@
     flex-shrink: 0;
 }
 
+.lesson-audio-speed-select {
+    flex-shrink: 0;
+    padding: 2px 4px;
+    background: none;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    color: var(--lightest);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    outline: none;
+}
+.lesson-audio-speed-select option {
+    background: var(--darkest);
+    color: var(--lightest);
+}
+
 .lesson-audio-download-btn {
     display: flex;
     align-items: center;

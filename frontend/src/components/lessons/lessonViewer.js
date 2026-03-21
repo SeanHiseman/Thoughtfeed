@@ -591,6 +591,7 @@ const AudioPlayer = ({ postId, partKey, user, existingAudioUrl, existingTranscri
     const [playing, setPlaying] = useState(false);
     const [currentTime, setCurrentTime] = useState(0);
     const [duration, setDuration] = useState(0);
+    const [playbackRate, setPlaybackRate] = useState(1);
     const audioRef = useRef(null);
     const pollAttemptsRef = useRef(0);
 
@@ -704,6 +705,19 @@ const AudioPlayer = ({ postId, partKey, user, existingAudioUrl, existingTranscri
                             />
                             <span className="lesson-audio-time">{formatTime(currentTime)}{duration ? ` / ${formatTime(duration)}` : ''}</span>
                         </div>
+                        <select
+                            className="lesson-audio-speed-select"
+                            value={playbackRate}
+                            onChange={(e) => {
+                                const rate = parseFloat(e.target.value);
+                                setPlaybackRate(rate);
+                                if (audioRef.current) audioRef.current.playbackRate = rate;
+                            }}
+                        >
+                            {[0.75, 1, 1.25, 1.5, 1.75, 2].map(r => (
+                                <option key={r} value={r}>{r}x</option>
+                            ))}
+                        </select>
                         <div className="lesson-audio-downloads">
                             <a href={audioUrl} download className="lesson-audio-download-btn" title="Download audio">
                                 <FaDownload /><span>MP3</span>
