@@ -189,7 +189,7 @@ const SectionRenderer = ({ sections, lessonTitle, answers, setAnswers, writtenAn
                 picked = s.question_bank[Math.floor(Math.random() * s.question_bank.length)];
             } else {
                 // Legacy single-question format
-                picked = { question: s.question, options: s.options, correct: s.correct, explanation: s.explanation };
+                picked = { question: s.question, options: s.options, correct: s.correct, explanation: s.explanation, concepts: s.concepts };
             }
 
             const options = normalizeOptions(picked.options);
@@ -203,7 +203,7 @@ const SectionRenderer = ({ sections, lessonTitle, answers, setAnswers, writtenAn
                 const j = Math.floor(Math.random() * (i + 1));
                 [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
             }
-            return { ...s, question: picked.question, explanation: picked.explanation, options: shuffled, correct: shuffled.indexOf(correctText), _srcIdx: idx };
+            return { ...s, question: picked.question, explanation: picked.explanation, concepts: picked.concepts || s.concepts || [], options: shuffled, correct: shuffled.indexOf(correctText), _srcIdx: idx };
         });
         shuffledRef.current = processed;
         if (displaySectionsRef) displaySectionsRef.current = processed;
@@ -1462,7 +1462,7 @@ const LessonContent = ({ lessonContent, postId, channelId, feedId, initialChatMe
                 <div className="lesson-complete">
                     <div className="course-complete-card">
                         <FaTrophy className="course-complete-trophy" />
-                        <h2>Course Complete</h2>
+                        <h2>Lesson Complete</h2>
                         <div className="course-score-breakdown">
                             {outline.map((item) => {
                                 const ps = partScores[String(item.part_number)];
@@ -1531,7 +1531,7 @@ const LessonContent = ({ lessonContent, postId, channelId, feedId, initialChatMe
                                 <div className="lesson-complete-actions">
                                     <button className="lesson-action-button review" onClick={() => submitFinalTest(score, currentRequiredQuizzes)}>
                                         <FaTrophy />
-                                        <span>Complete course</span>
+                                        <span>Complete lesson</span>
                                     </button>
                                 </div>
                                 {isKnowledgeGraph && nextLessons.length > 0 && (

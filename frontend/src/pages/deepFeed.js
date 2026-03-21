@@ -2,7 +2,7 @@ import api from '../api';
 import { AuthContext } from '../components/authContext';
 import ConfirmModal from '../components/modals/confirmModal';
 import ContentWidget from '../components/content/contentWidget';
-import { FaEdit, FaMinus, FaRegWindowClose, FaSave, FaTrash } from 'react-icons/fa';
+import { FaDumbbell, FaEdit, FaMinus, FaRegWindowClose, FaSave, FaTrash } from 'react-icons/fa';
 import FeedItem from '../components/channels/feedItem';
 import RepostIndicator from '../components/content/repostIndicator';
 import SwipeableAside from '../components/swipeableAside';
@@ -34,6 +34,7 @@ const DeepFeed = () => {
     const [isNewNameValid, setIsNewNameValid] = useState(false);
     const [newName, setNewName] = useState('');
     const [refreshTrigger, setRefreshTrigger] = useState(0);
+    const [practiceLoading, setPracticeLoading] = useState(false);
     const scrollRef = useRef(null);
     const lastFetchTimeRef = useRef(0);
     const filterChangeTimeRef = useRef(0);
@@ -137,6 +138,22 @@ const DeepFeed = () => {
         } catch (error) {
             setErrorMessage(error.response?.data?.message || "Error changing name");
             setTimeout(() => { setErrorMessage(''); }, 5000);
+        }
+    };
+
+    const generatePractice = async () => {
+        setPracticeLoading(true);
+        try {
+            const res = await api.post('/generate_review_lesson', {});
+            if (res.data?.success) {
+                const cName = res.data.channel_name || 'Main';
+                navigate(`/u/${res.data.feed_name}/${cName}/${res.data.post_id}`);
+            }
+        } catch (error) {
+            setErrorMessage(error.response?.data?.error || 'Failed to create practice session');
+            setTimeout(() => setErrorMessage(''), 5000);
+        } finally {
+            setPracticeLoading(false);
         }
     };
 
@@ -400,6 +417,11 @@ const DeepFeed = () => {
                         </div>
                     )}
                     <div className="small-text faded-text">{errorMessage}</div>
+                    {isLessons && isAuthenticated && (
+                        <button className="small-icon" onClick={generatePractice} disabled={practiceLoading} title="Practice weak areas across all topics">
+                            <FaDumbbell /><p className="icon-text">{practiceLoading ? 'Building...' : 'Practice'}</p>
+                        </button>
+                    )}
                     {sortedContents.length > 0 && (
                         <ul className="feed-list">
                             {sortedContents.map(item => {

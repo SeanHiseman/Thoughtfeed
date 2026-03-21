@@ -1057,7 +1057,7 @@ const BaseLayout = () => {
                                                     </select>
                                                 </div>
                                                 <div className="learn-setting-row">
-                                                    <label>Course parts</label>
+                                                    <label>Lesson parts</label>
                                                     <select value={lessonSettings.courseLength} onChange={e => updateLessonSetting('courseLength', e.target.value)}>
                                                         <option value="Short">3</option>
                                                         <option value="Medium">5</option>

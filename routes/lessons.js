@@ -1,4 +1,5 @@
 import { jsonrepair } from 'jsonrepair';
+import { Op } from 'sequelize';
 import authenticateCheck from '../functions/checks/authenticateCheck.js';
 import { ContentAnalyser } from '../functions/contentAnalyser.js';
 import dotenv from 'dotenv';
@@ -44,11 +45,11 @@ const SECTION_TYPES_DOC = `Section types (JSON schemas):
 - chart: {"type":"chart","chart_type":"bar|line|pie","title":"...","caption":"1-2 sentence explanation of what this chart shows and why it matters in the context of the lesson.","data":[5+ objects with real data],"xKey":"name","dataKeys":["value"],"xLabel":"X axis label","yLabel":"Y axis label","source":"Source name","sourceUrl":"https://..."} — ONLY use charts to convey numerical data from a real external source (a published study, dataset, or report). Do NOT create charts for illustrative, hypothetical, or made-up data. DATA INTEGRITY: identify the specific real dataset or report first, then transcribe actual values directly from it — fabricating numbers and attaching a matching source is not acceptable; use multiple dataKeys for multi-series charts when comparing across groups adds insight; always include xLabel and yLabel for bar/line; source and sourceUrl are MANDATORY.
 - diagram: {"type":"diagram","title":"...","caption":"1-2 sentence explanation of what this diagram shows and why it matters in the context of the lesson.","description":"Detailed visual spec — state: (1) the best D3 layout for this content (tree/cluster, force graph, treemap/pack, timeline, sankey, chord, sunburst, process flow, architecture, or hybrid), (2) every node/element with its exact name and a 1–2 sentence tooltip description explaining what it is or does, (3) all connections/relationships with direction and labels, (4) any quantities, dates, proportions, or annotations to include, (5) suggested colour groupings if elements fall into distinct categories","html":null} — the description must be specific enough to reconstruct every element accurately; html will be filled in automatically
 - interactive: {"type":"interactive","title":"...","description":"Precise build spec — state exactly: (1) what is visible on load with concrete initial values/data, (2) what the user can interact with and how it changes the display, (3) any formulas or algorithms to implement accurately","html":null} — max 1 per lesson/part, only for technical/quantitative topics where hands-on exploration adds real value
-- image: {"type":"image","title":"...","search_query":"2-4 word search term","source_hint":"wikimedia|nasa|met","alt":"...","caption":"1-2 sentence description of what this image shows and why it is relevant to the lesson","url":null} — source_hint: "nasa" for space/astronomy/Earth-observation imagery, "met" for fine art/antiquities/historical artefacts, "wikimedia" for everything else; search_query must be 2-4 words using the most identifying nouns for the subject; omit if no relevant image is likely to exist
+- image: {"type":"image","title":"...","search_query":"2-4 word search term","source_hint":"wikimedia|nasa|met","alt":"...","caption":"1-2 sentence description of what this image shows and why it is relevant to the lesson","url":null} — source_hint: "nasa" for space/astronomy/Earth-observation imagery, "met" for fine art/antiquities/historical artefacts, "wikimedia" for everything else; search_query must be 2-4 words using the most identifying nouns for the subject. ONLY use image sections when a specific, well-known photograph/artwork/map exists for the exact subject — NOT for broad topics. Prefer diagrams over images in most cases
 - video: {"type":"video","search_query":"YouTube search phrase","title":"...","alt":"...","videoId":null}
 - takeaways: {"type":"takeaways","items":["Key insight 1","Key insight 2",...]} — 3-5 bullet points summarising the most important insights; always place as the final section of each lesson/part`;
 
-const VISUAL_MIX_DOC = `Each lesson or part SHOULD include at least one visual section where it genuinely adds value — do not default to all-content sections. Add an image when a specific photograph, diagram, artwork, or map would directly illustrate the topic; skip if only a generic image would match. Add a video when a demonstration would meaningfully help the learner. Add a chart when real comparative or trend data exists — prefer multi-series charts over single-series when comparing across groups or time periods adds insight. Include ONE diagram in most lessons — the default is yes unless the topic is purely abstract or narrative with no process, hierarchy, relationship, sequence, or structure worth visualising; choose the diagram type that best fits the content. Add at most ONE interactive across the entire lesson — only for technical/quantitative concepts. Never add a visual just to fill space. Vary section order. Start with content or a visual, never a question. An interactive must never be the first section.`;
+const VISUAL_MIX_DOC = `Each lesson or part SHOULD include at least one visual section where it genuinely adds value — do not default to all-content sections. Diagrams are the preferred visual type — include ONE diagram in most lessons unless the topic is purely abstract or narrative with nothing worth visualising. Only add an image section when a very specific, well-known photograph or artwork exists that directly illustrates the exact topic (e.g. "Mona Lisa" for a lesson about that painting, a famous historical photo). Do NOT add image sections for broad topics (e.g. "Roman Empire", "photosynthesis") — use a diagram instead, as fetched images will be generic and irrelevant. Add a video when a demonstration would meaningfully help the learner. Add a chart when real comparative or trend data exists — prefer multi-series charts. Add at most ONE interactive across the entire lesson — only for technical/quantitative concepts. Never add a visual just to fill space. Vary section order. Start with content or a visual, never a question. An interactive must never be the first section.`;
 
 const STRUCTURE_RULES = `Vary structure — avoid rigid patterns. Mix content, visuals, and questions in unique order. The first section of a lesson or part must never be a diagram or interactive — these take time to generate and must not appear first. Any other section type (content, image, video, chart, quiz, written) may appear first. Include at most ONE interactive and at most ONE diagram across the entire lesson. For most lessons, include exactly one diagram — skip only when no structural, relational, or sequential element exists in the content. Every lesson and every part of a course MUST end with a takeaways section — this is mandatory, never optional. The takeaways section MUST always be the absolute last section — no quiz, written, or any other section may appear after it.`;
 
@@ -2199,7 +2200,13 @@ router.post('/generate_review_lesson', authenticateCheck, fileUpload.none(), sta
         if (!viewerId || !userId) return res.status(401).json({ success: false, error: 'Not authenticated' });
 
         const { feed_id, channel_id } = req.body;
-        if (!feed_id || !channel_id) return res.status(400).json({ success: false, error: 'Feed and channel are required' });
+        const effectiveFeedId = feed_id || viewerId;
+        let effectiveChannelId = channel_id || null;
+        // If no channel specified, use the user's Main channel
+        if (!effectiveChannelId) {
+            const mainChannel = await FeedChannels.findOne({ where: { feed_id: effectiveFeedId, channel_name: 'Main' }, attributes: ['channel_id'] });
+            effectiveChannelId = mainChannel?.channel_id || null;
+        }
 
         const hasMembership = req.session.has_membership || false;
         const timeout = setTimeout(() => {
@@ -2224,8 +2231,8 @@ router.post('/generate_review_lesson', authenticateCheck, fileUpload.none(), sta
         });
 
         // Optionally filter by channel_id to scope to the current topic
-        const relevantRows = channel_id
-            ? masteryRows.filter(r => r.concept?.channel_id === channel_id || !r.concept?.channel_id)
+        const relevantRows = effectiveChannelId
+            ? masteryRows.filter(r => r.concept?.channel_id === effectiveChannelId || !r.concept?.channel_id)
             : masteryRows;
 
         if (!relevantRows.length) {
@@ -2418,8 +2425,8 @@ Generate ${questionCount} ${questionType} questions targeting the weak concepts.
         const [,, feedRecord, channelRecord] = await Promise.all([
             Posts.create({
                 post_id: postId,
-                feed_id,
-                channel_id,
+                feed_id: effectiveFeedId,
+                channel_id: effectiveChannelId,
                 poster_id: viewerId,
                 title: lesson.title,
                 content: contentUrl,
@@ -2431,13 +2438,13 @@ Generate ${questionCount} ${questionType} questions targeting the weak concepts.
                 boost_amount: 1.0
             }),
             Promise.all([
-                Feeds.increment('post_count', { by: 1, where: { feed_id } }),
-                FeedChannels.increment('post_count', { by: 1, where: { channel_id } }),
-                viewerId !== feed_id ? Feeds.increment('post_count', { by: 1, where: { feed_id: viewerId } }) : null,
-                trackUsage(completion, req.session)
+                Feeds.increment('post_count', { by: 1, where: { feed_id: effectiveFeedId } }),
+                effectiveChannelId ? FeedChannels.increment('post_count', { by: 1, where: { channel_id: effectiveChannelId } }) : null,
+                viewerId !== effectiveFeedId ? Feeds.increment('post_count', { by: 1, where: { feed_id: viewerId } }) : null,
+                trackUsage(quizCompletion, req.session)
             ]),
-            Feeds.findByPk(feed_id, { attributes: ['feed_name'] }),
-            FeedChannels.findByPk(channel_id, { attributes: ['channel_name'] })
+            Feeds.findByPk(effectiveFeedId, { attributes: ['feed_name'] }),
+            effectiveChannelId ? FeedChannels.findByPk(effectiveChannelId, { attributes: ['channel_name'] }) : null
         ]);
         log(`Post created: ${postId}`);
 
@@ -2448,7 +2455,7 @@ Generate ${questionCount} ${questionType} questions targeting the weak concepts.
             channel_name: channelRecord?.channel_name
         });
 
-        extractAndStoreConceptsBackground(postId, lesson, channel_id);
+        extractAndStoreConceptsBackground(postId, lesson, effectiveChannelId);
     } catch (error) {
         console.error(new Date().toISOString(), '/generate_review_lesson error:', error);
         if (!res.headersSent) {
