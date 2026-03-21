@@ -574,6 +574,29 @@ CREATE TABLE IF NOT EXISTS `user_concept_mastery` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ============================================================
+-- LESSON SECTIONS (indexed content sections for fast retrieval)
+-- ============================================================
+
+CREATE TABLE IF NOT EXISTS `lesson_sections` (
+    `section_id` VARCHAR(36) NOT NULL,
+    `post_id` VARCHAR(36) NOT NULL,
+    `section_index` INT NOT NULL,
+    `part_key` VARCHAR(20) DEFAULT NULL,
+    `type` VARCHAR(20) NOT NULL,
+    `title` VARCHAR(500) DEFAULT NULL,
+    `body` LONGTEXT DEFAULT NULL,
+    `concept_id` VARCHAR(36) DEFAULT NULL,
+    `channel_id` VARCHAR(36) DEFAULT NULL,
+    `created_at` DATETIME(3) DEFAULT CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (`section_id`),
+    INDEX `idx_lsec_post` (`post_id`),
+    INDEX `idx_lsec_concept` (`concept_id`),
+    INDEX `idx_lsec_channel_type` (`channel_id`, `type`),
+    CONSTRAINT `fk_lsec_post` FOREIGN KEY (`post_id`) REFERENCES `posts` (`post_id`) ON DELETE CASCADE ON UPDATE CASCADE,
+    CONSTRAINT `fk_lsec_concept` FOREIGN KEY (`concept_id`) REFERENCES `concepts` (`concept_id`) ON DELETE SET NULL ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ============================================================
 -- LESSON SCORES (flat lesson score persistence)
 -- ============================================================
 

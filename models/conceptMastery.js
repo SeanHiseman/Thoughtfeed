@@ -63,4 +63,25 @@ const LessonScores = sequelize.define('lesson_scores', {
     ]
 });
 
-export { Concepts, LessonConcepts, UserConceptMastery, LessonScores };
+const LessonSections = sequelize.define('lesson_sections', {
+    section_id: { type: STRING(36), primaryKey: true },
+    post_id: { type: STRING(36), allowNull: false },
+    section_index: { type: INTEGER, allowNull: false },
+    part_key: { type: STRING(20), allowNull: true },
+    type: { type: STRING(20), allowNull: false },
+    title: { type: STRING(500), allowNull: true },
+    body: { type: TEXT('long'), allowNull: true },
+    concept_id: { type: STRING(36), allowNull: true },
+    channel_id: { type: STRING(36), allowNull: true },
+    created_at: { type: DataTypes.DATE(3), defaultValue: sequelize.literal('CURRENT_TIMESTAMP(3)') }
+}, {
+    tableName: 'lesson_sections',
+    timestamps: false,
+    indexes: [
+        { name: 'idx_ls_post', fields: ['post_id'] },
+        { name: 'idx_ls_concept', fields: ['concept_id'] },
+        { name: 'idx_ls_channel_type', fields: ['channel_id', 'type'] }
+    ]
+});
+
+export { Concepts, LessonConcepts, LessonSections, UserConceptMastery, LessonScores };

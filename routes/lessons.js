@@ -6,7 +6,7 @@ import dotenv from 'dotenv';
 import { fileURLToPath } from 'url';
 import fs from 'fs';
 import { GenerateFileName } from '../functions/media_handling/generateFileName.js';
-import { Concepts, CourseProgress, Feeds, FeedChannels, LessonConcepts, LessonScores, Posts, UserConceptMastery, Users } from '../models/relationships.js';
+import { Concepts, CourseProgress, Feeds, FeedChannels, LessonConcepts, LessonScores, LessonSections, Posts, UserConceptMastery, Users } from '../models/relationships.js';
 import multer from 'multer';
 import path from 'path';
 import { createRequire } from 'module';
@@ -132,7 +132,7 @@ const extractConceptsFallback = async (lessonContent) => {
     }
 };
 
-/** Extract concepts from lesson JSON and persist to DB. Runs in background after response. */
+/** Extract concepts from lesson JSON and persist to DB. Also stores content sections for fast retrieval. Runs in background after response. */
 const extractAndStoreConceptsBackground = (postId, lessonContent, channelId) => {
     (async () => {
         try {
@@ -145,6 +145,8 @@ const extractAndStoreConceptsBackground = (postId, lessonContent, channelId) => 
                     return;
                 }
             }
+            // Store concepts and lesson_concepts
+            const conceptIdMap = {};
             for (const name of concepts) {
                 if (!name || typeof name !== 'string') continue;
                 const slug = conceptSlug(name);
@@ -152,12 +154,54 @@ const extractAndStoreConceptsBackground = (postId, lessonContent, channelId) => 
                     where: { slug, channel_id: channelId || null },
                     defaults: { concept_id: v4(), name: name.trim(), slug, channel_id: channelId || null }
                 });
+                conceptIdMap[slug] = concept.concept_id;
                 await LessonConcepts.findOrCreate({
                     where: { post_id: postId, concept_id: concept.concept_id },
                     defaults: { id: v4(), post_id: postId, concept_id: concept.concept_id }
                 });
             }
             console.log(`[concepts] Stored ${concepts.length} concepts for post ${postId}`);
+
+            // Store content sections in lesson_sections for fast retrieval
+            const allSections = [];
+            if (lessonContent.sections) {
+                lessonContent.sections.forEach((s, i) => allSections.push({ section: s, index: i, partKey: null }));
+            } else if (lessonContent.parts) {
+                for (const [key, part] of Object.entries(lessonContent.parts)) {
+                    (part.sections || []).forEach((s, i) => allSections.push({ section: s, index: i, partKey: key }));
+                }
+            }
+            let stored = 0;
+            for (const { section, index, partKey } of allSections) {
+                if (section.type !== 'content' || !section.body) continue;
+                // Link to first matching concept if possible
+                let linkedConceptId = null;
+                if (section.title) {
+                    const titleLower = section.title.toLowerCase();
+                    for (const [slug, cId] of Object.entries(conceptIdMap)) {
+                        if (titleLower.includes(slug) || slug.includes(titleLower.replace(/\s+/g, ' ').trim())) {
+                            linkedConceptId = cId;
+                            break;
+                        }
+                    }
+                }
+                await LessonSections.findOrCreate({
+                    where: { post_id: postId, section_index: index, part_key: partKey || null },
+                    defaults: {
+                        section_id: v4(),
+                        post_id: postId,
+                        section_index: index,
+                        part_key: partKey || null,
+                        type: 'content',
+                        title: section.title || null,
+                        body: section.body,
+                        concept_id: linkedConceptId,
+                        channel_id: channelId || null
+                    }
+                });
+                stored++;
+            }
+            if (stored) console.log(`[sections] Stored ${stored} content sections for post ${postId}`);
         } catch (err) {
             console.error(`[concepts] Error storing concepts for post ${postId}:`, err.message);
         }
@@ -2257,7 +2301,7 @@ router.post('/generate_review_lesson', authenticateCheck, fileUpload.none(), sta
 
         log(`Found ${weakConcepts.length} weak, ${strongConcepts.length} strong concepts`);
 
-        // Find canonical lessons that teach the weak concepts — reuse their content
+        // Find content sections covering weak concepts — use lesson_sections index first, fall back to post JSON
         const weakConceptNames = weakConcepts.map(c => c.name);
         const weakConceptRows = await Concepts.findAll({
             where: { name: { [Op.in]: weakConceptNames } },
@@ -2266,16 +2310,37 @@ router.post('/generate_review_lesson', authenticateCheck, fileUpload.none(), sta
         });
         const weakConceptIds = weakConceptRows.map(c => c.concept_id);
 
-        // Find lessons that cover these concepts
         let sourceSections = [];
-        let sourceLessons = [];
+        // Fast path: query lesson_sections directly by concept or channel
         if (weakConceptIds.length) {
+            const indexed = await LessonSections.findAll({
+                where: {
+                    type: 'content',
+                    [Op.or]: [
+                        { concept_id: { [Op.in]: weakConceptIds } },
+                        ...(effectiveChannelId ? [{ channel_id: effectiveChannelId }] : [])
+                    ]
+                },
+                attributes: ['section_id', 'post_id', 'title', 'body'],
+                include: [{ model: Posts, as: 'post', attributes: ['title'] }],
+                limit: 10,
+                raw: false
+            });
+            for (const row of indexed) {
+                if (row.title && row.body) {
+                    sourceSections.push({ title: row.title, body: row.body, source_lesson: row.post?.title || '', type: 'content' });
+                }
+            }
+        }
+
+        // Fallback: if no indexed sections found, parse post JSON (for older lessons not yet indexed)
+        if (!sourceSections.length && weakConceptIds.length) {
             const lcRows = await LessonConcepts.findAll({
                 where: { concept_id: { [Op.in]: weakConceptIds } },
                 attributes: ['post_id'],
                 raw: true
             });
-            const sourcePostIds = [...new Set(lcRows.map(r => r.post_id))].slice(0, 5); // cap at 5 source lessons
+            const sourcePostIds = [...new Set(lcRows.map(r => r.post_id))].slice(0, 5);
             if (sourcePostIds.length) {
                 const sourcePosts = await Posts.findAll({
                     where: { post_id: { [Op.in]: sourcePostIds }, is_lesson: true },
@@ -2285,8 +2350,6 @@ router.post('/generate_review_lesson', authenticateCheck, fileUpload.none(), sta
                 for (const sp of sourcePosts) {
                     const lc = typeof sp.lesson_content === 'string' ? JSON.parse(sp.lesson_content) : sp.lesson_content;
                     if (!lc) continue;
-                    sourceLessons.push({ post_id: sp.post_id, title: sp.title || lc.title || '' });
-                    // Extract content sections from the source lesson
                     const sections = lc.sections || (lc.parts ? Object.values(lc.parts).flatMap(p => p.sections || []) : []);
                     for (const s of sections) {
                         if (s.type === 'content' && s.title && s.body) {
@@ -2296,10 +2359,10 @@ router.post('/generate_review_lesson', authenticateCheck, fileUpload.none(), sta
                 }
             }
         }
-        log(`Found ${sourceSections.length} content sections from ${sourceLessons.length} source lessons`);
+        log(`Found ${sourceSections.length} content sections`);
 
-        // Pick the most relevant content sections (up to 3)
-        const selectedContent = sourceSections.slice(0, 3);
+        // Pick the most relevant content sections (up to 5)
+        const selectedContent = sourceSections.slice(0, 5);
 
         // Build quiz generation prompt — only generate quizzes, not content
         const weakList = weakConcepts.map(c => c.name).join(', ');

@@ -33,6 +33,23 @@ CREATE TABLE IF NOT EXISTS `user_concept_mastery` (
     INDEX `idx_ucm_user` (`user_id`)
 );
 
+CREATE TABLE IF NOT EXISTS `lesson_sections` (
+    `section_id` VARCHAR(36) NOT NULL,
+    `post_id` VARCHAR(36) NOT NULL,
+    `section_index` INT NOT NULL,
+    `part_key` VARCHAR(20) DEFAULT NULL,
+    `type` VARCHAR(20) NOT NULL,
+    `title` VARCHAR(500) DEFAULT NULL,
+    `body` LONGTEXT DEFAULT NULL,
+    `concept_id` VARCHAR(36) DEFAULT NULL,
+    `channel_id` VARCHAR(36) DEFAULT NULL,
+    `created_at` DATETIME(3) DEFAULT CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (`section_id`),
+    INDEX `idx_ls_post` (`post_id`),
+    INDEX `idx_ls_concept` (`concept_id`),
+    INDEX `idx_ls_channel_type` (`channel_id`, `type`)
+);
+
 CREATE TABLE IF NOT EXISTS `lesson_scores` (
     `score_id` VARCHAR(36) NOT NULL,
     `post_id` VARCHAR(36) NOT NULL,
