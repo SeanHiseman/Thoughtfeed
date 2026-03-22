@@ -269,6 +269,12 @@
 .file-name {
   margin: var(--medium-margin);
 }
+.form-textarea {
+  border-radius: var(--medium-margin);
+  padding: var(--medium-margin);
+  resize: none;
+  width: 100%;
+}
 .large-feed-photo {
   border-radius: calc(0.6 * var(--xl-margin));
   height: calc(3 * var(--xl-margin));
