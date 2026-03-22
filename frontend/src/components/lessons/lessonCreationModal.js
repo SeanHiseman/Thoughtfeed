@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useQueryClient } from '@tanstack/react-query';
 import api from '../../api';
 import ReactDOM from 'react-dom';
 import '../../css/modal.css';
@@ -13,6 +14,7 @@ const LessonCreationModal = ({ isOpen, onClose, feedId, channelId, feedName, cha
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
     const navigate = useNavigate();
+    const queryClient = useQueryClient();
 
     if (!isOpen) return null;
 
@@ -34,10 +36,9 @@ const LessonCreationModal = ({ isOpen, onClose, feedId, channelId, feedName, cha
             if (data.success) {
                 setPrompt('');
                 onClose();
-                const prefix = urlPrefix || 'u';
-                const fName = data.feed_name || feedName;
-                const cName = data.channel_name || channelName;
-                navigate(`/${prefix}/${fName}/${cName}/${data.post_id}`);
+                localStorage.removeItem('lessonsFeedPosts');
+                queryClient.invalidateQueries({ queryKey: ['deepFeedPosts', 'lessons'] });
+                navigate('/lessons');
             } else {
                 setError(data.error || 'Failed to generate lesson');
             }

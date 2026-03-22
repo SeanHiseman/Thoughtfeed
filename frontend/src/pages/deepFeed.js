@@ -195,6 +195,10 @@ const DeepFeed = () => {
             if (pageParam === 0 && message) {
                 setErrorMessage(message);
             }
+            if (isLessons && pageParam === 0) {
+                localStorage.setItem('lessonsFeedPosts', JSON.stringify(posts));
+                localStorage.setItem('lessonsLastViewedIndex', '-1');
+            }
             return posts;
         } catch (error) {
             setErrorMessage(error.response?.data?.message || 'Error fetching posts');
@@ -219,6 +223,14 @@ const DeepFeed = () => {
         },
         refetchOnWindowFocus: false, //Don't refetch when clicking back to window
         refetchOnReconnect: false, //Don't refetch on network reconnect
+        initialData: () => {
+            if (!isLessons) return undefined;
+            try {
+                const cached = JSON.parse(localStorage.getItem('lessonsFeedPosts') || 'null');
+                if (cached?.length) return { pages: [cached], pageParams: [0] };
+            } catch {}
+            return undefined;
+        },
     });
 
     const removeFeed = async (feedId) => {
@@ -282,6 +294,67 @@ const DeepFeed = () => {
 
     const visiblePosts = data?.pages?.flat() ?? [];
 
+    // Track last-viewed lesson index via IntersectionObserver
+    const itemRefs = useRef([]);
+    const observerRef = useRef(null);
+    const newLessonRef = useRef(null);
+
+    useEffect(() => {
+        if (!isLessons || !scrollRef.current) return;
+        observerRef.current = new IntersectionObserver((entries) => {
+            let maxIndex = parseInt(localStorage.getItem('lessonsLastViewedIndex') || '-1', 10);
+            entries.forEach(entry => {
+                if (entry.isIntersecting) {
+                    const idx = parseInt(entry.target.dataset.index, 10);
+                    if (!isNaN(idx) && idx > maxIndex) maxIndex = idx;
+                }
+            });
+            localStorage.setItem('lessonsLastViewedIndex', String(maxIndex));
+        }, { root: scrollRef.current, threshold: 0.1 });
+        return () => observerRef.current?.disconnect();
+    }, [isLessons]);
+
+    // Observe each post item
+    useEffect(() => {
+        if (!isLessons || !observerRef.current) return;
+        const observer = observerRef.current;
+        itemRefs.current.forEach(el => { if (el) observer.observe(el); });
+        return () => observer.disconnect();
+    }, [isLessons, visiblePosts.length]);
+
+    // Handle navigation from lesson creation — reload from updated localStorage cache
+    useEffect(() => {
+        if (!isLessons || location.state?.newLessonIndex === undefined) return;
+        const insertIndex = location.state.newLessonIndex;
+        queryClient.setQueryData(['deepFeedPosts', 'lessons'], () => {
+            const cached = JSON.parse(localStorage.getItem('lessonsFeedPosts') || '[]');
+            return { pages: [cached], pageParams: [0] };
+        });
+        localStorage.setItem('lessonsLastViewedIndex', String(insertIndex));
+        newLessonRef.current = insertIndex;
+        // Clear location state so this doesn't re-trigger
+        window.history.replaceState({}, '');
+    }, [isLessons, location.state, queryClient]);
+
+    // Scroll to newly inserted lesson after render
+    useEffect(() => {
+        if (newLessonRef.current !== null && itemRefs.current[newLessonRef.current]) {
+            itemRefs.current[newLessonRef.current].scrollIntoView({ behavior: 'smooth', block: 'start' });
+            newLessonRef.current = null;
+        }
+    }, [visiblePosts]);
+
+    // Restore scroll position on mount from cached index
+    const hasRestoredScroll = useRef(false);
+    useEffect(() => {
+        if (!isLessons || hasRestoredScroll.current || !visiblePosts.length) return;
+        const savedIndex = parseInt(localStorage.getItem('lessonsLastViewedIndex') || '-1', 10);
+        if (savedIndex > 0 && itemRefs.current[savedIndex]) {
+            itemRefs.current[savedIndex].scrollIntoView({ block: 'start' });
+            hasRestoredScroll.current = true;
+        }
+    }, [isLessons, visiblePosts]);
+
     const handleScroll = useCallback(() => {
         const element = scrollRef.current;
         if (!element || isFetchingNextPage || !hasNextPage) {
@@ -327,9 +400,9 @@ const DeepFeed = () => {
                     <p className="large-text faded-text">Loading posts...</p>
                 ) : visiblePosts.length > 0 ? (
                     <div className="flex flex-col w-99">
-                        {visiblePosts.map((post) => {
+                        {visiblePosts.map((post, idx) => {
                             return post ? (
-                                <div key={post?.post_id || Math.random()}>
+                                <div key={post?.post_id || Math.random()} ref={el => { if (isLessons) itemRefs.current[idx] = el; }} data-index={idx}>
                                     {post?.is_repost && (
                                         <RepostIndicator
                                             reposter={{ feed_id: post?.reposted_by, feed_name: post?.reposted_by_name || 'Unknown' }}

@@ -669,7 +669,7 @@ const ContentForm = ({ channelId, feed, isEdit = false, isGroup, isReply, onPost
         <><div className="channel-feed" style={{ paddingTop: isReply ? '0px' : '20px' }}>
             {isReply && post && (
                 <div className="post-reply-preview">
-                    <ContentWidget canRemove={false} feed={feed} onPostRemoved={() => { } } post={previewPost} readOnly />
+                    <ContentWidget canRemove={false} collapsed feed={feed} onPostRemoved={() => { } } post={previewPost} readOnly />
                 </div>
             )}
             {quotedPost && (
@@ -680,7 +680,7 @@ const ContentForm = ({ channelId, feed, isEdit = false, isGroup, isReply, onPost
                             <FaTimes />
                         </button>
                     </div>
-                    <ContentWidget canRemove={false} feed={feed} onPostRemoved={() => { } } post={quotedPost} readOnly />
+                    <ContentWidget canRemove={false} collapsed feed={feed} onPostRemoved={() => { } } post={quotedPost} readOnly />
                 </div>
             )}
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>

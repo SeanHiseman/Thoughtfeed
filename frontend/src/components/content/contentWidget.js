@@ -14,7 +14,7 @@ import SharePostModal from '../modals/sharePostModal';
 import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import useTimeAgo from '../../functions/useTimeAgo';
 
-const ContentWidget = ({ canRemove = false, display = false, feed, isDraft = false, isQuoted = false, onPostRemoved, parent, post, showAsParent = false, sharedPost = false }) => {
+const ContentWidget = ({ canRemove = false, collapsed = false, display = false, feed, isDraft = false, isQuoted = false, onPostRemoved, parent, post, showAsParent = false, sharedPost = false }) => {
 	const authContext = useContext(AuthContext);
 	const { isAuthenticated = false, viewer = null, user = null } = authContext || {};
 	const [canRemoveState, setCanRemoveState] = useState(canRemove);
@@ -49,7 +49,17 @@ const ContentWidget = ({ canRemove = false, display = false, feed, isDraft = fal
 	const [showShareModal, setShowShareModal] = useState(false);
 	const [showQuoteModal, setShowQuoteModal] = useState(false);
 	const [showOptionsDropdown, setShowOptionsDropdown] = useState(false);
-	const [showFullLesson, setShowFullLesson] = useState(true);
+	const [showFullLesson, setShowFullLesson] = useState(!collapsed);
+	// Lazily fetch lesson_content if this is a lesson post without it (e.g. just-created)
+	const [lazyLessonContent, setLazyLessonContent] = useState(null);
+	useEffect(() => {
+		if (post?.is_lesson && !post?.lesson_content && post?.post_id && !lazyLessonContent) {
+			api.get(`/lesson_content/${post.post_id}`).then(res => {
+				if (res.data?.lesson_content) setLazyLessonContent(res.data.lesson_content);
+			}).catch(() => {});
+		}
+	}, [post?.is_lesson, post?.lesson_content, post?.post_id, lazyLessonContent]);
+	const effectiveLessonContent = post?.lesson_content || lazyLessonContent;
 	const dropdownRef = useRef(null);
 	const [upvotes, setUpvotes] = useState(post?.upvotes);
 	const [views, setViews] = useState(post?.views);
@@ -432,7 +442,7 @@ const ContentWidget = ({ canRemove = false, display = false, feed, isDraft = fal
 		return <p className="small-text faded-text">Loading content…</p>;
 	}
 
-	const isLesson = post?.is_lesson && post?.lesson_content;
+	const isLesson = post?.is_lesson && effectiveLessonContent;
 
 	return (
 		<><div className={`content-item ${isReply ? 'reply' : ''} ${isLesson ? 'lesson' : ''}`} style={{
@@ -449,7 +459,9 @@ const ContentWidget = ({ canRemove = false, display = false, feed, isDraft = fal
 					</Link>
 				</div>
 			)}
-			{isLesson ? (
+			{post?.is_lesson && !effectiveLessonContent ? (
+				<p className="small-text faded-text">Loading lesson...</p>
+			) : isLesson ? (
 				<div className="lesson-clip-wrapper">
 					<button
 						className="lesson-collapse-btn"
@@ -460,7 +472,7 @@ const ContentWidget = ({ canRemove = false, display = false, feed, isDraft = fal
 						<span>{showFullLesson ? 'Show less' : 'Show more'}</span>
 					</button>
 					<div className={`lesson-clip ${showFullLesson ? 'lesson-clip-expanded' : ''}`}>
-						<LessonContent lessonContent={post.lesson_content} postId={post.post_id} channelId={post.channel_id} feedId={post.poster_id} initialChatMessages={post.chat_messages} nextLessons={post.next_lessons} courseProgress={post.course_progress} />
+						<LessonContent lessonContent={effectiveLessonContent} postId={post.post_id} channelId={post.channel_id} feedId={post.poster_id} initialChatMessages={post.chat_messages} nextLessons={post.next_lessons} courseProgress={post.course_progress} />
 						{!showFullLesson && <div className="lesson-clip-fade" />}
 					</div>
 				</div>
@@ -542,6 +554,11 @@ const ContentWidget = ({ canRemove = false, display = false, feed, isDraft = fal
 							<img className="medium-feed-photo" src={`${parentFeed?.feed_photo}`} onError={(e) => e.currentTarget.src = '/media/site_images/blank-profile.png'} loading="lazy" />
 							<p className="feed-list-text">{parentFeed?.feed_name}</p>
 						</Link>
+						{channelName && !display && (
+							<Link className="small-text faded-text" to={`/${urlPrefix}/${feedName}/${channelName}`} style={{ margin: 0, textDecoration: 'none' }}>
+								{channelName}
+							</Link>
+						)}
 						{!display && isAuthenticated && viewer?.feed_id !== parentFeed?.feed_id && (
 							<button className="follow-button" onClick={toggleFeedFollow}>
 								{isFollowingFeed ? 'Unfollow' : 'Follow'}

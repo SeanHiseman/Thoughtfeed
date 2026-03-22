@@ -54,7 +54,7 @@ const GoogleAuthSuccess = () => {
                     localStorage.removeItem('authRedirectPath');
                     const excludedPaths = ['/login', '/join', '/register', '/welcome', '/auth', '/verify-email', '/forgot-password', '/reset-password'];
                     const isExcluded = excludedPaths.some(path => storedPath?.startsWith(path));
-                    let redirectPath = '/explore';
+                    let redirectPath = '/lessons';
                     if (storedPath && !isExcluded) {
                         redirectPath = storedPath;
                     }

@@ -55,7 +55,7 @@ const Login = () => {
                 const isExcluded = excludedPaths.some(path => storedPath?.startsWith(path));
                 const stateFrom = location.state?.from;
                 const isStateFromExcluded = excludedPaths.some(path => stateFrom?.startsWith(path));
-                const from = (storedPath && !isExcluded) ? storedPath : (!isStateFromExcluded && stateFrom) || '/explore';
+                const from = (storedPath && !isExcluded) ? storedPath : (!isStateFromExcluded && stateFrom) || '/lessons';
                 console.log('[LOGIN] Navigating to:', from);
                 navigate(from, { replace: true });
             } else {
