@@ -9,6 +9,7 @@ import DeleteMedia from '../functions/media_handling/deleteMedia.js';
 import { DeleteFromS3, UploadToS3 } from '../functions/media_handling/s3Handling.js';
 import dotenv from 'dotenv';
 import FollowerCheck from '../functions/checks/followerCheck.js';
+import { getSiteRole, isSiteAdmin, isSiteMod } from '../functions/checks/permissionCheck.js';
 import { fileURLToPath } from 'url';
 import { GenerateFileName } from '../functions/media_handling/generateFileName.js';
 import imageUpload from '../functions/media_handling/imageUpload.js';
@@ -204,6 +205,11 @@ router.post('/change_description', standardLimiter, authenticateCheck, async (re
             return res.status(400).json({ message: descriptionCheck.error });
         }
         const feed = await Feeds.findOne({ where: { feed_id: feedId } });
+        if (!feed) return res.status(404).json({ success: false, message: 'Feed not found' });
+        const siteRole = await getSiteRole(req.session.user_id);
+        if (req.session.user_id !== feed.feed_owner && !isSiteAdmin(siteRole)) {
+            return res.status(403).json({ success: false, message: 'Not authorized' });
+        }
         feed.description = description;
         await feed.save();
         res.status(200).json({ success: true });
@@ -221,6 +227,11 @@ router.post('/change_feed_name', standardLimiter, authenticateCheck, async (req,
             return res.status(400).json({ message: nameCheck.error });
         }
         const feed = await Feeds.findOne({ where: { feed_id } });
+        if (!feed) return res.status(404).json({ success: false, message: 'Feed not found' });
+        const siteRole = await getSiteRole(req.session.user_id);
+        if (req.session.user_id !== feed.feed_owner && !isSiteAdmin(siteRole)) {
+            return res.status(403).json({ success: false, message: 'Not authorized' });
+        }
         if (feed.feed_name === newName) {
             return res.status(200).json({ success: true, message: 'Name is unchanged' });
         }
@@ -308,7 +319,7 @@ router.post('/create_feed', standardLimiter, authenticateCheck, checkProfileStor
                 follower_count: 1,
                 type: type,
                 is_group: isGroup,
-                feed_owner: feedOwner,
+                feed_owner: (isGroup === 'true' || isGroup === true) ? process.env.ADMIN_ID : feedOwner,
                 description: description || null
             });
             await FeedChannels.create({
@@ -644,6 +655,10 @@ router.delete('/delete_feed', standardLimiter, authenticateCheck, async (req, re
             await transaction.rollback();
             return res.status(404).json({ success: false, message: 'Feed not found' });
         }
+        if (req.session.user_id !== feed.feed_owner) {
+            await transaction.rollback();
+            return res.status(403).json({ success: false, message: 'Only the feed owner can delete a feed' });
+        }
 
         // Gather channel IDs for this feed
         const channels = await FeedChannels.findAll({ where: { feed_id: feedId }, attributes: ['channel_id'], transaction });
@@ -882,17 +897,28 @@ router.get('/feed/:feedName', standardLimiter, async (req, res) => {
         if (!feed) {
             return res.status(404).json({ success: false, message: 'Feed not found' }); 
         }
-        //If user is logged in and is the owner, or site admin
-        if (userId && (userId === feed.feed_owner || userId === process.env.ADMIN_ID)) {
+        // Check site-wide role
+        const siteRole = userId ? await getSiteRole(userId) : null;
+        if (userId && userId === feed.feed_owner) {
             isAdmin = true;
             isMod = true;
             isConnected = true;
             isFollower = true;
+        } else if (isSiteAdmin(siteRole)) {
+            isAdmin = true;
+            isMod = true;
+            if (viewerId) {
+                const followStatus = await FollowerCheck(viewerId, feed.feed_id);
+                isFollower = followStatus.following;
+            }
+        } else if (isSiteMod(siteRole)) {
+            isMod = true;
+            if (viewerId) {
+                const followStatus = await FollowerCheck(viewerId, feed.feed_id);
+                isFollower = followStatus.following;
+            }
         } else if (viewerId) {
-            //If viewer has a feed_id but isn't the owner
             const followStatus = await FollowerCheck(viewerId, feed.feed_id);
-            isAdmin = followStatus.isAdmin;
-            isMod = followStatus.isMod;
             isFollower = followStatus.following;
             if (!feed.is_group) {
                 connectRequest = await ConnectRequests.findOne({ 
@@ -912,13 +938,20 @@ router.get('/feed/:feedName', standardLimiter, async (req, res) => {
                 });
             }
         }
+        // Get the feed owner's site role for display
+        let ownerSiteRole = null;
+        if (feed.feed_owner) {
+            const ownerUser = await Users.findByPk(feed.feed_owner, { attributes: ['site_role'] });
+            ownerSiteRole = ownerUser?.site_role || null;
+        }
         const feedResult = {
             ...feed.toJSON(),
-            isAdmin, 
-            isMod, 
+            isAdmin,
+            isMod,
             isOwner: (userId === feed.feed_owner),
             isConnected,
             isFollower,
+            ownerSiteRole,
         };
         if (!feed.is_group) {
             feedResult.connectRequest = connectRequest; 
@@ -1134,8 +1167,12 @@ router.get('/get_feed_followers/:feedId', higherLimiter, authenticateCheck, asyn
                 model: Feeds,
                 as: 'followerFeed',
                 required: true,
+                include: [{
+                    model: Users,
+                    attributes: ['user_id', 'site_role']
+                }]
             }],
-            attributes: ['follow_id', 'follower_id', 'is_mod', 'is_admin', 'created_at'],
+            attributes: ['follow_id', 'follower_id', 'created_at'],
             order: [[{ model: Feeds, as: 'followerFeed' }, 'feed_name', 'ASC']]
         });
         res.status(200).json({ success: true, followers });
@@ -1465,14 +1502,24 @@ router.post('/send_follow_request', higherLimiter, authenticateCheck, async (req
     }
 });
 
-router.post('/toggle_admin', higherLimiter, authenticateCheck, async (req, res) => {
+router.post('/update_site_role', higherLimiter, authenticateCheck, async (req, res) => {
     try {
-        const { feedId, followerId, isAdmin } = req.body;
-        await Followers.update({ is_admin: isAdmin }, { where: { feed_id: feedId, follower_id: followerId } });
+        const { targetUserId, newRole } = req.body;
+        if (![null, 'mod', 'admin'].includes(newRole)) {
+            return res.status(400).json({ success: false, message: 'Invalid role' });
+        }
+        const callerRole = await getSiteRole(req.session.user_id);
+        if (!isSiteAdmin(callerRole)) {
+            return res.status(403).json({ success: false, message: 'Only admins can manage roles' });
+        }
+        if (targetUserId === req.session.user_id) {
+            return res.status(400).json({ success: false, message: 'Cannot change your own role' });
+        }
+        await Users.update({ site_role: newRole }, { where: { user_id: targetUserId } });
         res.status(200).json({ success: true });
     } catch (error) {
-        console.error(new Date().toISOString(), '/toggle_admin error:', error);
-        res.status(500).json({ success: false, message: 'Failed to set admin.' });
+        console.error(new Date().toISOString(), '/update_site_role error:', error);
+        res.status(500).json({ success: false, message: 'Failed to update role' });
     }
 });
 
@@ -1483,6 +1530,10 @@ router.post('/toggle_lock', standardLimiter, authenticateCheck, async (req, res)
         if (!feed) {
             return res.status(404).json({ error: 'Feed not found' });
         }
+        const siteRole = await getSiteRole(req.session.user_id);
+        if (req.session.user_id !== feed.feed_owner && !isSiteAdmin(siteRole)) {
+            return res.status(403).json({ success: false, message: 'Not authorized' });
+        }
         feed.is_locked = !feed.is_locked;
         await feed.save();
         return res.status(200).json({ success: false, is_locked: feed.is_locked });
@@ -1492,19 +1543,7 @@ router.post('/toggle_lock', standardLimiter, authenticateCheck, async (req, res)
     }
 });
 
-router.post('/toggle_moderator', higherLimiter, authenticateCheck, async (req, res) => {
-    try {
-        const { feedId, followerId, isMod } = req.body;
-        await Followers.update(
-            { is_mod: isMod },
-            { where: { feed_id: feedId, follower_id: followerId } }
-        );
-        res.status(200).json({ success: true });
-    } catch (error) {
-        console.error(new Date().toISOString(), '/toggle_moderator error:', error);
-        res.status(500).json({ success: false, message: 'Failed to set mod' });
-    }
-});
+// /toggle_moderator removed — use /update_site_role instead
 
 router.post('/toggle_private', standardLimiter, authenticateCheck, async (req, res) => {
 	let transaction;
@@ -1515,6 +1554,11 @@ router.post('/toggle_private', standardLimiter, authenticateCheck, async (req, r
 		if (!feed) {
 			await transaction.rollback();
 			return res.status(404).json({ success: false, message: 'Feed not found' });
+		}
+		const siteRole = await getSiteRole(req.session.user_id);
+		if (req.session.user_id !== feed.feed_owner && !isSiteAdmin(siteRole)) {
+			await transaction.rollback();
+			return res.status(403).json({ success: false, message: 'Not authorized' });
 		}
 		const newType = feed.type === 'public' ? 'private' : 'public';
 		const isPrivate = newType === 'private';
@@ -1532,6 +1576,10 @@ router.post('/toggle_private', standardLimiter, authenticateCheck, async (req, r
 router.post('/transfer_ownership', standardLimiter, authenticateCheck, async (req, res) => {
     try {
         const { feedId, newOwnerId } = req.body;
+        const feed = await Feeds.findByPk(feedId);
+        if (!feed || req.session.user_id !== feed.feed_owner) {
+            return res.status(403).json({ success: false, message: 'Only the feed owner can transfer ownership' });
+        }
         await Feeds.update({ feed_owner: newOwnerId }, { where: { feed_id: feedId } });
         res.status(200).json({ success: true });
     } catch (error) {

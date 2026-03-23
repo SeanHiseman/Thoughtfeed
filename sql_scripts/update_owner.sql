@@ -1,0 +1,5 @@
+SET SQL_SAFE_UPDATES = 0;
+UPDATE feeds
+SET feed_owner = 'ID_HERE'
+WHERE is_group = 1
+SET SQL_SAFE_UPDATES = 1;

@@ -4,7 +4,7 @@ import ChannelList from '../../components/channels/channelList';
 import ChatChannel from '../../components/channels/chatChannel';
 import ConfirmModal from '../../components/modals/confirmModal';
 import ContentForm from '../../components/content/contentForm';
-import { FaCog, FaDumbbell, FaEdit, FaFolder, FaFolderOpen, FaGraduationCap, FaMinus, FaPlus, FaRegWindowClose, FaSave, FaSitemap, FaTrash } from 'react-icons/fa';
+import { FaCog, FaDumbbell, FaEdit, FaFolder, FaFolderOpen, FaGraduationCap, FaMinus, FaPlus, FaRegWindowClose, FaSave, FaShieldAlt, FaSitemap, FaTrash } from 'react-icons/fa';
 import LessonCreationModal from '../../components/lessons/lessonCreationModal';
 import { FormatNumber } from '../../functions/formatNumber';
 import FollowerChangeButton from '../../components/followerChangeButton';
@@ -842,6 +842,11 @@ const FeedHome = () => {
                             <Link to={`/${urlPrefix}/${feed_name}/Main`}>
                                 <p className="large-text bold">{feed?.feed_name}</p>
                             </Link>
+                            {feed?.ownerSiteRole && !feed?.is_group && (
+                                <span className="site-role-badge" title={feed.ownerSiteRole === 'admin' ? 'Admin' : 'Moderator'}>
+                                    <FaShieldAlt />
+                                </span>
+                            )}
                             {(isModerator || isAdmin) && (
                                 <Link to={`/settings/${feed_name}`}>
                                     <button className="small-icon" title="Settings">

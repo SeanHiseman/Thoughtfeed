@@ -18,6 +18,7 @@ import { standardLimiter, higherLimiter } from '../functions/checks/limiters.js'
 import { computeHotness } from '../functions/postRanking.js';
 import UpdateMediaFiles from '../functions/media_handling/updateMediaFiles.js';
 import { v4 } from 'uuid';
+import { getSiteRole, isSiteMod } from '../functions/checks/permissionCheck.js';
 
 async function getNextLessons(postId) {
 	const currentNode = await KnowledgeNodes.findOne({ where: { post_id: postId } });
@@ -769,6 +770,13 @@ router.delete('/remove_post', standardLimiter, authenticateCheck, async (req, re
 		const { post } = req.body;
 		const foundPost = await Posts.findByPk(post.post_id);
 		if (foundPost) {
+			// Permission check: must be post author or site mod/admin
+			const isOwnPost = req.session.feed_id === foundPost.poster_id;
+			const siteRole = await getSiteRole(req.session.user_id);
+			if (!isOwnPost && !isSiteMod(siteRole)) {
+				await transaction.rollback();
+				return res.status(403).json({ success: false, message: 'Not authorized to remove this post' });
+			}
 			await DeleteMedia(foundPost.content);
 			if (post.parent_id) {
 				const parentPost = await Posts.findByPk(post.parent_id);

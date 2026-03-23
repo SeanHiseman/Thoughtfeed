@@ -45,65 +45,26 @@ const FeedFollowers = () => {
         }
     };
 
-    const toggleAdminStatus = async (follower) => {
+    const updateRole = async (follower, newRole) => {
         try {
-            if (follower?.follower_id === viewer?.feed_id && follower?.is_admin) {
-                setConfirmTitle('Remove Admin Privileges');
-                setConfirmMessage('Are you sure you want to remove yourself as an admin? You will lose admin privileges.');
-                setConfirmAction(() => async () => {
-                    try {
-                        await api.post('/toggle_admin', {
-                            feedId: feed?.feed_id,
-                            followerId: follower?.follower_id,
-                            isAdmin: !follower?.is_admin,
-                        });
-                        setFollowers((prev) =>
-                            prev.map((f) =>
-                                f?.follower_id === follower?.follower_id ? { ...f, is_admin: !f?.is_admin } : f
-                            )
-                        );
-                        navigate(`/${urlPrefix}/${feed?.feed_name}/Main`);
-                    } catch (error) {
-                        setErrorMessage(error.response.data?.message || "Error removing admin status");
-                        setTimeout(() => { setErrorMessage(''); }, 5000);
-                    }
-                });
-                setShowConfirmModal(true);
-                return;
-            }
-            await api.post('/toggle_admin', {
-                feedId: feed?.feed_id,
-                followerId: follower?.follower_id,
-                isAdmin: !follower?.is_admin,
-            });
+            const targetUserId = follower?.followerFeed?.user?.user_id;
+            if (!targetUserId) return;
+            await api.post('/update_site_role', { targetUserId, newRole });
+            // Update local state
             setFollowers((prev) =>
-                prev.map((f) =>
-                    f?.follower_id === follower?.follower_id ? { ...f, is_admin: !f?.is_admin } : f
-                )
+                prev.map((f) => {
+                    if (f?.follower_id !== follower?.follower_id) return f;
+                    return {
+                        ...f,
+                        followerFeed: {
+                            ...f.followerFeed,
+                            user: { ...f.followerFeed.user, site_role: newRole }
+                        }
+                    };
+                })
             );
         } catch (error) {
-            setErrorMessage(error.response.data?.message || "Error toggling admin status");
-            setTimeout(() => { setErrorMessage(''); }, 5000);
-        }
-    };
-
-    //Mods can't appoint/dismiss other mods or admins, so no need to check if removing own
-    const toggleModeratorStatus = async (follower) => {
-        try {
-            const response = await api.post('/toggle_moderator', {
-                feedId: feed?.feed_id,
-                followerId: follower?.follower_id,
-                isMod: !follower?.is_mod,
-            });
-            if (response.status === 200) {
-                setFollowers((prev) =>
-                    prev.map((f) =>
-                        f?.follower_id === follower?.follower_id ? { ...f, is_mod: !f?.is_mod } : f
-                    )
-                );
-            }
-        } catch (error) {
-            setErrorMessage(error.response.data?.message || "Error toggling moderator status");
+            setErrorMessage(error.response?.data?.message || "Error updating role");
             setTimeout(() => { setErrorMessage(''); }, 5000);
         }
     };
@@ -117,7 +78,7 @@ const FeedFollowers = () => {
                 newOwnerId: follower?.followerFeed?.feed_owner,
             });
             if (response?.status === 200) {
-                setFeed((prevFeed) => ({ ...prevFeed, feed_owner: follower?.follower_id }));
+                setFeed((prevFeed) => ({ ...prevFeed, feed_owner: follower?.followerFeed?.feed_owner }));
             }
         });
         setShowConfirmModal(true);
@@ -137,8 +98,8 @@ const FeedFollowers = () => {
         <><div className="channel-content">
             <div className="followers-header">
                 <p className="large-text bold">{FormatNumber(followerCount)} {followerCount === 1 ? 'follower' : 'followers'}</p>
-                {feed?.is_group && <p className="small-text">Moderators remove content and followers</p>}
-                {feed?.is_group && <p className="small-text">Admins remove content, appoint and dismiss mods, and make feed changes</p>}
+                <p className="small-text">Moderators can remove content</p>
+                <p className="small-text">Admins can remove content, manage feed settings, and appoint mods and admins</p>
             </div>
             {errorMessage && <div className="error-message">{errorMessage}</div>}
             {followers.length === 0 ? (
@@ -151,10 +112,8 @@ const FeedFollowers = () => {
                             follower={follower}
                             feed={feed}
                             user={user}
-                            viewer={viewer}
                             onRemoveFollower={removeFollower}
-                            onToggleAdmin={toggleAdminStatus}
-                            onToggleModerator={toggleModeratorStatus}
+                            onUpdateRole={updateRole}
                             onTransferOwnership={transferOwnership} />
                     ))}
                 </div>

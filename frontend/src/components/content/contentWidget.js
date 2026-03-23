@@ -338,10 +338,10 @@ const ContentWidget = ({ canRemove = false, collapsed = false, display = false, 
 	}, [post]);
 
 	useEffect(() => {
-		if (isAuthenticated && (isViewingOwnPost || feed?.isAdmin || feed?.isModerator) && !canRemoveState) {
+		if (isAuthenticated && (isViewingOwnPost || feed?.isAdmin || feed?.isMod) && !canRemoveState) {
 			setCanRemoveState(true);
 		}
-	}, [isViewingOwnPost, feed?.isAdmin, feed?.isModerator, canRemoveState, isAuthenticated]);
+	}, [isViewingOwnPost, feed?.isAdmin, feed?.isMod, canRemoveState, isAuthenticated]);
 
 	useEffect(() => {
 		if (showReplies) {
