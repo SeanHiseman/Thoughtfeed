@@ -25,32 +25,38 @@ async function getNextLessons(postId) {
 		// Find all nodes in the graph, then filter to successors (nodes that list currentNode as a prerequisite)
 		const allNodes = await KnowledgeNodes.findAll({
 			where: { graph_id: currentNode.graph_id, node_id: { [Op.ne]: currentNode.node_id } },
-			attributes: ['node_id', 'graph_id', 'title', 'description', 'post_id', 'depth', 'prerequisites', 'is_generating']
+			attributes: ['node_id', 'graph_id', 'title', 'description', 'topic_id', 'post_id', 'depth', 'prerequisites', 'is_generating']
 		});
 		const successors = allNodes.filter(n => Array.isArray(n.prerequisites) && n.prerequisites.includes(currentNode.node_id));
 		if (successors.length) {
-			const graph = await KnowledgeGraphs.findByPk(currentNode.graph_id, { attributes: ['topic_id'] });
-			let urlLetter = 'g', feed_name = null, channel_name = null;
-			if (graph?.topic_id) {
-				const topic = await FeedChannels.findByPk(graph.topic_id, { attributes: ['channel_name', 'feed_id'] });
-				channel_name = topic?.channel_name || null;
-				if (topic?.feed_id) {
-					const f = await Feeds.findByPk(topic.feed_id, { attributes: ['feed_name', 'is_group'] });
-					feed_name = f?.feed_name || null;
-					urlLetter = f?.is_group ? 'g' : 'u';
-				}
+			const graph = await KnowledgeGraphs.findByPk(currentNode.graph_id, { attributes: ['feed_id'] });
+			let urlLetter = 'g', feed_name = null;
+			if (graph?.feed_id) {
+				const f = await Feeds.findByPk(graph.feed_id, { attributes: ['feed_name', 'is_group'] });
+				feed_name = f?.feed_name || null;
+				urlLetter = f?.is_group ? 'g' : 'u';
 			}
-			const channelUrl = feed_name && channel_name ? `/${urlLetter}/${feed_name}/${channel_name}` : null;
-			return successors.sort((a, b) => a.depth - b.depth).map(n => ({
-				node_id: n.node_id,
-				graph_id: n.graph_id,
-				title: n.title,
-				description: n.description,
-				post_id: n.post_id,
-				is_generating: n.is_generating,
-				channel_url: channelUrl,
-				url: n.post_id && channelUrl ? `${channelUrl}/${n.post_id}` : null
-			}));
+			// Build URLs using each successor node's topic_id
+			const topicIds = [...new Set(successors.map(n => n.topic_id).filter(Boolean))];
+			const topicChannels = topicIds.length > 0
+				? await FeedChannels.findAll({ where: { channel_id: topicIds }, attributes: ['channel_id', 'channel_name'] })
+				: [];
+			const topicNameMap = {};
+			for (const tc of topicChannels) topicNameMap[tc.channel_id] = tc.channel_name;
+			return successors.sort((a, b) => a.depth - b.depth).map(n => {
+				const channelName = n.topic_id ? topicNameMap[n.topic_id] : null;
+				const channelUrl = feed_name && channelName ? `/${urlLetter}/${feed_name}/${channelName}` : null;
+				return {
+					node_id: n.node_id,
+					graph_id: n.graph_id,
+					title: n.title,
+					description: n.description,
+					post_id: n.post_id,
+					is_generating: n.is_generating,
+					channel_url: channelUrl,
+					url: n.post_id && channelUrl ? `${channelUrl}/${n.post_id}` : null
+				};
+			});
 		}
 	}
 	// Fallback: other lesson posts in same channel
@@ -267,20 +273,23 @@ router.post('/channel_posts', standardLimiter, async (req, res) => {
 					// Fetch ALL nodes (including ungenerated) to find successors
 					KnowledgeNodes.findAll({
 						where: { graph_id: graphIds },
-						attributes: ['node_id', 'graph_id', 'title', 'description', 'post_id', 'depth', 'prerequisites', 'is_generating']
+						attributes: ['node_id', 'graph_id', 'title', 'description', 'post_id', 'depth', 'prerequisites', 'is_generating', 'topic_id']
 					}),
 					KnowledgeGraphs.findAll({
 						where: { graph_id: graphIds },
-						attributes: ['graph_id', 'topic_id']
+						attributes: ['graph_id', 'feed_id']
 					})
 				]);
 				const graphUrlMap = {};
+				const topicIds = [...new Set(allGraphNodes.map(n => n.topic_id).filter(Boolean))];
+				const topics = topicIds.length ? await FeedChannels.findAll({ where: { channel_id: topicIds }, attributes: ['channel_id', 'channel_name'] }) : [];
+				const topicNameMap = {};
+				for (const t of topics) topicNameMap[t.channel_id] = t.channel_name;
 				await Promise.all(graphs.map(async g => {
-					if (!g.topic_id) return;
-					const topic = await FeedChannels.findByPk(g.topic_id, { attributes: ['channel_name', 'feed_id'] });
-					if (!topic) return;
-					const f = topic.feed_id ? await Feeds.findByPk(topic.feed_id, { attributes: ['feed_name', 'is_group'] }) : null;
-					graphUrlMap[g.graph_id] = { feed_name: f?.feed_name, channel_name: topic.channel_name, urlLetter: f?.is_group ? 'g' : 'u' };
+					if (!g.feed_id) return;
+					const f = await Feeds.findByPk(g.feed_id, { attributes: ['feed_name', 'is_group'] });
+					if (!f) return;
+					graphUrlMap[g.graph_id] = { feed_name: f.feed_name, urlLetter: f.is_group ? 'g' : 'u' };
 				}));
 				const nodePostMap = {};
 				for (const n of nodes) nodePostMap[n.post_id] = n;
@@ -294,7 +303,8 @@ router.post('/channel_posts', standardLimiter, async (req, res) => {
 						.sort((a, b) => a.depth - b.depth)
 						.map(n => {
 							const urls = graphUrlMap[n.graph_id];
-							const chanUrl = urls?.feed_name && urls?.channel_name ? `/${urls.urlLetter}/${urls.feed_name}/${urls.channel_name}` : null;
+							const channelName = n.topic_id ? topicNameMap[n.topic_id] : null;
+							const chanUrl = urls?.feed_name && channelName ? `/${urls.urlLetter}/${urls.feed_name}/${channelName}` : null;
 							return {
 								node_id: n.node_id, graph_id: n.graph_id, title: n.title, description: n.description,
 								post_id: n.post_id, is_generating: n.is_generating,

@@ -2,7 +2,7 @@ import { ApplyAlgorithm } from '../custom_algorithms/applyAlgorithm.js';
 import { scoreLessonPriority } from '../custom_algorithms/priorityEngine.js';
 import authenticateCheck from '../functions/checks/authenticateCheck.js';
 import { callGrok } from './lessons.js';
-import { createGraphForChannel } from './knowledgeGraph.js';
+import { createGraphForFeed } from './knowledgeGraph.js';
 import ConnectCheck from '../functions/checks/connectCheck.js';
 import { Concepts, ConnectRequests, CourseProgress, DeepFeeds, DeepFeedContent, Feeds, FeedChannels, FeedChannelMessages, FeedChannelViews, Followers, FollowRequests, KnowledgeGraphs, KnowledgeNodes, LessonConcepts, LessonConversations, LessonScores, LessonSections, Posts, PostVotes, Reposts, SavedPosts, SavedPostChannels, UserNodeProgress, Users } from '../models/relationships.js';
 import DeleteMedia from '../functions/media_handling/deleteMedia.js';
@@ -360,18 +360,12 @@ router.post('/create_feed', standardLimiter, authenticateCheck, checkProfileStor
                     topicChannels.push({ channel_id: ch.channel_id, channel_name: ch.channel_name });
                 }
 
-                // Trigger knowledge graph generation for each topic in the background
+                // Trigger subject-level knowledge graph generation in the background
                 if (topicChannels.length > 0) {
                     const hasMembership = req.currentUser?.has_membership || false;
-                    (async () => {
-                        for (const ch of topicChannels) {
-                            try {
-                                await createGraphForChannel(ch.channel_id, hasMembership);
-                            } catch (err) {
-                                console.error(`[create_feed] Graph generation failed for "${ch.channel_name}":`, err.message);
-                            }
-                        }
-                    })();
+                    createGraphForFeed(feed.feed_id, feed.feed_name, topicChannels, hasMembership).catch(err =>
+                        console.error(`[create_feed] Graph generation failed for "${feed.feed_name}":`, err.message)
+                    );
                 }
             }
 
@@ -660,8 +654,8 @@ router.delete('/delete_feed', standardLimiter, authenticateCheck, async (req, re
             const posts = await Posts.findAll({ where: { channel_id: { [Op.in]: channelIds } }, attributes: ['post_id'], transaction });
             const postIds = posts.map(p => p.post_id);
 
-            // Gather knowledge graph IDs for these channels
-            const graphs = await KnowledgeGraphs.findAll({ where: { topic_id: { [Op.in]: channelIds } }, attributes: ['graph_id'], transaction });
+            // Gather knowledge graph for this feed
+            const graphs = await KnowledgeGraphs.findAll({ where: { feed_id: feedId }, attributes: ['graph_id'], transaction });
             const graphIds = graphs.map(g => g.graph_id);
 
             if (graphIds.length) {
@@ -724,13 +718,25 @@ router.delete('/delete_feed_channel', higherLimiter, authenticateCheck, async (r
             await LessonConversations.destroy({ where: { post_id: { [Op.in]: postIds } }, transaction });
             await KnowledgeNodes.update({ post_id: null }, { where: { post_id: { [Op.in]: postIds } }, transaction });
         }
-        // Delete knowledge graph for this topic
-        const graphs = await KnowledgeGraphs.findAll({ where: { topic_id: channelId }, attributes: ['graph_id'], transaction });
-        const graphIds = graphs.map(g => g.graph_id);
-        if (graphIds.length) {
-            await UserNodeProgress.destroy({ where: { graph_id: { [Op.in]: graphIds } }, transaction });
-            await KnowledgeNodes.destroy({ where: { graph_id: { [Op.in]: graphIds } }, transaction });
-            await KnowledgeGraphs.destroy({ where: { graph_id: { [Op.in]: graphIds } }, transaction });
+        // Remove only this topic's nodes from the subject graph (don't delete the whole graph)
+        const topicNodes = await KnowledgeNodes.findAll({ where: { topic_id: channelId }, attributes: ['node_id', 'graph_id'], transaction });
+        if (topicNodes.length) {
+            const nodeIds = topicNodes.map(n => n.node_id);
+            await UserNodeProgress.destroy({ where: { node_id: { [Op.in]: nodeIds } }, transaction });
+            await KnowledgeNodes.destroy({ where: { node_id: { [Op.in]: nodeIds } }, transaction });
+            // Decrement node_count on the graph
+            const graphId = topicNodes[0].graph_id;
+            await KnowledgeGraphs.decrement('node_count', { by: topicNodes.length, where: { graph_id: graphId }, transaction });
+            // Also remove these node_ids from other nodes' prerequisites
+            const remainingNodes = await KnowledgeNodes.findAll({ where: { graph_id: graphId }, transaction });
+            for (const rn of remainingNodes) {
+                if (Array.isArray(rn.prerequisites) && rn.prerequisites.some(pid => nodeIds.includes(pid))) {
+                    await KnowledgeNodes.update(
+                        { prerequisites: rn.prerequisites.filter(pid => !nodeIds.includes(pid)) },
+                        { where: { node_id: rn.node_id }, transaction }
+                    );
+                }
+            }
         }
         // Delete concepts scoped to this channel
         await Concepts.destroy({ where: { channel_id: channelId }, transaction });
@@ -1062,47 +1068,57 @@ router.get('/get_feed_channels/:feedId', standardLimiter, async (req, res) => {
                 views: undefined //Remove the views array from response
             };
         });
-        // Include knowledge graphs for group feeds
+        // Include knowledge graph for group feeds (one graph per subject)
         const feed = await Feeds.findByPk(feedId, { attributes: ['is_group'] });
-        let knowledgeGraphs = null;
+        let knowledgeGraph = null;
         if (feed?.is_group) {
-            const channelIds = channelsWithStatus.map(c => c.channel_id);
-            console.log('[get_feed_channels] is_group feed, channelIds:', channelIds);
-            const graphs = await KnowledgeGraphs.findAll({
-                where: { topic_id: channelIds },
+            const graph = await KnowledgeGraphs.findOne({
+                where: { feed_id: feedId },
                 include: [{ model: KnowledgeNodes, as: 'nodes' }]
             });
-            console.log('[get_feed_channels] graphs found:', graphs.length, graphs.map(g => ({ graph_id: g.graph_id, topic_id: g.topic_id })));
-            if (graphs.length) {
-                const graphIds = graphs.map(g => g.graph_id);
-                let progressMap = {};
+            if (graph) {
+                let progress = {};
                 if (viewerId) {
                     const userId = req.session.user_id;
                     if (userId) {
-                        const progress = await UserNodeProgress.findAll({
-                            where: { graph_id: graphIds, user_id: userId }
+                        const progressRows = await UserNodeProgress.findAll({
+                            where: { graph_id: graph.graph_id, user_id: userId }
                         });
-                        for (const p of progress) {
-                            if (!progressMap[p.graph_id]) progressMap[p.graph_id] = {};
-                            progressMap[p.graph_id][p.node_id] = { status: p.status, score: p.score };
+                        for (const p of progressRows) {
+                            progress[p.node_id] = { status: p.status, score: p.score };
                         }
                     }
                 }
-                knowledgeGraphs = {};
-                for (const g of graphs) {
-                    knowledgeGraphs[g.topic_id] = {
-                        graph_id: g.graph_id,
-                        title: g.title,
-                        description: g.description,
-                        node_count: g.node_count,
-                        nodes: g.nodes,
-                        progress: progressMap[g.graph_id] || {}
-                    };
-                }
+                // Build topic name lookup
+                const topicIds = [...new Set(graph.nodes.map(n => n.topic_id).filter(Boolean))];
+                const topics = topicIds.length ? await FeedChannels.findAll({ where: { channel_id: topicIds }, attributes: ['channel_id', 'channel_name'] }) : [];
+                const topicNameMap = {};
+                for (const t of topics) topicNameMap[t.channel_id] = t.channel_name;
+                knowledgeGraph = {
+                    graph_id: graph.graph_id,
+                    title: graph.title,
+                    description: graph.description,
+                    node_count: graph.node_count,
+                    nodes: graph.nodes.map(n => ({
+                        node_id: n.node_id,
+                        title: n.title,
+                        description: n.description,
+                        topic_id: n.topic_id,
+                        topic_name: n.topic_id ? topicNameMap[n.topic_id] || null : null,
+                        post_id: n.post_id,
+                        lesson_id: n.lesson_id,
+                        position_x: n.position_x,
+                        position_y: n.position_y,
+                        depth: n.depth,
+                        prerequisites: n.prerequisites || [],
+                        is_generating: n.is_generating
+                    })),
+                    progress
+                };
             }
         }
 
-        res.status(200).json({ success: true, channels: channelsWithStatus, knowledgeGraphs });
+        res.status(200).json({ success: true, channels: channelsWithStatus, knowledgeGraph });
     } catch (error) {
         console.error(new Date().toISOString(), '/get_feed_channels error:', error);
         res.status(500).json({ success: false, message: 'Error getting channels' });

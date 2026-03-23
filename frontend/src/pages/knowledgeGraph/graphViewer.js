@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import api from '../../api';
 
 const NODE_W = 160;
-const NODE_H = 46;
+const NODE_H = 58;
 const COL_GAP = 200;   // center-to-center horizontal
 const ROW_GAP = 90;    // vertical between sub-rows within a depth
 const DEPTH_GAP = 130; // vertical between depth levels
@@ -58,8 +58,9 @@ function computeLayout(nodes) {
     return positions;
 }
 
-const GraphViewer = ({ graph, progress, setProgress, feedName: feedNameProp, channelName: channelNameProp, onNavigate }) => {
+const GraphViewer = ({ graph, progress, setProgress, feedName: feedNameProp, channelName: channelNameProp, highlightTopicId, onNavigate }) => {
     const [selectedNode, setSelectedNode] = useState(null);
+    console.log("selectedNode", selectedNode);
     const [generating, setGenerating] = useState(false);
     const [lessonPreview, setLessonPreview] = useState(null);
     const [previewLoading, setPreviewLoading] = useState(false);
@@ -97,21 +98,24 @@ const GraphViewer = ({ graph, progress, setProgress, feedName: feedNameProp, cha
             maxX = Math.max(maxX, x + NODE_W);
             maxY = Math.max(maxY, y + NODE_H);
         }
-
         const x = minX - PADDING;
         const y = minY - PADDING;
         const w = maxX - minX + NODE_W + PADDING * 2;
         const h = maxY - minY + NODE_H + PADDING * 2;
-
+        const nodeById = {};
+        for (const n of graph.nodes) nodeById[n.node_id] = n;
         const edgeList = [];
         for (const node of graph.nodes) {
             for (const pid of (node.prerequisites || [])) {
                 const from = pos[pid], to = pos[node.node_id];
                 if (from && to) {
+                    const fromNode = nodeById[pid];
                     edgeList.push({
                         key: `${pid}-${node.node_id}`,
                         x1: from.x + NODE_W / 2, y1: from.y + NODE_H,
                         x2: to.x + NODE_W / 2,   y2: to.y,
+                        fromTopicId: fromNode?.topic_id,
+                        toTopicId: node.topic_id,
                     });
                 }
             }
@@ -328,7 +332,6 @@ const GraphViewer = ({ graph, progress, setProgress, feedName: feedNameProp, cha
                 <button onClick={() => setCamera(null)} title="Reset view">⌂</button>
                 <button onClick={() => zoomBy(1.3)} title="Zoom out">−</button>
             </div>
-
             <svg
                 ref={svgRef}
                 className="graph-svg"
@@ -340,17 +343,18 @@ const GraphViewer = ({ graph, progress, setProgress, feedName: feedNameProp, cha
                         <polygon points="0 0, 10 3.5, 0 7" className="graph-edge-arrow" />
                     </marker>
                 </defs>
-
-                {edges.map(edge => (
-                    <line
-                        key={edge.key}
-                        x1={edge.x1} y1={edge.y1}
-                        x2={edge.x2} y2={edge.y2}
-                        className="graph-edge"
-                        markerEnd="url(#arrowhead)"
-                    />
-                ))}
-
+                {edges.map(edge => {
+                    const dimmed = highlightTopicId && edge.fromTopicId !== highlightTopicId && edge.toTopicId !== highlightTopicId;
+                    return (
+                        <line
+                            key={edge.key}
+                            x1={edge.x1} y1={edge.y1}
+                            x2={edge.x2} y2={edge.y2}
+                            className={`graph-edge${dimmed ? ' edge-dimmed' : ''}`}
+                            markerEnd="url(#arrowhead)"
+                        />
+                    );
+                })}
                 {graph?.nodes?.map(node => {
                     const pos = positions[node.node_id];
                     if (!pos) return null;
@@ -359,23 +363,28 @@ const GraphViewer = ({ graph, progress, setProgress, feedName: feedNameProp, cha
                     return (
                         <g
                             key={node.node_id}
-                            className={`graph-node status-${status}${isSelected ? ' selected' : ''}`}
+                            className={`graph-node status-${status}${isSelected ? ' selected' : ''}${highlightTopicId && node.topic_id !== highlightTopicId ? ' topic-dimmed' : ''}`}
                             onClick={(e) => { e.stopPropagation(); handleNodeClick(node); }}
                             transform={`translate(${pos.x}, ${pos.y})`}
                         >
                             <rect width={NODE_W} height={NODE_H} rx={10} ry={10} />
-                            <text x={NODE_W / 2} y={NODE_H / 2}>
+                            <text x={NODE_W / 2} y={NODE_H / 2 - 7}>
                                 {truncateText(node.title)}
                             </text>
+                            {node.topic_name && (
+                                <text x={NODE_W / 2} y={NODE_H / 2 + 10} className="node-topic-label">
+                                    {truncateText(node.topic_name, 22)}
+                                </text>
+                            )}
                         </g>
                     );
                 })}
             </svg>
-
             {selectedNode && (
                 <div className="node-detail-panel">
                     <button className="close-btn" onClick={() => setSelectedNode(null)}>&times;</button>
                     <h3>{selectedNode.title}</h3>
+                    {selectedNode.topic_name && <p className="node-detail-topic">{selectedNode.topic_name}</p>}
                     <p>{selectedNode.description}</p>
                     {selectedNode.post_id && (
                         previewLoading
@@ -402,7 +411,7 @@ const GraphViewer = ({ graph, progress, setProgress, feedName: feedNameProp, cha
                                 onClick={() => handleStartLesson(selectedNode)}
                                 disabled={generating}
                             >
-                                {generating ? 'Building lesson...' : 'Build Lesson'}
+                                {generating ? 'Creating lesson...' : 'Create Lesson'}
                             </button>
                         )}
                     </div>

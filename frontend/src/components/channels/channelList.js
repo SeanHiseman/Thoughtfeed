@@ -57,27 +57,26 @@ const ChannelList = ({ canReorder = false, channels, feedId, feedName, isChat, i
 				const cached = localStorage.getItem(`feedChannels_${feedId}`);
 				if (cached) {
 					const parsed = JSON.parse(cached);
-					console.log('[ChannelList] cache hit, knowledgeGraphs:', parsed.knowledgeGraphs);
-					// If this is a group feed and cache lacks knowledgeGraphs, re-fetch from API
-					if (isGroup && setKnowledgeGraphs && !parsed.knowledgeGraphs) {
+					// If this is a group feed and cache lacks knowledgeGraph, re-fetch from API
+					const nodesLackTopicName = parsed.knowledgeGraph?.nodes?.length && !parsed.knowledgeGraph.nodes[0].topic_name;
+					if (isGroup && setKnowledgeGraphs && (!parsed.knowledgeGraph || nodesLackTopicName)) {
 						// fall through to API fetch below
 					} else {
 						setChannels(parsed.channels || parsed);
-						if (parsed.knowledgeGraphs && setKnowledgeGraphs) setKnowledgeGraphs(parsed.knowledgeGraphs);
+						if (parsed.knowledgeGraph && setKnowledgeGraphs) setKnowledgeGraphs(parsed.knowledgeGraph);
 						return;
 					}
 				}
 				//Fetch from API as backup if localStorage is empty
 				const response = await api.get(`/get_feed_channels/${feedId}`);
-				console.log('[ChannelList] API response knowledgeGraphs:', response.data.knowledgeGraphs);
 				if (response.data.success) {
 					const channels = response.data?.channels || [];
 					setChannels(channels);
-					if (response.data.knowledgeGraphs && setKnowledgeGraphs) setKnowledgeGraphs(response.data.knowledgeGraphs);
+					if (response.data.knowledgeGraph && setKnowledgeGraphs) setKnowledgeGraphs(response.data.knowledgeGraph);
 					//Cache channels + knowledge graphs in localStorage
 					localStorage.setItem(`feedChannels_${feedId}`, JSON.stringify({
 						channels,
-						knowledgeGraphs: response.data.knowledgeGraphs || null
+						knowledgeGraph: response.data.knowledgeGraph || null
 					}));
 				} else {
 					setErrorMessage(response.data?.message || 'Error getting channels');

@@ -7,7 +7,7 @@ const KnowledgeGraphs = sequelize.define('knowledge_graphs', {
     description: { type: TEXT, allowNull: true },
     subject: { type: STRING(500), allowNull: false },
     creator_id: { type: STRING(36), allowNull: true },
-    topic_id: { type: STRING(36), allowNull: true },
+    feed_id: { type: STRING(36), allowNull: true },
     node_count: { type: INTEGER, defaultValue: 0 },
     is_public: { type: BOOLEAN, defaultValue: true },
     created_at: { type: DataTypes.DATE(3), defaultValue: sequelize.literal('CURRENT_TIMESTAMP(3)') },
@@ -18,7 +18,7 @@ const KnowledgeGraphs = sequelize.define('knowledge_graphs', {
     indexes: [
         { name: 'idx_kg_creator', fields: ['creator_id'] },
         { name: 'idx_kg_public', fields: ['is_public'] },
-        { name: 'idx_kg_topic', fields: ['topic_id'] }
+        { name: 'idx_kg_feed', fields: ['feed_id'] }
     ]
 });
 
@@ -27,6 +27,7 @@ const KnowledgeNodes = sequelize.define('knowledge_nodes', {
     graph_id: { type: STRING(36), allowNull: false },
     title: { type: STRING(200), allowNull: false },
     description: { type: STRING(1000), allowNull: true },
+    topic_id: { type: STRING(36), allowNull: true },
     post_id: { type: STRING(36), allowNull: true },
     lesson_id: { type: STRING(36), allowNull: true },
     position_x: { type: FLOAT, defaultValue: 0 },
@@ -40,6 +41,7 @@ const KnowledgeNodes = sequelize.define('knowledge_nodes', {
     timestamps: false,
     indexes: [
         { name: 'idx_kn_graph', fields: ['graph_id'] },
+        { name: 'idx_kn_topic', fields: ['topic_id'] },
         { name: 'idx_kn_post', fields: ['post_id'] },
         { name: 'idx_kn_lesson', fields: ['lesson_id'] }
     ]

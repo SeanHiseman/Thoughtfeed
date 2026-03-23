@@ -7,7 +7,6 @@
     width: 100%;
     max-width: 900px;
 }
-
 .knowledge-header {
     display: flex;
     justify-content: space-between;
@@ -15,35 +14,26 @@
     gap: var(--medium-margin);
     flex-wrap: wrap;
 }
-
 .knowledge-header h1 {
     font-size: var(--large-text);
     color: var(--lightest);
     font-weight: 700;
     margin: 0;
 }
-
 .knowledge-create-btn {
     padding: 8px 20px;
     border: 1px solid var(--color-accent-blue);
     border-radius: 8px;
-    background: rgba(59, 130, 246, 0.1);
+    background: var(--dark);
     color: var(--color-accent-blue);
     font-size: var(--small-text);
     font-weight: 600;
     cursor: pointer;
-    transition: all 0.15s;
 }
-
-.knowledge-create-btn:hover {
-    background: rgba(59, 130, 246, 0.2);
-}
-
 .knowledge-create-btn:disabled {
     opacity: 0.5;
     cursor: not-allowed;
 }
-
 /* Create Form */
 .knowledge-create-form {
     display: flex;
@@ -54,7 +44,6 @@
     border: 1px solid var(--border);
     border-radius: 12px;
 }
-
 .knowledge-create-form input {
     padding: 10px 14px;
     border: 1px solid var(--border);
@@ -64,26 +53,21 @@
     font-size: var(--small-text);
     font-family: inherit;
     outline: none;
-    transition: border-color 0.2s;
 }
-
 .knowledge-create-form input:focus {
     border-color: var(--color-accent-blue);
 }
-
 .knowledge-create-form .form-actions {
     display: flex;
     gap: var(--medium-margin);
     align-items: center;
 }
-
 /* Graph Cards Grid */
 .knowledge-grid {
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: var(--large-margin);
 }
-
 .knowledge-card {
     display: flex;
     flex-direction: column;
@@ -95,15 +79,10 @@
     border-radius: 12px;
     text-decoration: none;
     color: inherit;
-    transition: border-color 0.15s, transform 0.15s, box-shadow 0.15s;
 }
-
 .knowledge-card:hover {
     border-color: var(--lightest);
-    transform: translateY(-2px);
-    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3);
 }
-
 .knowledge-card-title {
     font-size: var(--small-text);
     font-weight: 600;
@@ -111,34 +90,24 @@
     margin: 0;
     line-height: 1.35;
 }
-
 .knowledge-card-footer {
     display: flex;
     justify-content: space-between;
     align-items: center;
 }
-
 .knowledge-card-nodes {
     font-size: var(--tiny-text);
     color: var(--light);
 }
-
 .knowledge-card-arrow {
     font-size: var(--small-text);
     color: var(--light);
-    transition: transform 0.15s;
 }
-
-.knowledge-card:hover .knowledge-card-arrow {
-    transform: translateX(3px);
-}
-
 @media (max-width: 600px) {
     .knowledge-grid {
         grid-template-columns: 1fr;
     }
 }
-
 /* Graph Viewer */
 .graph-viewer-container {
     display: flex;
@@ -146,7 +115,6 @@
     height: calc(100vh - var(--header-height) - 20px);
     position: relative;
 }
-
 .graph-viewer-header {
     display: flex;
     align-items: center;
@@ -156,7 +124,6 @@
     background: var(--dark);
     flex-shrink: 0;
 }
-
 .graph-viewer-header .back-btn {
     padding: 6px 12px;
     border: 1px solid var(--border);
@@ -167,24 +134,20 @@
     cursor: pointer;
     transition: all 0.15s;
 }
-
 .graph-viewer-header .back-btn:hover {
     border-color: var(--lightest);
 }
-
 .graph-viewer-header h2 {
     font-size: var(--small-text);
     color: var(--lightest);
     font-weight: 600;
     margin: 0;
 }
-
 .graph-viewer-header .graph-subtitle {
     font-size: var(--tiny-text);
     color: var(--light);
     margin: 0;
 }
-
 /* SVG Canvas */
 .graph-svg-container {
     flex: 1;
@@ -194,17 +157,14 @@
     cursor: grab;
     user-select: none;
 }
-
 .graph-svg-container.is-dragging {
     cursor: grabbing;
 }
-
 .graph-svg {
     width: 100%;
     height: 100%;
     display: block;
 }
-
 /* Zoom controls */
 .graph-zoom-controls {
     position: absolute;
@@ -215,13 +175,12 @@
     gap: 4px;
     z-index: 10;
 }
-
 .graph-zoom-controls button {
     width: 32px;
     height: 32px;
-    border: 1px solid var(--border);
+    border: 1px solid var(--light);
     border-radius: 6px;
-    background: var(--dark);
+    background: var(--darkest);
     color: var(--lightest);
     font-size: 16px;
     line-height: 1;
@@ -229,41 +188,35 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    transition: background 0.15s;
 }
-
 .graph-zoom-controls button:hover {
     background: var(--light);
 }
-
 /* Edges */
 .graph-edge {
-    stroke: var(--border);
+    stroke: var(--light);
     stroke-width: 2;
     fill: none;
 }
-
 .graph-edge-arrow {
-    fill: var(--border);
+    fill: var(--light);
 }
-
+.graph-edge.edge-dimmed {
+    opacity: 0.2;
+}
 /* Nodes */
 .graph-node {
     cursor: pointer;
-    transition: transform 0.15s;
 }
-
 .graph-node:hover {
     filter: brightness(1.15);
 }
-
 .graph-node rect {
     rx: 10;
     ry: 10;
     stroke-width: 2;
     transition: all 0.2s;
 }
-
 .graph-node text {
     font-size: 13px;
     font-weight: 600;
@@ -272,38 +225,42 @@
     pointer-events: none;
     fill: var(--lightest);
 }
-
+.graph-node .node-topic-label {
+    font-size: 10px;
+    font-weight: 400;
+    fill: var(--light);
+}
 /* Node status colors */
 .graph-node.status-locked rect {
-    fill: rgba(115, 116, 132, 0.15);
-    stroke: rgba(115, 116, 132, 0.4);
+    fill: rgba(115, 116, 132, 0.25);
+    stroke: var(--light);
 }
-
 .graph-node.status-locked text {
-    fill: var(--light);
-    opacity: 0.6;
+    fill: var(--lightest);
+    opacity: 0.7;
 }
-
 .graph-node.status-available rect {
-    fill: rgba(59, 130, 246, 0.15);
-    stroke: rgba(59, 130, 246, 0.6);
+    fill: rgba(59, 130, 246, 0.25);
+    stroke: rgba(59, 130, 246, 0.8);
 }
-
 .graph-node.status-in_progress rect {
-    fill: rgba(251, 191, 36, 0.15);
-    stroke: rgba(251, 191, 36, 0.6);
+    fill: rgba(251, 191, 36, 0.25);
+    stroke: rgba(251, 191, 36, 0.8);
 }
-
 .graph-node.status-completed rect {
-    fill: rgba(16, 185, 129, 0.15);
-    stroke: rgba(16, 185, 129, 0.6);
+    fill: rgba(16, 185, 129, 0.25);
+    stroke: rgba(16, 185, 129, 0.8);
 }
-
 .graph-node.selected rect {
     stroke-width: 3;
     filter: drop-shadow(0 0 8px rgba(59, 130, 246, 0.4));
 }
-
+.graph-node.topic-dimmed {
+    opacity: 0.3;
+}
+.graph-node.topic-dimmed:hover {
+    opacity: 0.7;
+}
 /* Detail Panel */
 .node-detail-panel {
     position: absolute;
@@ -312,8 +269,8 @@
     width: 320px;
     max-height: 400px;
     overflow-y: auto;
-    background: var(--dark);
-    border: 1px solid var(--border);
+    background: var(--darkest);
+    border: 1px solid var(--light);
     border-radius: 12px;
     padding: var(--large-margin);
     box-shadow: var(--shadow-xl);
@@ -322,21 +279,23 @@
     flex-direction: column;
     gap: var(--medium-margin);
 }
-
 .node-detail-panel h3 {
     font-size: var(--small-text);
     color: var(--lightest);
     font-weight: 600;
     margin: 0;
 }
-
+.node-detail-panel .node-detail-topic {
+    font-size: 11px;
+    color: var(--color-accent-blue);
+    margin: 0;
+}
 .node-detail-panel p {
     font-size: var(--tiny-text);
     color: var(--light);
     margin: 0;
     line-height: 1.5;
 }
-
 .node-detail-panel .status-badge {
     display: inline-block;
     padding: 3px 10px;
@@ -346,33 +305,27 @@
     text-transform: uppercase;
     letter-spacing: 0.5px;
 }
-
 .status-badge.locked {
     background: rgba(115, 116, 132, 0.2);
     color: var(--light);
 }
-
 .status-badge.available {
     background: rgba(59, 130, 246, 0.2);
     color: var(--color-accent-blue);
 }
-
 .status-badge.in_progress {
     background: rgba(251, 191, 36, 0.2);
     color: var(--color-accent-yellow);
 }
-
 .status-badge.completed {
     background: rgba(16, 185, 129, 0.2);
     color: var(--color-success);
 }
-
 .node-detail-panel .detail-actions {
     display: flex;
     gap: var(--medium-margin);
     margin-top: var(--small-margin);
 }
-
 .node-detail-panel .action-btn {
     flex: 1;
     padding: 8px 16px;
@@ -381,32 +334,25 @@
     font-size: var(--tiny-text);
     font-weight: 600;
     cursor: pointer;
-    transition: all 0.15s;
 }
-
 .node-detail-panel .action-btn.primary {
     background: var(--color-accent-blue);
     color: var(--color-white);
 }
-
 .node-detail-panel .action-btn.primary:hover {
     opacity: 0.9;
 }
-
 .node-detail-panel .action-btn.success {
     background: var(--color-success);
     color: var(--color-white);
 }
-
 .node-detail-panel .action-btn.success:hover {
     opacity: 0.9;
 }
-
 .node-detail-panel .action-btn:disabled {
     opacity: 0.5;
     cursor: not-allowed;
 }
-
 .node-detail-panel .close-btn {
     position: absolute;
     top: 10px;
@@ -419,11 +365,9 @@
     padding: 4px;
     line-height: 1;
 }
-
 .node-detail-panel .close-btn:hover {
     color: var(--lightest);
 }
-
 /* Loading states */
 .knowledge-loading {
     display: flex;
@@ -433,18 +377,15 @@
     color: var(--light);
     font-size: var(--small-text);
 }
-
 .knowledge-empty {
     text-align: center;
     padding: var(--xl-margin);
     color: var(--light);
 }
-
 .knowledge-empty p {
     font-size: var(--small-text);
     margin: 0;
 }
-
 /* Responsive */
 @media (max-width: 768px) {
     .node-detail-panel {
@@ -453,11 +394,9 @@
         bottom: var(--medium-margin);
         width: auto;
     }
-
     .graph-viewer-header {
         flex-wrap: wrap;
     }
-
     .graph-zoom-controls {
         bottom: var(--medium-margin);
         left: var(--medium-margin);

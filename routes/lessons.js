@@ -22,13 +22,13 @@ import { Concepts, CourseProgress, Feeds, FeedChannels, Followers, KnowledgeGrap
 import sequelize from '../databaseSetup.js';
 
 // Lazy import to avoid circular dependency with knowledgeGraph.js
-let _createGraphForChannel;
-const getCreateGraphForChannel = async () => {
-    if (!_createGraphForChannel) {
+let _createGraphForFeed;
+const getCreateGraphForFeed = async () => {
+    if (!_createGraphForFeed) {
         const mod = await import('./knowledgeGraph.js');
-        _createGraphForChannel = mod.createGraphForChannel;
+        _createGraphForFeed = mod.createGraphForFeed;
     }
-    return _createGraphForChannel;
+    return _createGraphForFeed;
 };
 import multer from 'multer';
 import path from 'path';
@@ -387,10 +387,10 @@ Return JSON: {"subject":"exact subject name or new","topic":"exact topic name or
 
         // Check for matching graph node
         const subject = subjects.find(s => s.feed_id === bestMatch.feed_id);
-        const graph = await KnowledgeGraphs.findOne({ where: { topic_id: bestMatch.channel_id }, attributes: ['graph_id'] });
+        const graph = await KnowledgeGraphs.findOne({ where: { feed_id: bestMatch.feed_id }, attributes: ['graph_id'] });
         let node_id = null;
         if (graph) {
-            const nodes = await KnowledgeNodes.findAll({ where: { graph_id: graph.graph_id }, attributes: ['node_id', 'title', 'post_id'], raw: true });
+            const nodes = await KnowledgeNodes.findAll({ where: { graph_id: graph.graph_id, topic_id: bestMatch.channel_id }, attributes: ['node_id', 'title', 'post_id'], raw: true });
             const match = nodes.find(n => {
                 const nSlug = conceptSlug(n.title);
                 return nSlug.includes(promptLower) || promptLower.includes(nSlug);
@@ -425,10 +425,77 @@ Return JSON: {"subject":"exact subject name or new","topic":"exact topic name or
             channel_id: v4(), channel_name: topicName, feed_id: bestMatch.feed_id,
             is_posts: true, is_chat: true, display_order: maxOrder + 1
         });
-        // Generate knowledge graph in background
-        getCreateGraphForChannel().then(fn => fn(newChannel.channel_id, hasMembership)).catch(err =>
-            console.error(`[resolve] Graph generation failed for "${topicName}":`, err.message)
-        );
+        // Expand existing subject graph with nodes for the new topic in background
+        (async () => {
+            try {
+                const existingGraph = await KnowledgeGraphs.findOne({ where: { feed_id: bestMatch.feed_id } });
+                if (existingGraph) {
+                    const existingNodes = await KnowledgeNodes.findAll({ where: { graph_id: existingGraph.graph_id }, raw: true });
+                    const existingNodesSummary = existingNodes.map(n => `${n.title} (depth ${n.depth})`).join(', ');
+                    const { parsed } = await callGrok(
+                        `You are an expert curriculum designer. An existing knowledge graph for "${bestMatch.feed_name}" has these nodes: ${existingNodesSummary}.
+
+A new topic "${topicName}" has been added. Generate 3-6 new nodes for this topic that fit into the existing graph.
+
+Return JSON:
+{
+  "nodes": [
+    { "id": "new_1", "title": "Node Name", "description": "Brief description", "prerequisites": [], "depth": 0 }
+  ]
+}
+
+Rules:
+- Prerequisites can reference existing node IDs (node_id values) from the graph, or other new node IDs
+- Set depth based on the longest path from a root node
+- Cross-topic prerequisites are encouraged
+- Make nodes complementary to existing ones, not duplicative`,
+                        `Add nodes for topic "${topicName}" to the ${bestMatch.feed_name} knowledge graph`,
+                        hasMembership, null, 4096
+                    );
+                    if (parsed.nodes?.length) {
+                        const idMap = {};
+                        for (const n of parsed.nodes) idMap[n.id] = v4();
+                        const depthGroups = {};
+                        for (const n of parsed.nodes) {
+                            const d = n.depth || 0;
+                            if (!depthGroups[d]) depthGroups[d] = [];
+                            depthGroups[d].push(n);
+                        }
+                        const newRecords = parsed.nodes.map(n => {
+                            const d = n.depth || 0;
+                            const group = depthGroups[d];
+                            const idx = group.indexOf(n);
+                            const total = group.length;
+                            return {
+                                node_id: idMap[n.id],
+                                graph_id: existingGraph.graph_id,
+                                title: (n.title || 'Untitled').slice(0, 200),
+                                description: (n.description || '').slice(0, 1000),
+                                topic_id: newChannel.channel_id,
+                                position_x: (idx - (total - 1) / 2) * 250,
+                                position_y: d * 150,
+                                depth: d,
+                                prerequisites: (n.prerequisites || []).map(pid => idMap[pid] || pid).filter(Boolean),
+                                is_generating: false
+                            };
+                        });
+                        await KnowledgeNodes.bulkCreate(newRecords);
+                        await KnowledgeGraphs.increment('node_count', { by: newRecords.length, where: { graph_id: existingGraph.graph_id } });
+                    }
+                } else {
+                    // No graph yet — create one for the whole subject
+                    const allTopics = await FeedChannels.findAll({
+                        where: { feed_id: bestMatch.feed_id, channel_name: { [Op.ne]: 'Main' } },
+                        attributes: ['channel_id', 'channel_name'],
+                        order: [['display_order', 'ASC']]
+                    });
+                    const createGraph = await getCreateGraphForFeed();
+                    await createGraph(bestMatch.feed_id, bestMatch.feed_name, allTopics, hasMembership);
+                }
+            } catch (err) {
+                console.error(`[resolve] Graph expansion failed for "${topicName}":`, err.message);
+            }
+        })();
         await ensureFollowing(bestMatch.feed_id);
         log(`RESULT: created topic "${topicName}" in subject "${bestMatch.feed_name}"`);
         return {
@@ -492,29 +559,14 @@ Return JSON: {"subject":"exact subject name or new","topic":"exact topic name or
             follow_id: v4(), follower_id: viewerId, feed_id: newFeedId,
             is_mod: true, is_admin: true
         });
-        // Generate knowledge graph for the prompt's topic synchronously so the lesson can link to it
-        const createGraph = await getCreateGraphForChannel();
+        // Generate subject-level knowledge graph synchronously so the lesson can link to it
+        const createGraph = await getCreateGraphForFeed();
         let promptGraphResult = null;
-        if (promptChannel) {
-            try {
-                promptGraphResult = await createGraph(promptChannel.channel_id, hasMembership);
-                log(`Graph ready for prompt topic "${promptChannel.channel_name}" (${promptGraphResult?.node_count} nodes)`);
-            } catch (err) {
-                console.error(`[resolve] Graph generation failed for prompt topic "${promptChannel.channel_name}":`, err.message);
-            }
-        }
-        // Generate knowledge graphs for remaining topics in background
-        const remainingTopics = topicChannels.filter(ch => ch.channel_id !== promptChannel?.channel_id);
-        if (remainingTopics.length) {
-            (async () => {
-                for (const ch of remainingTopics) {
-                    try {
-                        await createGraph(ch.channel_id, hasMembership);
-                    } catch (err) {
-                        console.error(`[resolve] Graph generation failed for "${feedName}/${ch.channel_name}":`, err.message);
-                    }
-                }
-            })();
+        try {
+            promptGraphResult = await createGraph(newFeedId, feedName, topicChannels, hasMembership);
+            log(`Subject graph ready for "${feedName}" (${promptGraphResult?.node_count} nodes)`);
+        } catch (err) {
+            console.error(`[resolve] Graph generation failed for "${feedName}":`, err.message);
         }
         // Find a subject photo in background
         let feedPhoto = null;
@@ -530,12 +582,12 @@ Return JSON: {"subject":"exact subject name or new","topic":"exact topic name or
             console.error(`[resolve] Photo fetch failed for "${feedName}":`, err.message);
         }
 
-        // Find the best-matching node in the prompt topic's graph for the lesson
+        // Find the best-matching node in the subject graph for the lesson (prefer prompt topic's nodes)
         let matchedNodeId = null;
         if (promptGraphResult?.graph_id) {
             try {
                 const nodes = await KnowledgeNodes.findAll({
-                    where: { graph_id: promptGraphResult.graph_id },
+                    where: { graph_id: promptGraphResult.graph_id, topic_id: promptChannel?.channel_id },
                     attributes: ['node_id', 'title', 'post_id'], raw: true
                 });
                 const pSlug = conceptSlug(prompt);
@@ -635,9 +687,11 @@ const linkLessonToGraphNode = async (postId, channelId, matchedNodeId, lessonTit
             console.log(`[graph-link] Linked post ${postId} to pre-matched node ${matchedNodeId}`);
             return;
         }
-        const graph = await KnowledgeGraphs.findOne({ where: { topic_id: channelId }, attributes: ['graph_id'] });
-        if (!graph) { console.log(`[graph-link] No graph for channel ${channelId} — skipping`); return; }
-        const nodes = await KnowledgeNodes.findAll({ where: { graph_id: graph.graph_id }, attributes: ['node_id', 'title', 'post_id', 'depth'], raw: true });
+        const channel = await FeedChannels.findByPk(channelId, { attributes: ['feed_id'] });
+        if (!channel) { console.log(`[graph-link] Channel ${channelId} not found — skipping`); return; }
+        const graph = await KnowledgeGraphs.findOne({ where: { feed_id: channel.feed_id }, attributes: ['graph_id'] });
+        if (!graph) { console.log(`[graph-link] No graph for feed ${channel.feed_id} — skipping`); return; }
+        const nodes = await KnowledgeNodes.findAll({ where: { graph_id: graph.graph_id }, attributes: ['node_id', 'title', 'post_id', 'depth', 'topic_id'], raw: true });
         const titleSlug = conceptSlug(lessonTitle);
         const match = nodes.find(n => {
             const nSlug = conceptSlug(n.title);
@@ -752,9 +806,10 @@ const extractAndStoreConceptsBackground = (postId, lessonContent, channelId) => 
             }
             console.log(`[concepts] ${concepts.length} stored for ${postId}: ${concepts.slice(0, 4).join(', ')}${concepts.length > 4 ? '...' : ''}`);
 
-            // Match concepts to knowledge graph nodes in the same topic
+            // Match concepts to knowledge graph nodes in the subject
             if (channelId) {
-                const graph = await KnowledgeGraphs.findOne({ where: { topic_id: channelId }, attributes: ['graph_id'] });
+                const ch = await FeedChannels.findByPk(channelId, { attributes: ['feed_id'] });
+                const graph = ch ? await KnowledgeGraphs.findOne({ where: { feed_id: ch.feed_id }, attributes: ['graph_id'] }) : null;
                 if (graph) {
                     const nodes = await KnowledgeNodes.findAll({
                         where: { graph_id: graph.graph_id },
