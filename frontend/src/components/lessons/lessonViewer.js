@@ -175,8 +175,20 @@ const SectionRenderer = ({ sections, lessonTitle, answers, setAnswers, writtenAn
             ? opts.map(o => stripPrefix(typeof o === 'string' ? o : (o?.text || o?.label || JSON.stringify(o))))
             : [];
 
+        // Apply user content type filters from lesson settings
+        let userSettings = {};
+        try { userSettings = JSON.parse(localStorage.getItem('user'))?.lesson_settings || {}; } catch {}
+        const hiddenTypes = new Set();
+        if (userSettings.includeQuiz === false) hiddenTypes.add('quiz');
+        if (userSettings.includeWritten === false) hiddenTypes.add('written');
+        if (userSettings.includeImages === false) hiddenTypes.add('image');
+        if (userSettings.includeCharts === false || !user?.has_membership) { hiddenTypes.add('chart'); hiddenTypes.add('diagram'); }
+        if (userSettings.includeVideo === false) hiddenTypes.add('video');
+        if (userSettings.includeInteractive === false || !user?.has_membership) hiddenTypes.add('interactive');
+
         const processed = sections.filter(s => {
             if (!s || !s.type) return false;
+            if (hiddenTypes.has(s.type)) return false;
             if (s.type === 'content' && !s.body) return false;
             if (s.type === 'quiz' && !s.question && (!s.question_bank || !s.question_bank.length)) return false;
             if (s.type === 'written' && !s.question) return false;
@@ -1154,12 +1166,11 @@ const LessonContent = ({ lessonContent, postId, channelId, feedId, initialChatMe
         if (!lesson.graph_id || !lesson.node_id) return;
         setGeneratingNode(lesson.node_id);
         try {
-            const res = await fetch(`/api/knowledge/${lesson.graph_id}/generate_lesson/${lesson.node_id}`, {
-                method: 'POST',
-                credentials: 'include',
-                headers: { 'Content-Type': 'application/json' }
-            });
-            const data = await res.json();
+            const { data } = await api.post('/generate_lesson', {
+                prompt: lesson.title,
+                graphId: lesson.graph_id,
+                graphNodeId: lesson.node_id
+            }, { timeout: 310000 });
             if (data.post_id) {
                 const channelUrl = lesson.channel_url || '/' + window.location.pathname.split('/').slice(1, 4).join('/');
                 navigate(`${channelUrl}/${data.post_id}`);

@@ -1,8 +1,8 @@
 import authenticateCheck from '../functions/checks/authenticateCheck.js';
 import { getSiteRole, isSiteMod } from '../functions/checks/permissionCheck.js';
 import { standardLimiter } from '../functions/checks/limiters.js';
-import { Feeds, FeedChannels, KnowledgeGraphs, KnowledgeNodes, Posts, UserNodeProgress, Users } from '../models/relationships.js';
-import { callGrok, SECTION_TYPES_DOC, VISUAL_MIX_DOC, STRUCTURE_RULES, CONCEPTS_RULE, resolveAllSections, extractAndStoreConceptsBackground, generateLessonAudio, generateLessonFlashcards, generateInteractiveSectionsBackground, generateDiagramSectionsBackground } from './lessons.js';
+import { CourseProgress, Feeds, FeedChannels, KnowledgeGraphs, KnowledgeNodes, Posts, UserNodeProgress, Users } from '../models/relationships.js';
+import { callGrok } from './lessons.js';
 import { Router } from 'express';
 import { v4 } from 'uuid';
 import { Op } from 'sequelize';
@@ -249,6 +249,32 @@ router.get('/knowledge/:graphId', authenticateCheck, async (req, res) => {
                     completed_at: p.completed_at
                 };
             }
+
+            // Fetch course progress for nodes that have lessons
+            const postIds = graph.nodes.filter(n => n.post_id).map(n => n.post_id);
+            if (postIds.length > 0) {
+                const courseProgressRecords = await CourseProgress.findAll({
+                    where: { post_id: postIds, user_id: userId },
+                    attributes: ['post_id', 'current_part', 'completed_parts', 'is_completed']
+                });
+                const cpByPostId = {};
+                for (const cp of courseProgressRecords) cpByPostId[cp.post_id] = cp;
+
+                for (const node of graph.nodes) {
+                    if (node.post_id && cpByPostId[node.post_id] && progressMap[node.node_id]) {
+                        const cp = cpByPostId[node.post_id];
+                        // Get part_count from the lesson content
+                        const post = await Posts.findByPk(node.post_id, { attributes: ['lesson_content'] });
+                        const partCount = post?.lesson_content?.part_count || 0;
+                        progressMap[node.node_id].course_progress = {
+                            current_part: cp.current_part,
+                            completed_parts: cp.completed_parts?.length || 0,
+                            total_parts: partCount,
+                            is_completed: cp.is_completed
+                        };
+                    }
+                }
+            }
         }
 
         res.json({
@@ -285,154 +311,6 @@ router.get('/knowledge/:graphId', authenticateCheck, async (req, res) => {
     } catch (error) {
         console.error('/knowledge/:graphId error:', error);
         res.status(500).json({ success: false, error: error.message });
-    }
-});
-
-// ============================================================
-// POST /knowledge/:graphId/generate_lesson/:nodeId — Lazy lesson generation
-// ============================================================
-router.post('/knowledge/:graphId/generate_lesson/:nodeId', authenticateCheck, standardLimiter, async (req, res) => {
-    try {
-        const { graphId, nodeId } = req.params;
-        const userId = req.session.user_id;
-        if (!userId) return res.status(401).json({ success: false, error: 'Not authenticated' });
-
-        const node = await KnowledgeNodes.findOne({ where: { node_id: nodeId, graph_id: graphId } });
-        if (!node) return res.status(404).json({ success: false, error: 'Node not found' });
-
-        // If post already exists, return it
-        if (node.post_id) {
-            return res.json({ success: true, post_id: node.post_id });
-        }
-
-        // Legacy: if only lesson_id exists, return it
-        if (node.lesson_id) {
-            return res.json({ success: true, lesson_id: node.lesson_id });
-        }
-
-        // If already generating, return 409
-        if (node.is_generating) {
-            return res.status(409).json({ success: false, error: 'Lesson is currently being generated' });
-        }
-
-        // Set generating lock
-        await KnowledgeNodes.update({ is_generating: true }, { where: { node_id: nodeId } });
-
-        const timeoutMs = 120000;
-        const timeout = setTimeout(() => {
-            if (!res.headersSent) {
-                KnowledgeNodes.update({ is_generating: false }, { where: { node_id: nodeId } });
-                res.status(408).json({ success: false, error: 'Request timeout' });
-            }
-        }, timeoutMs);
-
-        try {
-            // Get graph context for better lesson generation
-            const graph = await KnowledgeGraphs.findByPk(graphId);
-            const prereqNodes = await KnowledgeNodes.findAll({
-                where: { node_id: node.prerequisites || [], graph_id: graphId }
-            });
-            const prereqTitles = prereqNodes.map(n => n.title).join(', ');
-
-            const hasMembership = req.session.has_membership || false;
-
-            const systemPrompt = `You are an expert educator. Generate a focused lesson on the given topic.
-This topic is part of a knowledge graph on "${graph?.subject || 'this subject'}".
-${prereqTitles ? `The student has already learned: ${prereqTitles}.` : 'This is a foundational topic with no prerequisites.'}
-
-Return JSON:
-{
-  "title": "Lesson title",
-  "sections": [array of section objects]
-}
-
-${SECTION_TYPES_DOC}
-
-${VISUAL_MIX_DOC}
-
-${STRUCTURE_RULES}
-
-Rules:
-- Generate 5-8 sections for a focused, medium-length lesson
-- Include at least 1 quiz and 1 content section
-- Build on prerequisite knowledge — don't repeat what was already taught
-- Make content specific and practical, not generic overviews
-- Only use LaTeX if the topic genuinely involves mathematical or scientific notation. For non-scientific subjects write everything in plain text — no LaTeX. When appropriate, use $...$ for inline math and $$...$$ for block equations
-${CONCEPTS_RULE}`;
-
-            const userPrompt = `Create a lesson on: ${node.title}\n\nTopic description: ${node.description || node.title}`;
-
-            const { parsed } = await callGrok(systemPrompt, userPrompt, hasMembership);
-
-            // Resolve media sections
-            if (parsed.sections) {
-                parsed.sections = await resolveAllSections(parsed.sections, parsed.title || node.title);
-            }
-
-            // Use node's topic_id to determine which channel to create the post in
-            const channelId = node.topic_id;
-            if (!channelId) throw new Error('Node has no topic assignment');
-
-            const postId = v4();
-            const title = (parsed.title || node.title).slice(0, 120);
-            parsed.audio_auto_generated = true;
-            const hasInteractive = (parsed.sections || []).some(s => s.type === 'interactive' && !s.html);
-            const hasDiagram = (parsed.sections || []).some(s => s.type === 'diagram' && !s.html && !s.url);
-            if (hasInteractive) parsed._interactive_pending = true;
-            if (hasDiagram) parsed._diagram_pending = true;
-            await Posts.create({
-                post_id: postId,
-                feed_id: graph.feed_id,
-                channel_id: channelId,
-                title,
-                content: title,
-                text_body: title,
-                is_lesson: true,
-                lesson_content: parsed
-            });
-
-            // Increment post counts on both feed and channel
-            await Promise.all([
-                FeedChannels.increment('post_count', { where: { channel_id: channelId } }),
-                Feeds.increment('post_count', { by: 1, where: { feed_id: graph.feed_id } })
-            ]);
-
-            // Link post to node and clear lock
-            await KnowledgeNodes.update(
-                { post_id: postId, is_generating: false },
-                { where: { node_id: nodeId } }
-            );
-
-            // Update user progress to in_progress
-            await UserNodeProgress.update(
-                { status: 'in_progress' },
-                { where: { user_id: userId, node_id: nodeId } }
-            );
-
-            clearTimeout(timeout);
-            res.status(201).json({
-                success: true,
-                post_id: postId
-            });
-
-            generateLessonAudio(postId, parsed, title).catch(err =>
-                console.error(`[lesson_audio_bg] KG lesson audio failed for ${postId}:`, err.message)
-            );
-            generateLessonFlashcards(postId, parsed, title).catch(err =>
-                console.error(`[lesson_flashcards_bg] KG lesson flashcards failed for ${postId}:`, err.message)
-            );
-            if (hasInteractive) generateInteractiveSectionsBackground(postId, title);
-            if (hasDiagram) generateDiagramSectionsBackground(postId, title);
-            extractAndStoreConceptsBackground(postId, parsed, channelId);
-        } catch (innerErr) {
-            // Clear generating lock on error
-            await KnowledgeNodes.update({ is_generating: false }, { where: { node_id: nodeId } });
-            clearTimeout(timeout);
-            throw innerErr;
-        }
-    } catch (error) {
-        console.error('/knowledge/generate_lesson error:', error);
-        if (!res.headersSent) res.status(500).json({ success: false, error: error.message });
     }
 });
 

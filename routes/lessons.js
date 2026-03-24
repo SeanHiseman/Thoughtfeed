@@ -62,7 +62,7 @@ const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
 // ============================================================
 
 const SECTION_TYPES_DOC = `Section types (JSON schemas):
-- content: {"type":"content","title":"...","body":"..."}
+- content: {"type":"content","title":"...","body":"...","concepts":["concept name"]} — "concepts" must list 1-2 specific concepts from the lesson's concepts array that this section teaches. Every content section MUST have at least one concept
 - quiz: {"type":"quiz","question_bank":[{"question":"...","options":["option text 1","option text 2","option text 3","option text 4"],"correct":0,"explanation":"...","concepts":["concept name"]},{"question":"...","options":["...","...","...","..."],"correct":0,"explanation":"...","concepts":["concept name"]},{"question":"...","options":["...","...","...","..."],"correct":0,"explanation":"...","concepts":["concept name"]}]} — question_bank MUST contain exactly 3 different questions testing the same concept from different angles. Each question must have 4 options without letter prefixes (no "A.", "B." etc.), correct is the 0-based index. "concepts" must list 1-2 specific concepts from the lesson's concepts array that this question tests
 - written: {"type":"written","question":"...","expected_answer":"...","concepts":["concept name"]} — focused, 1-3 sentence answers. "concepts" must list 1-2 specific concepts from the lesson's concepts array that this question tests
 - chart: {"type":"chart","chart_type":"bar|line|pie","title":"...","caption":"1-2 sentence explanation of what this chart shows and why it matters in the context of the lesson.","data":[5+ objects with real data],"xKey":"name","dataKeys":["value"],"xLabel":"X axis label","yLabel":"Y axis label","source":"Source name","sourceUrl":"https://..."} — ONLY use charts to convey numerical data from a real external source (a published study, dataset, or report). Do NOT create charts for illustrative, hypothetical, or made-up data. DATA INTEGRITY: identify the specific real dataset or report first, then transcribe actual values directly from it — fabricating numbers and attaching a matching source is not acceptable; use multiple dataKeys for multi-series charts when comparing across groups adds insight; always include xLabel and yLabel for bar/line; source and sourceUrl are MANDATORY.
@@ -842,9 +842,18 @@ const extractAndStoreConceptsBackground = (postId, lessonContent, channelId) => 
             let stored = 0;
             for (const { section, index, partKey } of allSections) {
                 if (section.type !== 'content' || !section.body) continue;
-                // Link to first matching concept if possible
+                // Link to concept — prefer explicit concepts array on section, fall back to title matching
                 let linkedConceptId = null;
-                if (section.title) {
+                if (Array.isArray(section.concepts) && section.concepts.length > 0) {
+                    const sectionConceptSlug = conceptSlug(section.concepts[0]);
+                    for (const [slug, cId] of Object.entries(conceptIdMap)) {
+                        if (slug === sectionConceptSlug || slug.includes(sectionConceptSlug) || sectionConceptSlug.includes(slug)) {
+                            linkedConceptId = cId;
+                            break;
+                        }
+                    }
+                }
+                if (!linkedConceptId && section.title) {
                     const titleLower = section.title.toLowerCase();
                     for (const [slug, cId] of Object.entries(conceptIdMap)) {
                         if (titleLower.includes(slug) || slug.includes(titleLower.replace(/\s+/g, ' ').trim())) {
@@ -1896,19 +1905,22 @@ router.post('/generate_lesson', authenticateCheck, fileUpload.single('attachment
         }, timeoutMs);
         const prompt = raw.prompt;
         const difficulty = raw.difficulty || 'Intermediate';
-        const tone = raw.tone || 'Casual';
+        const tone = raw.tone || 'Formal';
         const lessonLength = raw.lessonLength || 'Medium';
         const sectionLength = raw.sectionLength || 'Medium';
-        const courseLength = raw.courseLength;
+        const courseLength = raw.courseLength || (raw.graphNodeId ? 'Medium' : null);
         const feed_id = raw.feed_id;
         const channel_id = raw.channel_id;
+        const graphNodeId = raw.graphNodeId || null;
+        const graphId = raw.graphId || null;
         const hasMembership = req.session.has_membership || false;
-        const includeQuiz = raw.includeQuiz === false || raw.includeQuiz === 'false' ? false : true;
-        const includeWritten = raw.includeWritten === false || raw.includeWritten === 'false' ? false : true;
-        const includeImages = raw.includeImages === false || raw.includeImages === 'false' ? false : true;
-        const includeCharts = hasMembership && raw.includeCharts !== false && raw.includeCharts !== 'false';
-        const includeVideo = raw.includeVideo === false || raw.includeVideo === 'false' ? false : true;
-        const includeInteractive = false; // temporarily disabled — const includeInteractive = hasMembership && raw.includeInteractive !== false && raw.includeInteractive !== 'false';
+        // Always generate all content types — user settings are applied as frontend filters
+        const includeQuiz = true;
+        const includeWritten = true;
+        const includeImages = true;
+        const includeCharts = true;
+        const includeVideo = true;
+        const includeInteractive = false; // temporarily disabled
 
         // Extract content from attached file (PDF or image)
         let attachmentContext = '';
@@ -1949,30 +1961,46 @@ router.post('/generate_lesson', authenticateCheck, fileUpload.single('attachment
             return res.status(401).json({ success: false, error: 'Not authenticated' });
         }
 
-        // Resolve the right subject/topic for this lesson
-        const resolved = await resolveTopicForLesson(prompt, userId, viewerId, hasMembership);
-        log(`Topic resolved`);
-        if (resolved?.existing_post_id) {
-            clearTimeout(timeout);
-            log(`EXISTING LESSON — redirecting to ${resolved.existing_post_id}`);
-            const feedRec = await Feeds.findByPk(resolved.feed_id, { attributes: ['feed_name', 'is_group'] });
-            const chanRec = await FeedChannels.findByPk(resolved.channel_id, { attributes: ['channel_name'] });
-            return res.json({
-                success: true, post_id: resolved.existing_post_id,
-                feed_id: resolved.feed_id, feed_name: feedRec?.feed_name,
-                channel_name: chanRec?.channel_name,
-                is_subject: feedRec?.is_group || false, existing: true
-            });
+        // If coming from a knowledge graph node, resolve directly from the node
+        let effectiveFeedId, effectiveChannelId, matchedNodeId, isSubject;
+        if (graphNodeId && graphId) {
+            const node = await KnowledgeNodes.findOne({ where: { node_id: graphNodeId, graph_id: graphId } });
+            if (!node) { clearTimeout(timeout); return res.status(404).json({ success: false, error: 'Node not found' }); }
+            if (node.post_id) { clearTimeout(timeout); return res.json({ success: true, post_id: node.post_id, existing: true }); }
+            if (node.is_generating) { clearTimeout(timeout); return res.status(409).json({ success: false, error: 'Lesson is currently being created' }); }
+            await KnowledgeNodes.update({ is_generating: true }, { where: { node_id: graphNodeId } });
+            const graph = await KnowledgeGraphs.findByPk(graphId);
+            effectiveFeedId = graph.feed_id;
+            effectiveChannelId = node.topic_id;
+            matchedNodeId = graphNodeId;
+            isSubject = true;
+            log(`Graph node: feed=${effectiveFeedId} channel=${effectiveChannelId} node=${matchedNodeId}`);
+        } else {
+            // Resolve the right subject/topic for this lesson
+            const resolved = await resolveTopicForLesson(prompt, userId, viewerId, hasMembership);
+            log(`Topic resolved`);
+            if (resolved?.existing_post_id) {
+                clearTimeout(timeout);
+                log(`EXISTING LESSON — redirecting to ${resolved.existing_post_id}`);
+                const feedRec = await Feeds.findByPk(resolved.feed_id, { attributes: ['feed_name', 'is_group'] });
+                const chanRec = await FeedChannels.findByPk(resolved.channel_id, { attributes: ['channel_name'] });
+                return res.json({
+                    success: true, post_id: resolved.existing_post_id,
+                    feed_id: resolved.feed_id, feed_name: feedRec?.feed_name,
+                    channel_name: chanRec?.channel_name,
+                    is_subject: feedRec?.is_group || false, existing: true
+                });
+            }
+            effectiveFeedId = resolved?.feed_id || feed_id;
+            effectiveChannelId = resolved?.channel_id || channel_id;
+            matchedNodeId = resolved?.node_id || null;
+            isSubject = resolved?.is_subject || false;
+            log(`Target: feed=${effectiveFeedId} channel=${effectiveChannelId}${resolved?.created ? ` (new ${resolved.created})` : ''}${matchedNodeId ? ` node=${matchedNodeId}` : ''}`);
         }
-        // Use resolved location, or fall back to the provided feed_id/channel_id
-        const effectiveFeedId = resolved?.feed_id || feed_id;
-        const effectiveChannelId = resolved?.channel_id || channel_id;
-        const matchedNodeId = resolved?.node_id || null;
-        const isSubject = resolved?.is_subject || false;
-        log(`Target: feed=${effectiveFeedId} channel=${effectiveChannelId}${resolved?.created ? ` (new ${resolved.created})` : ''}${matchedNodeId ? ` node=${matchedNodeId}` : ''}`);
 
         if (!effectiveFeedId || !effectiveChannelId) {
             clearTimeout(timeout);
+            if (graphNodeId) await KnowledgeNodes.update({ is_generating: false }, { where: { node_id: graphNodeId } });
             return res.status(400).json({ success: false, error: 'Could not determine where to place this lesson' });
         }
         const paragraphLength = SECTION_LENGTH_MAP[sectionLength] || '2-3 paragraphs';
@@ -2220,10 +2248,16 @@ You MUST follow the exact structure in the user message — do not add or remove
                     post_id: postId,
                     feed_id: effectiveFeedId,
                     feed_name: feedRecord?.feed_name,
-                    feed_photo: resolved?.feed_photo || feedRecord?.feed_photo || null,
+                    feed_photo: feedRecord?.feed_photo || null,
                     channel_name: channelRecord?.channel_name,
                     is_subject: feedRecord?.is_group || false
                 });
+
+                // Update graph node progress if from knowledge graph
+                if (graphNodeId) {
+                    await KnowledgeNodes.update({ post_id: postId, is_generating: false }, { where: { node_id: graphNodeId } });
+                    await UserNodeProgress.upsert({ progress_id: v4(), user_id: userId, node_id: graphNodeId, graph_id: graphId, status: 'in_progress' });
+                }
 
                 // ── Background: poll stream for each new part, resolve media, save to DB incrementally ──
                 const sessionData = { has_membership: req.session.has_membership, user_id: req.session.user_id };
@@ -2492,13 +2526,19 @@ further_learning: include 3-5 topics the learner could explore next to deepen or
             post_id: postId,
             feed_id: effectiveFeedId,
             feed_name: feedRecord?.feed_name,
-            feed_photo: resolved?.feed_photo || feedRecord?.feed_photo || null,
+            feed_photo: feedRecord?.feed_photo || null,
             channel_id: effectiveChannelId,
             channel_name: channelRecord?.channel_name,
             is_subject: feedRecord?.is_group || false,
             title: lesson.title || (isCourse ? 'Untitled Course' : 'Untitled Lesson'),
             poster_id: viewerId
         });
+
+        // Update graph node progress if from knowledge graph
+        if (graphNodeId) {
+            await KnowledgeNodes.update({ post_id: postId, is_generating: false }, { where: { node_id: graphNodeId } });
+            await UserNodeProgress.upsert({ progress_id: v4(), user_id: userId, node_id: graphNodeId, graph_id: graphId, status: 'in_progress' });
+        }
 
         if (hasInteractive) {
             generateInteractiveSectionsBackground(postId, lesson.title || '');
@@ -2521,6 +2561,10 @@ further_learning: include 3-5 topics the learner could explore next to deepen or
         linkLessonToGraphNode(postId, effectiveChannelId, matchedNodeId, lesson.title || '');
     } catch (error) {
         clearTimeout(timeout);
+        // Clear generating lock on graph node if applicable
+        if (graphNodeId) {
+            await KnowledgeNodes.update({ is_generating: false }, { where: { node_id: graphNodeId } }).catch(() => {});
+        }
         console.error(new Date().toISOString(), '/generate_lesson error:', error);
         if (!res.headersSent) {
             res.status(500).json({ success: false, error: error.message });
@@ -2556,6 +2600,14 @@ router.get('/course_progress/:postId', authenticateCheck, async (req, res) => {
                 final_test_score: null,
                 is_completed: false
             });
+            // Auto-mark linked knowledge graph node as in_progress
+            const linkedNode = await KnowledgeNodes.findOne({ where: { post_id: postId } });
+            if (linkedNode) {
+                await UserNodeProgress.update(
+                    { status: 'in_progress' },
+                    { where: { user_id: userId, node_id: linkedNode.node_id, status: { [Op.in]: ['locked', 'available'] } } }
+                );
+            }
         }
         res.json({ success: true, progress });
     } catch (error) {
@@ -2631,6 +2683,27 @@ router.post('/submit_final_test', authenticateCheck, async (req, res) => {
             updateConceptMastery(userId, postId, score, total, questionResults).catch(err =>
                 console.error(`[submit_final_test] mastery update failed:`, err.message)
             );
+        }
+
+        // Auto-complete knowledge graph node if this lesson is linked to one
+        const linkedNode = await KnowledgeNodes.findOne({ where: { post_id: postId } });
+        if (linkedNode) {
+            await UserNodeProgress.update(
+                { status: 'completed', completed_at: new Date(), score: score || null },
+                { where: { user_id: userId, node_id: linkedNode.node_id } }
+            );
+            // Unlock dependent nodes
+            const allNodes = await KnowledgeNodes.findAll({ where: { graph_id: linkedNode.graph_id } });
+            const allProgress = await UserNodeProgress.findAll({ where: { user_id: userId, graph_id: linkedNode.graph_id } });
+            const progressByNode = {};
+            for (const p of allProgress) progressByNode[p.node_id] = p.status;
+            for (const dep of allNodes) {
+                if (!Array.isArray(dep.prerequisites) || !dep.prerequisites.includes(linkedNode.node_id)) continue;
+                const allPrereqsMet = dep.prerequisites.every(pid => progressByNode[pid] === 'completed');
+                if (allPrereqsMet) {
+                    await UserNodeProgress.update({ status: 'available' }, { where: { user_id: userId, node_id: dep.node_id, status: 'locked' } });
+                }
+            }
         }
 
         res.json({ success: true, progress });

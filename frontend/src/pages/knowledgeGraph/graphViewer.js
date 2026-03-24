@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import api from '../../api';
 
 const NODE_W = 160;
-const NODE_H = 58;
+const NODE_H = 64;
 const COL_GAP = 200;   // center-to-center horizontal
 const ROW_GAP = 90;    // vertical between sub-rows within a depth
 const DEPTH_GAP = 130; // vertical between depth levels
@@ -293,7 +293,11 @@ const GraphViewer = ({ graph, setGraph, progress, setProgress, feedName: feedNam
         if (generating) return;
         setGenerating(true);
         try {
-            const res = await api.post(`/knowledge/${graph.graph_id}/generate_lesson/${node.node_id}`);
+            const res = await api.post('/generate_lesson', {
+                prompt: node.title,
+                graphId: graph.graph_id,
+                graphNodeId: node.node_id
+            }, { timeout: 310000 });
             if (res.data.success) {
                 setProgress(prev => ({ ...prev, [node.node_id]: { ...prev[node.node_id], status: 'in_progress' } }));
                 const url = lessonUrl(res.data.lesson_id, res.data.post_id);
@@ -572,11 +576,23 @@ const GraphViewer = ({ graph, setGraph, progress, setProgress, feedName: feedNam
                         </p>
                     )
             )}
+            {(() => {
+                const cp = progress[selectedNode.node_id]?.course_progress;
+                if (!cp || cp.total_parts === 0) return null;
+                return (
+                    <div style={{ fontSize: '12px', color: 'var(--light)' }}>
+                        {cp.is_completed
+                            ? <span style={{ color: 'var(--color-success)' }}>Completed</span>
+                            : <span>{cp.completed_parts} / {cp.total_parts} parts completed</span>
+                        }
+                    </div>
+                );
+            })()}
             <div className="detail-actions">
                 {selectedNode.post_id ? (
                     <>
                         <button className="action-btn primary" onClick={() => handleViewLesson(selectedNode)}>
-                            View Lesson
+                            {progress[selectedNode.node_id]?.course_progress?.completed_parts > 0 ? 'Continue Lesson' : 'View Lesson'}
                         </button>
                         <button className="action-btn success" onClick={() => handleComplete(selectedNode)}>
                             Mark Complete
@@ -670,14 +686,26 @@ const GraphViewer = ({ graph, setGraph, progress, setProgress, feedName: feedNam
                             transform={`translate(${pos.x}, ${pos.y})`}
                         >
                             <rect width={NODE_W} height={NODE_H} rx={10} ry={10} />
-                            <text x={NODE_W / 2} y={NODE_H / 2 - 7}>
+                            <text x={NODE_W / 2} y={node.topic_name ? NODE_H / 2 - 10 : NODE_H / 2 - 4}>
                                 {truncateText(node.title)}
                             </text>
                             {node.topic_name && (
-                                <text x={NODE_W / 2} y={NODE_H / 2 + 10} className="node-topic-label">
+                                <text x={NODE_W / 2} y={NODE_H / 2 + 5} className="node-topic-label">
                                     {truncateText(node.topic_name, 22)}
                                 </text>
                             )}
+                            {(() => {
+                                const cp = progress[node.node_id]?.course_progress;
+                                if (!cp || cp.total_parts === 0) return null;
+                                const pct = cp.is_completed ? 1 : cp.completed_parts / cp.total_parts;
+                                const barW = NODE_W - 20;
+                                return (
+                                    <>
+                                        <rect x={10} y={NODE_H - 10} width={barW} height={4} rx={2} fill="rgba(255,255,255,0.15)" />
+                                        <rect x={10} y={NODE_H - 10} width={barW * pct} height={4} rx={2} fill={cp.is_completed ? 'rgba(16,185,129,0.8)' : 'rgba(59,130,246,0.8)'} />
+                                    </>
+                                );
+                            })()}
                         </g>
                     );
                 })}
