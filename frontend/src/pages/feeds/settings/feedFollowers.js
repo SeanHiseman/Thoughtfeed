@@ -1,23 +1,16 @@
 import api from '../../../api';
 import { AuthContext } from '../../../components/authContext';
 import { FormatNumber } from '../../../functions/formatNumber';
-import ConfirmModal from '../../../components/modals/confirmModal';
 import FollowerWidget from './followerWidget';
 import { useCallback, useEffect, useState, useContext } from 'react';
-import { useOutletContext, useNavigate } from 'react-router-dom';
+import { useOutletContext } from 'react-router-dom';
 
 const FeedFollowers = () => {
-    const [confirmMessage, setConfirmMessage] = useState('');
-    const [confirmTitle, setConfirmTitle] = useState('Confirm');
-    const [confirmAction, setConfirmAction] = useState(() => () => {})
     const [errorMessage, setErrorMessage] = useState('');
     const [followers, setFollowers] = useState([]);
     const { feed, setFeed } = useOutletContext();
     const [followerCount, setFollowerCount] = useState(feed?.follower_count || 0);
-    const navigate = useNavigate();
-    const [showConfirmModal, setShowConfirmModal] = useState(false);
-    const urlPrefix = feed?.is_group ? 'g' : 'u';
-    const { user, viewer } = useContext(AuthContext);
+    const { user } = useContext(AuthContext);
 
     const getFeedFollowers = useCallback(async () => {
         try {
@@ -45,61 +38,10 @@ const FeedFollowers = () => {
         }
     };
 
-    const updateRole = async (follower, newRole) => {
-        try {
-            const targetUserId = follower?.followerFeed?.user?.user_id;
-            if (!targetUserId) return;
-            await api.post('/update_site_role', { targetUserId, newRole });
-            // Update local state
-            setFollowers((prev) =>
-                prev.map((f) => {
-                    if (f?.follower_id !== follower?.follower_id) return f;
-                    return {
-                        ...f,
-                        followerFeed: {
-                            ...f.followerFeed,
-                            user: { ...f.followerFeed.user, site_role: newRole }
-                        }
-                    };
-                })
-            );
-        } catch (error) {
-            setErrorMessage(error.response?.data?.message || "Error updating role");
-            setTimeout(() => { setErrorMessage(''); }, 5000);
-        }
-    };
-
-    const transferOwnership = async (follower) => {
-        setConfirmTitle('Transfer Ownership');
-        setConfirmMessage('Are you sure you want to transfer ownership? This action cannot be undone.');
-        setConfirmAction(() => async () => {
-            const response = await api.post('/transfer_ownership', {
-                feedId: feed?.feed_id,
-                newOwnerId: follower?.followerFeed?.feed_owner,
-            });
-            if (response?.status === 200) {
-                setFeed((prevFeed) => ({ ...prevFeed, feed_owner: follower?.followerFeed?.feed_owner }));
-            }
-        });
-        setShowConfirmModal(true);
-        return;
-    };
-
-    const confirmDelete = async () => {
-        await confirmAction();
-        setShowConfirmModal(false);
-    };
-
-    const cancelDelete = () => {
-        setShowConfirmModal(false);
-    };
-
     return (
-        <><div className="channel-content">
+        <div className="channel-content">
             <div className="followers-header">
                 <p className="large-text bold">{FormatNumber(followerCount)} {followerCount === 1 ? 'follower' : 'followers'}</p>
-                <p className="small-text">Moderators can remove content</p>
-                <p className="small-text">Admins can remove content, manage feed settings, and appoint mods and admins</p>
             </div>
             {errorMessage && <div className="error-message">{errorMessage}</div>}
             {followers.length === 0 ? (
@@ -112,14 +54,11 @@ const FeedFollowers = () => {
                             follower={follower}
                             feed={feed}
                             user={user}
-                            onRemoveFollower={removeFollower}
-                            onUpdateRole={updateRole}
-                            onTransferOwnership={transferOwnership} />
+                            onRemoveFollower={removeFollower} />
                     ))}
                 </div>
             )}
         </div>
-        <ConfirmModal isOpen={showConfirmModal} onConfirm={confirmDelete} onCancel={cancelDelete} title={confirmTitle} message={confirmMessage}/></>
     );
 };
 

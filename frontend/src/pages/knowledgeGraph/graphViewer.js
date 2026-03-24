@@ -58,14 +58,20 @@ function computeLayout(nodes) {
     return positions;
 }
 
-const GraphViewer = ({ graph, progress, setProgress, feedName: feedNameProp, channelName: channelNameProp, highlightTopicId, onNavigate }) => {
+const GraphViewer = ({ graph, setGraph, progress, setProgress, feedName: feedNameProp, channelName: channelNameProp, highlightTopicId, onNavigate, canEdit, channels }) => {
     const [selectedNode, setSelectedNode] = useState(null);
-    console.log("selectedNode", selectedNode);
     const [generating, setGenerating] = useState(false);
     const [lessonPreview, setLessonPreview] = useState(null);
     const [previewLoading, setPreviewLoading] = useState(false);
-    const [camera, setCamera] = useState(null); // null = fit-to-view
+    const [camera, setCamera] = useState(null);
     const [isDragging, setIsDragging] = useState(false);
+    const [editMode, setEditMode] = useState(false);
+    const [editForm, setEditForm] = useState({});
+    const [saving, setSaving] = useState(false);
+    const [addingNode, setAddingNode] = useState(false);
+    const [newNodeForm, setNewNodeForm] = useState({ title: '', description: '', topic_id: '', prerequisites: [] });
+    const [editingGraph, setEditingGraph] = useState(false);
+    const [graphForm, setGraphForm] = useState({ title: '', description: '' });
     const svgRef = useRef(null);
     const dragRef = useRef(null);
     const touchRef = useRef(null);
@@ -73,16 +79,30 @@ const GraphViewer = ({ graph, progress, setProgress, feedName: feedNameProp, cha
     const cameraRef = useRef(null);
     const navigate = useNavigate();
 
+    const nonMainChannels = (channels || []).filter(c => c?.channel_name !== 'Main' && c?.channel_id);
+
     useEffect(() => { cameraRef.current = camera; }, [camera]);
 
     useEffect(() => {
-        if (!selectedNode?.post_id) { setLessonPreview(null); return; }
+        if (!selectedNode?.post_id || editMode) { setLessonPreview(null); return; }
         setPreviewLoading(true);
         api.get(`/knowledge/node/${selectedNode.node_id}/preview`)
             .then(res => { if (res.data.success) setLessonPreview(res.data.lesson); })
             .catch(() => setLessonPreview(null))
             .finally(() => setPreviewLoading(false));
-    }, [selectedNode?.node_id, selectedNode?.post_id]);
+    }, [selectedNode?.node_id, selectedNode?.post_id, editMode]);
+
+    // When selecting a node in edit mode, populate the edit form
+    useEffect(() => {
+        if (editMode && selectedNode) {
+            setEditForm({
+                title: selectedNode.title || '',
+                description: selectedNode.description || '',
+                topic_id: selectedNode.topic_id || '',
+                prerequisites: selectedNode.prerequisites || []
+            });
+        }
+    }, [selectedNode?.node_id, editMode]);
 
     const { initialViewBox, positions, edges, initCam } = useMemo(() => {
         if (!graph?.nodes?.length) {
@@ -257,6 +277,8 @@ const GraphViewer = ({ graph, progress, setProgress, feedName: feedNameProp, cha
     const handleNodeClick = (node) => {
         if (wasDraggingRef.current) return;
         setSelectedNode(prev => prev?.node_id === node.node_id ? null : node);
+        setAddingNode(false);
+        setEditingGraph(false);
     };
 
     const lessonUrl = (lessonId, postId) => {
@@ -279,10 +301,10 @@ const GraphViewer = ({ graph, progress, setProgress, feedName: feedNameProp, cha
             }
         } catch (err) {
             if (err.response?.status === 409) {
-                alert('This lesson is currently being generated. Please try again in a moment.');
+                alert('This lesson is currently being created. Please try again in a moment.');
             } else {
-                console.error('Failed to build lesson:', err);
-                alert('Failed to build lesson. Please try again.');
+                console.error('Failed to create lesson:', err);
+                alert('Failed to create lesson. Please try again.');
             }
         } finally {
             setGenerating(false);
@@ -312,10 +334,266 @@ const GraphViewer = ({ graph, progress, setProgress, feedName: feedNameProp, cha
         }
     }, [setProgress]);
 
+    // ============================================================
+    // Edit mode handlers
+    // ============================================================
+    const updateGraphNodes = (updater) => {
+        if (!setGraph) return;
+        setGraph(prev => ({ ...prev, nodes: updater(prev.nodes) }));
+    };
+
+    const handleSaveNode = async () => {
+        if (!selectedNode || saving) return;
+        setSaving(true);
+        try {
+            await api.put(`/knowledge/${graph.graph_id}/nodes/${selectedNode.node_id}`, editForm);
+            const topicName = nonMainChannels.find(c => c.channel_id === editForm.topic_id)?.channel_name || null;
+            updateGraphNodes(nodes => nodes.map(n =>
+                n.node_id === selectedNode.node_id
+                    ? { ...n, ...editForm, topic_name: topicName }
+                    : n
+            ));
+            setSelectedNode(prev => ({ ...prev, ...editForm, topic_name: topicName }));
+        } catch (err) {
+            console.error('Failed to save node:', err);
+            alert('Failed to save changes.');
+        } finally {
+            setSaving(false);
+        }
+    };
+
+    const handleDeleteNode = async () => {
+        if (!selectedNode || saving) return;
+        if (!window.confirm(`Delete node "${selectedNode.title}"? This cannot be undone.`)) return;
+        setSaving(true);
+        try {
+            await api.delete(`/knowledge/${graph.graph_id}/nodes/${selectedNode.node_id}`);
+            const deletedId = selectedNode.node_id;
+            updateGraphNodes(nodes =>
+                nodes
+                    .filter(n => n.node_id !== deletedId)
+                    .map(n => ({
+                        ...n,
+                        prerequisites: (n.prerequisites || []).filter(id => id !== deletedId)
+                    }))
+            );
+            setSelectedNode(null);
+        } catch (err) {
+            console.error('Failed to delete node:', err);
+            alert('Failed to delete node.');
+        } finally {
+            setSaving(false);
+        }
+    };
+
+    const handleAddNode = async () => {
+        if (!newNodeForm.title.trim() || saving) return;
+        setSaving(true);
+        try {
+            const res = await api.post(`/knowledge/${graph.graph_id}/nodes`, newNodeForm);
+            if (res.data.success) {
+                const topicName = nonMainChannels.find(c => c.channel_id === newNodeForm.topic_id)?.channel_name || null;
+                updateGraphNodes(nodes => [...nodes, {
+                    node_id: res.data.node_id,
+                    title: newNodeForm.title,
+                    description: newNodeForm.description,
+                    topic_id: newNodeForm.topic_id || null,
+                    topic_name: topicName,
+                    post_id: null,
+                    lesson_id: null,
+                    depth: 0,
+                    prerequisites: newNodeForm.prerequisites,
+                    is_generating: false
+                }]);
+                setNewNodeForm({ title: '', description: '', topic_id: '', prerequisites: [] });
+                setAddingNode(false);
+            }
+        } catch (err) {
+            console.error('Failed to add node:', err);
+            alert('Failed to add node.');
+        } finally {
+            setSaving(false);
+        }
+    };
+
+    const handleSaveGraph = async () => {
+        if (saving) return;
+        setSaving(true);
+        try {
+            await api.put(`/knowledge/${graph.graph_id}`, graphForm);
+            if (setGraph) setGraph(prev => ({ ...prev, title: graphForm.title, description: graphForm.description }));
+            setEditingGraph(false);
+        } catch (err) {
+            console.error('Failed to save graph:', err);
+            alert('Failed to save graph.');
+        } finally {
+            setSaving(false);
+        }
+    };
+
+    const handleDeleteGraph = async () => {
+        if (saving) return;
+        if (!window.confirm(`Delete the entire graph "${graph.title}"? This cannot be undone.`)) return;
+        setSaving(true);
+        try {
+            await api.delete(`/knowledge/${graph.graph_id}`);
+            if (setGraph) setGraph(null);
+            navigate('/knowledge');
+        } catch (err) {
+            console.error('Failed to delete graph:', err);
+            alert('Failed to delete graph.');
+        } finally {
+            setSaving(false);
+        }
+    };
+
+    const togglePrerequisite = (nodeId, setter) => {
+        setter(prev => {
+            const prereqs = prev.prerequisites || [];
+            return {
+                ...prev,
+                prerequisites: prereqs.includes(nodeId)
+                    ? prereqs.filter(id => id !== nodeId)
+                    : [...prereqs, nodeId]
+            };
+        });
+    };
+
     const truncateText = (text, maxLen = 18) => {
         if (!text) return '';
         return text.length > maxLen ? text.slice(0, maxLen - 1) + '\u2026' : text;
     };
+
+    // ============================================================
+    // Render helpers
+    // ============================================================
+    const renderTopicSelect = (value, onChange) => (
+        <select className="edit-select" value={value} onChange={e => onChange(e.target.value)}>
+            <option value="">No topic</option>
+            {nonMainChannels.map(c => (
+                <option key={c.channel_id} value={c.channel_id}>{c.channel_name}</option>
+            ))}
+        </select>
+    );
+
+    const renderPrerequisitesList = (currentPrereqs, currentNodeId, onToggle) => {
+        const available = (graph?.nodes || []).filter(n => n.node_id !== currentNodeId);
+        if (!available.length) return <p className="edit-hint">No other nodes available</p>;
+        return (
+            <div className="prereq-list">
+                {available.map(n => (
+                    <label key={n.node_id} className="prereq-item">
+                        <input
+                            type="checkbox"
+                            checked={(currentPrereqs || []).includes(n.node_id)}
+                            onChange={() => onToggle(n.node_id)}
+                        />
+                        <span>{n.title}</span>
+                    </label>
+                ))}
+            </div>
+        );
+    };
+
+    const renderEditPanel = () => (
+        <div className="node-detail-panel edit-panel">
+            <button className="close-btn" onClick={() => setSelectedNode(null)}>&times;</button>
+            <h3>Edit Node</h3>
+            <label className="edit-label">Title</label>
+            <input className="edit-input" value={editForm.title || ''} onChange={e => setEditForm(prev => ({ ...prev, title: e.target.value }))} maxLength={200} />
+            <label className="edit-label">Description</label>
+            <textarea className="edit-textarea" value={editForm.description || ''} onChange={e => setEditForm(prev => ({ ...prev, description: e.target.value }))} maxLength={1000} rows={3} />
+            <label className="edit-label">Topic</label>
+            {renderTopicSelect(editForm.topic_id || '', v => setEditForm(prev => ({ ...prev, topic_id: v })))}
+            <label className="edit-label">Prerequisites</label>
+            {renderPrerequisitesList(editForm.prerequisites, selectedNode?.node_id, (nodeId) => togglePrerequisite(nodeId, setEditForm))}
+            <div className="detail-actions">
+                <button className="action-btn primary" onClick={handleSaveNode} disabled={saving}>
+                    {saving ? 'Saving...' : 'Save'}
+                </button>
+                <button className="action-btn danger" onClick={handleDeleteNode} disabled={saving}>
+                    Delete
+                </button>
+            </div>
+        </div>
+    );
+
+    const renderAddNodePanel = () => (
+        <div className="node-detail-panel edit-panel">
+            <button className="close-btn" onClick={() => setAddingNode(false)}>&times;</button>
+            <h3>Add Node</h3>
+            <label className="edit-label">Title</label>
+            <input className="edit-input" value={newNodeForm.title} onChange={e => setNewNodeForm(prev => ({ ...prev, title: e.target.value }))} maxLength={200} placeholder="Node title" />
+            <label className="edit-label">Description</label>
+            <textarea className="edit-textarea" value={newNodeForm.description} onChange={e => setNewNodeForm(prev => ({ ...prev, description: e.target.value }))} maxLength={1000} rows={3} placeholder="Brief description" />
+            <label className="edit-label">Topic</label>
+            {renderTopicSelect(newNodeForm.topic_id, v => setNewNodeForm(prev => ({ ...prev, topic_id: v })))}
+            <label className="edit-label">Prerequisites</label>
+            {renderPrerequisitesList(newNodeForm.prerequisites, null, (nodeId) => togglePrerequisite(nodeId, setNewNodeForm))}
+            <div className="detail-actions">
+                <button className="action-btn primary" onClick={handleAddNode} disabled={saving || !newNodeForm.title.trim()}>
+                    {saving ? 'Adding...' : 'Add Node'}
+                </button>
+            </div>
+        </div>
+    );
+
+    const renderEditGraphPanel = () => (
+        <div className="node-detail-panel edit-panel">
+            <button className="close-btn" onClick={() => setEditingGraph(false)}>&times;</button>
+            <h3>Edit Graph</h3>
+            <label className="edit-label">Title</label>
+            <input className="edit-input" value={graphForm.title} onChange={e => setGraphForm(prev => ({ ...prev, title: e.target.value }))} maxLength={200} />
+            <label className="edit-label">Description</label>
+            <textarea className="edit-textarea" value={graphForm.description} onChange={e => setGraphForm(prev => ({ ...prev, description: e.target.value }))} maxLength={500} rows={3} />
+            <div className="detail-actions">
+                <button className="action-btn primary" onClick={handleSaveGraph} disabled={saving}>
+                    {saving ? 'Saving...' : 'Save'}
+                </button>
+                <button className="action-btn danger" onClick={handleDeleteGraph} disabled={saving}>
+                    Delete Graph
+                </button>
+            </div>
+        </div>
+    );
+
+    const renderViewPanel = () => (
+        <div className="node-detail-panel">
+            <button className="close-btn" onClick={() => setSelectedNode(null)}>&times;</button>
+            <h3>{selectedNode.title}</h3>
+            {selectedNode.topic_name && <p className="node-detail-topic">{selectedNode.topic_name}</p>}
+            <p>{selectedNode.description}</p>
+            {selectedNode.post_id && (
+                previewLoading
+                    ? <p style={{ fontSize: '11px', color: 'var(--light)' }}>Loading preview...</p>
+                    : lessonPreview?.preview && (
+                        <p style={{ fontSize: '12px', color: 'var(--light)', borderTop: '1px solid var(--border)', paddingTop: '8px', lineHeight: 1.5 }}>
+                            {lessonPreview.preview}
+                        </p>
+                    )
+            )}
+            <div className="detail-actions">
+                {selectedNode.post_id ? (
+                    <>
+                        <button className="action-btn primary" onClick={() => handleViewLesson(selectedNode)}>
+                            View Lesson
+                        </button>
+                        <button className="action-btn success" onClick={() => handleComplete(selectedNode)}>
+                            Mark Complete
+                        </button>
+                    </>
+                ) : (
+                    <button
+                        className="action-btn primary"
+                        onClick={() => handleStartLesson(selectedNode)}
+                        disabled={generating}
+                    >
+                        {generating ? 'Creating lesson...' : 'Create Lesson'}
+                    </button>
+                )}
+            </div>
+        </div>
+    );
 
     return (
         <div
@@ -329,9 +607,33 @@ const GraphViewer = ({ graph, progress, setProgress, feedName: feedNameProp, cha
         >
             <div className="graph-zoom-controls">
                 <button onClick={() => zoomBy(1 / 1.3)} title="Zoom in">+</button>
-                <button onClick={() => setCamera(null)} title="Reset view">⌂</button>
-                <button onClick={() => zoomBy(1.3)} title="Zoom out">−</button>
+                <button onClick={() => setCamera(null)} title="Reset view">&#8962;</button>
+                <button onClick={() => zoomBy(1.3)} title="Zoom out">&#8722;</button>
             </div>
+
+            {canEdit && (
+                <div className="graph-edit-controls">
+                    <button className={`edit-toggle-btn${editMode ? ' active' : ''}`} onClick={() => { setEditMode(!editMode); setSelectedNode(null); setAddingNode(false); setEditingGraph(false); }}>
+                        {editMode ? 'Exit Edit Mode' : 'Edit'}
+                    </button>
+                    {editMode && (
+                        <>
+                            <button className="edit-action-btn" onClick={() => { setAddingNode(true); setSelectedNode(null); setEditingGraph(false); }}>
+                                + Add Node
+                            </button>
+                            <button className="edit-action-btn" onClick={() => {
+                                setEditingGraph(true);
+                                setGraphForm({ title: graph.title || '', description: graph.description || '' });
+                                setSelectedNode(null);
+                                setAddingNode(false);
+                            }}>
+                                Edit Graph
+                            </button>
+                        </>
+                    )}
+                </div>
+            )}
+
             <svg
                 ref={svgRef}
                 className="graph-svg"
@@ -363,7 +665,7 @@ const GraphViewer = ({ graph, progress, setProgress, feedName: feedNameProp, cha
                     return (
                         <g
                             key={node.node_id}
-                            className={`graph-node status-${status}${isSelected ? ' selected' : ''}${highlightTopicId && node.topic_id !== highlightTopicId ? ' topic-dimmed' : ''}`}
+                            className={`graph-node status-${status}${isSelected ? ' selected' : ''}${highlightTopicId && node.topic_id !== highlightTopicId ? ' topic-dimmed' : ''}${editMode ? ' edit-mode' : ''}`}
                             onClick={(e) => { e.stopPropagation(); handleNodeClick(node); }}
                             transform={`translate(${pos.x}, ${pos.y})`}
                         >
@@ -380,43 +682,11 @@ const GraphViewer = ({ graph, progress, setProgress, feedName: feedNameProp, cha
                     );
                 })}
             </svg>
-            {selectedNode && (
-                <div className="node-detail-panel">
-                    <button className="close-btn" onClick={() => setSelectedNode(null)}>&times;</button>
-                    <h3>{selectedNode.title}</h3>
-                    {selectedNode.topic_name && <p className="node-detail-topic">{selectedNode.topic_name}</p>}
-                    <p>{selectedNode.description}</p>
-                    {selectedNode.post_id && (
-                        previewLoading
-                            ? <p style={{ fontSize: '11px', color: 'var(--light)' }}>Loading preview...</p>
-                            : lessonPreview?.preview && (
-                                <p style={{ fontSize: '12px', color: 'var(--light)', borderTop: '1px solid var(--border)', paddingTop: '8px', lineHeight: 1.5 }}>
-                                    {lessonPreview.preview}
-                                </p>
-                            )
-                    )}
-                    <div className="detail-actions">
-                        {selectedNode.post_id ? (
-                            <>
-                                <button className="action-btn primary" onClick={() => handleViewLesson(selectedNode)}>
-                                    View Lesson
-                                </button>
-                                <button className="action-btn success" onClick={() => handleComplete(selectedNode)}>
-                                    Mark Complete
-                                </button>
-                            </>
-                        ) : (
-                            <button
-                                className="action-btn primary"
-                                onClick={() => handleStartLesson(selectedNode)}
-                                disabled={generating}
-                            >
-                                {generating ? 'Creating lesson...' : 'Create Lesson'}
-                            </button>
-                        )}
-                    </div>
-                </div>
-            )}
+
+            {editMode && selectedNode && renderEditPanel()}
+            {editMode && addingNode && renderAddNodePanel()}
+            {editMode && editingGraph && renderEditGraphPanel()}
+            {!editMode && selectedNode && renderViewPanel()}
         </div>
     );
 };

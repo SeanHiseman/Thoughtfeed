@@ -742,7 +742,7 @@ const FeedHome = () => {
                             {knowledgeGraph.description && <p className="graph-subtitle">{knowledgeGraph.description}</p>}
                         </div>
                     )}
-                    {knowledgeGraph && <GraphViewer graph={knowledgeGraph} progress={graphProgress} setProgress={setGraphProgress} feedName={feed_name} channelName={channel_name} highlightTopicId={highlightTopicId} onNavigate={() => setShowKnowledgeGraph(false)} />}
+                    {knowledgeGraph && <GraphViewer graph={knowledgeGraph} setGraph={setKnowledgeGraph} progress={graphProgress} setProgress={setGraphProgress} feedName={feed_name} channelName={channel_name} highlightTopicId={highlightTopicId} onNavigate={() => setShowKnowledgeGraph(false)} canEdit={isAdmin || isModerator} channels={channels} />}
                 </div>
             );
         }

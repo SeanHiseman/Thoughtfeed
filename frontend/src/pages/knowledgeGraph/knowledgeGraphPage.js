@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useContext, useEffect, useState } from 'react';
+import { AuthContext } from '../../components/authContext';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useOutletContext } from 'react-router-dom';
 import SwipeableAside from '../../components/swipeableAside';
@@ -91,7 +92,10 @@ const ListView = ({ navigate }) => {
 const GraphView = ({ graphId, navigate }) => {
     const [graph, setGraph] = useState(null);
     const [progress, setProgress] = useState({});
+    const [channels, setChannels] = useState([]);
     const [loading, setLoading] = useState(true);
+    const { user } = useContext(AuthContext);
+    const canEdit = user?.site_role === 'admin' || user?.site_role === 'mod';
 
     useEffect(() => {
         const fetchGraph = async () => {
@@ -100,6 +104,11 @@ const GraphView = ({ graphId, navigate }) => {
                 if (res.data.success) {
                     setGraph(res.data.graph);
                     setProgress(res.data.progress || {});
+                    // Fetch channels for topic dropdown in edit mode
+                    if (res.data.graph.feed_id) {
+                        const chanRes = await api.get(`/get_feed_channels/${res.data.graph.feed_id}`);
+                        if (chanRes.data.success) setChannels(chanRes.data.channels || []);
+                    }
                 }
             } catch (err) {
                 console.error('Failed to fetch graph:', err);
@@ -124,7 +133,7 @@ const GraphView = ({ graphId, navigate }) => {
                     {graph.description && <p className="graph-subtitle">{graph.description}</p>}
                 </div>
             </div>
-            <GraphViewer graph={graph} progress={progress} setProgress={setProgress} />
+            <GraphViewer graph={graph} setGraph={setGraph} progress={progress} setProgress={setProgress} canEdit={canEdit} channels={channels} />
         </div>
     );
 };

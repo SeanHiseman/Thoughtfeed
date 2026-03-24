@@ -1,4 +1,5 @@
 import authenticateCheck from '../functions/checks/authenticateCheck.js';
+import { getSiteRole, isSiteMod } from '../functions/checks/permissionCheck.js';
 import { standardLimiter } from '../functions/checks/limiters.js';
 import { Feeds, FeedChannels, KnowledgeGraphs, KnowledgeNodes, Posts, UserNodeProgress, Users } from '../models/relationships.js';
 import { callGrok, SECTION_TYPES_DOC, VISUAL_MIX_DOC, STRUCTURE_RULES, CONCEPTS_RULE, resolveAllSections, extractAndStoreConceptsBackground, generateLessonAudio, generateLessonFlashcards, generateInteractiveSectionsBackground, generateDiagramSectionsBackground } from './lessons.js';
@@ -596,6 +597,131 @@ router.get('/knowledge/next_lessons/:postId', async (req, res) => {
     } catch (err) {
         console.error('/knowledge/next_lessons error:', err);
         res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+// ============================================================
+// Middleware: require site mod/admin
+// ============================================================
+async function requireModOrAdmin(req, res, next) {
+    const siteRole = await getSiteRole(req.session.user_id);
+    if (!isSiteMod(siteRole)) return res.status(403).json({ success: false, error: 'Not authorized' });
+    next();
+}
+
+// ============================================================
+// PUT /knowledge/:graphId — Update graph title/description
+// ============================================================
+router.put('/knowledge/:graphId', authenticateCheck, requireModOrAdmin, async (req, res) => {
+    try {
+        const { graphId } = req.params;
+        const { title, description } = req.body;
+        const graph = await KnowledgeGraphs.findByPk(graphId);
+        if (!graph) return res.status(404).json({ success: false, error: 'Graph not found' });
+        if (title !== undefined) graph.title = title.slice(0, 200);
+        if (description !== undefined) graph.description = description || null;
+        await graph.save();
+        res.json({ success: true });
+    } catch (error) {
+        console.error('/knowledge/:graphId PUT error:', error);
+        res.status(500).json({ success: false, error: error.message });
+    }
+});
+
+// ============================================================
+// DELETE /knowledge/:graphId — Delete entire graph
+// ============================================================
+router.delete('/knowledge/:graphId', authenticateCheck, requireModOrAdmin, async (req, res) => {
+    try {
+        const { graphId } = req.params;
+        const graph = await KnowledgeGraphs.findByPk(graphId);
+        if (!graph) return res.status(404).json({ success: false, error: 'Graph not found' });
+        await UserNodeProgress.destroy({ where: { graph_id: graphId } });
+        await KnowledgeNodes.destroy({ where: { graph_id: graphId } });
+        await KnowledgeGraphs.destroy({ where: { graph_id: graphId } });
+        res.json({ success: true });
+    } catch (error) {
+        console.error('/knowledge/:graphId DELETE error:', error);
+        res.status(500).json({ success: false, error: error.message });
+    }
+});
+
+// ============================================================
+// POST /knowledge/:graphId/nodes — Add a new node
+// ============================================================
+router.post('/knowledge/:graphId/nodes', authenticateCheck, requireModOrAdmin, async (req, res) => {
+    try {
+        const { graphId } = req.params;
+        const { title, description, topic_id, prerequisites, depth } = req.body;
+        const graph = await KnowledgeGraphs.findByPk(graphId);
+        if (!graph) return res.status(404).json({ success: false, error: 'Graph not found' });
+        if (!title) return res.status(400).json({ success: false, error: 'Title is required' });
+        const nodeId = v4();
+        await KnowledgeNodes.create({
+            node_id: nodeId,
+            graph_id: graphId,
+            title: title.slice(0, 200),
+            description: (description || '').slice(0, 1000),
+            topic_id: topic_id || null,
+            depth: depth || 0,
+            prerequisites: prerequisites || [],
+            position_x: 0,
+            position_y: 0,
+            is_generating: false
+        });
+        await KnowledgeGraphs.update({ node_count: graph.node_count + 1 }, { where: { graph_id: graphId } });
+        res.status(201).json({ success: true, node_id: nodeId });
+    } catch (error) {
+        console.error('/knowledge/:graphId/nodes POST error:', error);
+        res.status(500).json({ success: false, error: error.message });
+    }
+});
+
+// ============================================================
+// PUT /knowledge/:graphId/nodes/:nodeId — Update a node
+// ============================================================
+router.put('/knowledge/:graphId/nodes/:nodeId', authenticateCheck, requireModOrAdmin, async (req, res) => {
+    try {
+        const { graphId, nodeId } = req.params;
+        const { title, description, topic_id, prerequisites, depth } = req.body;
+        const node = await KnowledgeNodes.findOne({ where: { node_id: nodeId, graph_id: graphId } });
+        if (!node) return res.status(404).json({ success: false, error: 'Node not found' });
+        if (title !== undefined) node.title = title.slice(0, 200);
+        if (description !== undefined) node.description = (description || '').slice(0, 1000);
+        if (topic_id !== undefined) node.topic_id = topic_id || null;
+        if (prerequisites !== undefined) node.prerequisites = prerequisites;
+        if (depth !== undefined) node.depth = depth;
+        await node.save();
+        res.json({ success: true });
+    } catch (error) {
+        console.error('/knowledge/:graphId/nodes/:nodeId PUT error:', error);
+        res.status(500).json({ success: false, error: error.message });
+    }
+});
+
+// ============================================================
+// DELETE /knowledge/:graphId/nodes/:nodeId — Delete a node
+// ============================================================
+router.delete('/knowledge/:graphId/nodes/:nodeId', authenticateCheck, requireModOrAdmin, async (req, res) => {
+    try {
+        const { graphId, nodeId } = req.params;
+        const node = await KnowledgeNodes.findOne({ where: { node_id: nodeId, graph_id: graphId } });
+        if (!node) return res.status(404).json({ success: false, error: 'Node not found' });
+        // Remove this node from other nodes' prerequisites
+        const allNodes = await KnowledgeNodes.findAll({ where: { graph_id: graphId } });
+        for (const n of allNodes) {
+            if (Array.isArray(n.prerequisites) && n.prerequisites.includes(nodeId)) {
+                n.prerequisites = n.prerequisites.filter(id => id !== nodeId);
+                await n.save();
+            }
+        }
+        await UserNodeProgress.destroy({ where: { node_id: nodeId } });
+        await KnowledgeNodes.destroy({ where: { node_id: nodeId } });
+        await KnowledgeGraphs.decrement('node_count', { where: { graph_id: graphId } });
+        res.json({ success: true });
+    } catch (error) {
+        console.error('/knowledge/:graphId/nodes/:nodeId DELETE error:', error);
+        res.status(500).json({ success: false, error: error.message });
     }
 });
 
