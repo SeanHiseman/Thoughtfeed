@@ -56,6 +56,25 @@ const Login = () => {
                 const stateFrom = location.state?.from;
                 const isStateFromExcluded = excludedPaths.some(path => stateFrom?.startsWith(path));
                 const from = (storedPath && !isExcluded) ? storedPath : (!isStateFromExcluded && stateFrom) || '/lessons';
+                // Prefetch lessons queue so the feed is ready on arrival
+                try {
+                    const meta = JSON.parse(localStorage.getItem('lessonsFeedMeta') || 'null');
+                    const cacheValid = meta?.generated_at && Date.now() - meta.generated_at < 24 * 60 * 60 * 1000;
+                    if (!cacheValid) {
+                        console.log('[LOGIN] Prefetching lessons queue...');
+                        const lq = await api.get('/knowledge/lessons_queue');
+                        const posts = Array.isArray(lq.data?.posts) ? lq.data.posts : [];
+                        console.log('[LOGIN] Lessons queue returned', posts.length, 'posts');
+                        if (posts.length) {
+                            localStorage.setItem('lessonsFeedPosts', JSON.stringify(posts));
+                            localStorage.setItem('lessonsFeedMeta', JSON.stringify({ generated_at: lq.data?.generated_at || Date.now() }));
+                        }
+                    } else {
+                        console.log('[LOGIN] Lessons cache still valid, skipping prefetch');
+                    }
+                } catch (err) {
+                    console.error('[LOGIN] Lessons prefetch failed:', err.message);
+                }
                 console.log('[LOGIN] Navigating to:', from);
                 navigate(from, { replace: true });
             } else {

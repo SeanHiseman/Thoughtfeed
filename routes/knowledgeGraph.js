@@ -1,7 +1,7 @@
 import authenticateCheck from '../functions/checks/authenticateCheck.js';
 import { getSiteRole, isSiteMod } from '../functions/checks/permissionCheck.js';
 import { standardLimiter } from '../functions/checks/limiters.js';
-import { CourseProgress, Feeds, FeedChannels, KnowledgeGraphs, KnowledgeNodes, Posts, UserNodeProgress, Users } from '../models/relationships.js';
+import { CourseProgress, Feeds, FeedChannels, Followers, KnowledgeGraphs, KnowledgeNodes, Posts, PostVotes, UserLessonHistory, UserNodeProgress, Users } from '../models/relationships.js';
 import { callGrok } from './lessons.js';
 import { Router } from 'express';
 import { v4 } from 'uuid';
@@ -187,6 +187,219 @@ router.get('/knowledge/list', authenticateCheck, async (req, res) => {
         });
     } catch (error) {
         console.error('/knowledge/list error:', error);
+        res.status(500).json({ success: false, error: error.message });
+    }
+});
+
+// ============================================================
+// GET /knowledge/lessons_queue — Personalised lesson queue from followed subjects' knowledge graphs
+// ============================================================
+router.get('/knowledge/lessons_queue', authenticateCheck, async (req, res) => {
+    try {
+        const userId = req.session.user_id;
+        const viewerId = req.session.viewer_id;
+        console.log('[lessons_queue] userId:', userId, 'viewerId:', viewerId);
+        if (!userId) return res.status(401).json({ success: false, error: 'Not authenticated' });
+
+        // 1. Get followed subjects
+        const followedRows = await Followers.findAll({
+            where: { follower_id: viewerId },
+            attributes: ['feed_id'],
+            raw: true
+        });
+        const followedFeedIds = followedRows.map(r => r.feed_id);
+        const subjects = await Feeds.findAll({
+            where: { feed_id: { [Op.in]: followedFeedIds }, is_group: true },
+            attributes: ['feed_id', 'feed_name', 'feed_photo'],
+            raw: true
+        });
+        console.log('[lessons_queue] followed feeds:', followedFeedIds.length, 'subjects:', subjects.length);
+        if (!subjects.length) return res.json({ success: true, posts: [], generated_at: Date.now() });
+
+        // 2. Get all graphs for followed subjects
+        const subjectFeedIds = subjects.map(s => s.feed_id);
+        const graphs = await KnowledgeGraphs.findAll({
+            where: { feed_id: { [Op.in]: subjectFeedIds } },
+            include: [{ model: KnowledgeNodes, as: 'nodes' }]
+        });
+        console.log('[lessons_queue] graphs:', graphs.length, 'total nodes:', graphs.reduce((sum, g) => sum + (g.nodes?.length || 0), 0));
+        if (!graphs.length) return res.json({ success: true, posts: [], generated_at: Date.now() });
+
+        // Exclude posts already in user's lesson history
+        const historyRows = await UserLessonHistory.findAll({
+            where: { user_id: userId },
+            attributes: ['post_id'],
+            raw: true
+        });
+        const historyPostIds = new Set(historyRows.map(r => r.post_id));
+
+        // 3. For each graph, get/initialize user progress and collect eligible nodes
+        const eligibleNodes = [];
+        for (const graph of graphs) {
+            const graphId = graph.graph_id;
+            const nodes = graph.nodes || [];
+            if (!nodes.length) continue;
+
+            let progressRecords = await UserNodeProgress.findAll({
+                where: { user_id: userId, graph_id: graphId },
+                raw: true
+            });
+
+            // Initialize progress if new user for this graph
+            if (progressRecords.length === 0) {
+                const bulk = nodes.map(node => ({
+                    progress_id: v4(),
+                    user_id: userId,
+                    node_id: node.node_id,
+                    graph_id: graphId,
+                    status: 'available'
+                }));
+                await UserNodeProgress.bulkCreate(bulk);
+                progressRecords = bulk;
+            }
+
+            const progressByNode = {};
+            for (const p of progressRecords) progressByNode[p.node_id] = p.status;
+
+            const subject = subjects.find(s => s.feed_id === graph.feed_id);
+            for (const node of nodes) {
+                if (!node.post_id) continue;
+                if (historyPostIds.has(node.post_id)) continue;
+                const status = progressByNode[node.node_id];
+                if (status === 'completed' || status === 'locked') continue;
+                eligibleNodes.push({
+                    node_id: node.node_id,
+                    graph_id: graphId,
+                    post_id: node.post_id,
+                    title: node.title,
+                    depth: node.depth || 0,
+                    status: status || 'available',
+                    feed_id: graph.feed_id,
+                    feed_name: subject?.feed_name,
+                    feed_photo: subject?.feed_photo
+                });
+            }
+        }
+
+        console.log('[lessons_queue] eligible nodes:', eligibleNodes.length, 'with post_id:', eligibleNodes.filter(n => n.post_id).length);
+        if (!eligibleNodes.length) return res.json({ success: true, posts: [], generated_at: Date.now() });
+
+        // 4. Sort: in_progress first, then by depth (prerequisites first), interleave subjects
+        eligibleNodes.sort((a, b) => {
+            if (a.status === 'in_progress' && b.status !== 'in_progress') return -1;
+            if (b.status === 'in_progress' && a.status !== 'in_progress') return 1;
+            return a.depth - b.depth;
+        });
+
+        // Interleave across subjects so feed isn't monotonic
+        const bySubject = {};
+        for (const n of eligibleNodes) {
+            (bySubject[n.feed_id] = bySubject[n.feed_id] || []).push(n);
+        }
+        const subjectQueues = Object.values(bySubject);
+        const interleaved = [];
+        let maxLen = Math.max(...subjectQueues.map(q => q.length));
+        for (let i = 0; i < maxLen && interleaved.length < 100; i++) {
+            for (const q of subjectQueues) {
+                if (q[i]) interleaved.push(q[i]);
+                if (interleaved.length >= 100) break;
+            }
+        }
+
+        // 5. Fetch posts with standard includes
+        const postIds = interleaved.map(n => n.post_id);
+        const posts = await Posts.findAll({
+            where: { post_id: { [Op.in]: postIds } },
+            include: [
+                { model: Feeds, as: 'poster' },
+                { model: FeedChannels, as: 'parentChannel', include: [{ model: Feeds }] },
+                { model: PostVotes, as: 'votes', required: false, where: { voter_id: viewerId } }
+            ]
+        });
+        const postMap = {};
+        for (const p of posts) postMap[p.post_id] = p.toJSON();
+
+        // 6. Fetch course progress for all posts
+        const courseProgressRows = await CourseProgress.findAll({
+            where: { post_id: { [Op.in]: postIds }, user_id: userId },
+            raw: true
+        });
+        const cpMap = {};
+        for (const cp of courseProgressRows) cpMap[cp.post_id] = cp;
+
+        // 7. Build final queue, preserving interleaved order
+        const queue = [];
+        for (const node of interleaved) {
+            const post = postMap[node.post_id];
+            if (!post) continue;
+            const cp = cpMap[node.post_id];
+            const partCount = post.lesson_content?.part_count || 0;
+            queue.push({
+                ...post,
+                lesson_content: undefined,
+                node_id: node.node_id,
+                graph_id: node.graph_id,
+                node_status: node.status,
+                has_upvoted: post.votes?.[0]?.upvotes > 0 || false,
+                has_downvoted: post.votes?.[0]?.downvotes > 0 || false,
+                course_progress: cp ? {
+                    current_part: cp.current_part,
+                    completed_parts: cp.completed_parts || [],
+                    total_parts: partCount,
+                    is_completed: cp.is_completed
+                } : { current_part: 1, completed_parts: [], total_parts: partCount, is_completed: false }
+            });
+        }
+
+        console.log('[lessons_queue] returning', queue.length, 'posts');
+        res.json({ success: true, posts: queue, generated_at: Date.now() });
+    } catch (error) {
+        console.error('/knowledge/lessons_queue error:', error);
+        res.status(500).json({ success: false, error: error.message });
+    }
+});
+
+// ============================================================
+// POST /knowledge/dismiss_lessons — Batch dismiss lessons (scrolled past without interaction)
+// ============================================================
+router.post('/knowledge/dismiss_lessons', authenticateCheck, async (req, res) => {
+    try {
+        const { postIds } = req.body;
+        const userId = req.session.user_id;
+        if (!userId || !Array.isArray(postIds) || !postIds.length) return res.json({ success: true });
+
+        const nodes = await KnowledgeNodes.findAll({
+            where: { post_id: { [Op.in]: postIds } },
+            attributes: ['node_id', 'post_id', 'graph_id']
+        });
+        const nodeByPost = {};
+        for (const n of nodes) nodeByPost[n.post_id] = n;
+
+        if (nodes.length) {
+            const nodeIds = nodes.map(n => n.node_id);
+            await UserNodeProgress.update(
+                { status: 'completed', completed_at: new Date() },
+                { where: { user_id: userId, node_id: { [Op.in]: nodeIds } } }
+            );
+        }
+
+        // Record in lesson history
+        const historyRecords = postIds.map(postId => {
+            const node = nodeByPost[postId];
+            return {
+                history_id: v4(),
+                user_id: userId,
+                post_id: postId,
+                node_id: node?.node_id || null,
+                graph_id: node?.graph_id || null,
+                action: 'dismissed'
+            };
+        });
+        await UserLessonHistory.bulkCreate(historyRecords);
+
+        res.json({ success: true });
+    } catch (error) {
+        console.error('/knowledge/dismiss_lessons error:', error);
         res.status(500).json({ success: false, error: error.message });
     }
 });

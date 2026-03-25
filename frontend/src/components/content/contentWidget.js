@@ -202,6 +202,7 @@ const ContentWidget = ({ canRemove = false, collapsed = false, display = false, 
                     const updatedUpvotes = [{ post_id: postId }, ...storedUpvotes];
                     const trimmedUpvotes = updatedUpvotes.slice(0, 100);
                     localStorage.setItem('recentUpvotes', JSON.stringify(trimmedUpvotes));
+                    window.dispatchEvent(new CustomEvent('lessonInteraction', { detail: { post_id: postId, action: 'upvote' } }));
                 }
             }
             if (!hasViewed) {
@@ -272,6 +273,7 @@ const ContentWidget = ({ canRemove = false, collapsed = false, display = false, 
 				if (idx !== -1) followed.splice(idx, 1);
 			}
 			localStorage.setItem('followedFeeds', JSON.stringify(followed));
+			if (parentFeed?.is_group) localStorage.removeItem("lessonsFeedMeta");
 			setIsFollowingFeed(!isFollowingFeed);
 		} catch (error) {
 			setPostErrorMessage(error.response?.data?.message || 'Error updating follow');
@@ -463,6 +465,12 @@ const ContentWidget = ({ canRemove = false, collapsed = false, display = false, 
 				<p className="small-text faded-text">Loading lesson...</p>
 			) : isLesson ? (
 				<div className="lesson-clip-wrapper">
+					{post?.course_progress && effectiveLessonContent?.is_course && effectiveLessonContent?.part_count > 1 && (
+						<p className="small-text faded-text" style={{ margin: '4px 0 2px', fontSize: '0.8rem' }}>
+							Part {post.course_progress.current_part || 1} of {effectiveLessonContent.part_count}
+							{post.course_progress.is_completed && ' — Completed'}
+						</p>
+					)}
 					<button
 						className="lesson-collapse-btn"
 						onClick={() => setShowFullLesson(prev => !prev)}

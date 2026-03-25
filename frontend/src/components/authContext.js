@@ -16,13 +16,10 @@ export const PublicAuthProvider = ({ children }) => {
 
     useEffect(() => {
         const checkAuthentication = async () => {
-            console.log('[AUTH] checkAuthentication called');
             try {
                 const response = await api.get('/check_authentication');
-                console.log('[AUTH] check_authentication response:', response.status, JSON.stringify(response.data).substring(0, 200));
                 const { authenticated, feeds, user, currentFeed } = response.data;
                 if (authenticated && user) {
-                    console.log('[AUTH] Authenticated as user:', user?.user_id);
                     setIsAuthenticated(true);
                     setUser(user);
                     if (feeds && currentFeed) {
@@ -32,13 +29,11 @@ export const PublicAuthProvider = ({ children }) => {
                         }
                     }
                 } else {
-                    console.log('[AUTH] Not authenticated. authenticated:', authenticated, 'user:', !!user);
                     setIsAuthenticated(false);
                     setUser(null);
                     setViewer(null);
                 }
             } catch (error) {
-                console.error('[AUTH] check_authentication error:', error.response?.status, error.response?.data, error.message);
                 setIsAuthenticated(false);
                 setUser(null);
                 setViewer(null);

@@ -1221,6 +1221,7 @@ const LessonContent = ({ lessonContent, postId, channelId, feedId, initialChatMe
                 partScore: { score: partScore, total: partTotal },
                 questionResults: qr
             });
+            window.dispatchEvent(new CustomEvent('lessonInteraction', { detail: { post_id: postId, action: 'completePart' } }));
         } catch (err) {
             console.error('Failed to update progress:', err);
         }
@@ -1232,6 +1233,7 @@ const LessonContent = ({ lessonContent, postId, channelId, feedId, initialChatMe
         const qr = buildQuestionResults(answers, displaySectionsRef.current);
         try {
             await api.post('/submit_final_test', { postId, score: testScore, total: testTotal, questionResults: qr });
+            window.dispatchEvent(new CustomEvent('lessonInteraction', { detail: { post_id: postId, action: 'submitFinalTest' } }));
         } catch (err) {
             console.error('Failed to submit final test:', err);
         }

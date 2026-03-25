@@ -1,30 +1,22 @@
 import api from '../api';
-import { AuthContext } from '../components/authContext';
 import ConfirmModal from '../components/modals/confirmModal';
 import ContentWidget from '../components/content/contentWidget';
-import { FaDumbbell, FaEdit, FaMinus, FaRegWindowClose, FaSave, FaTrash } from 'react-icons/fa';
+import { FaEdit, FaMinus, FaRegWindowClose, FaSave, FaTrash } from 'react-icons/fa';
 import FeedItem from '../components/channels/feedItem';
 import RepostIndicator from '../components/content/repostIndicator';
 import SwipeableAside from '../components/swipeableAside';
-import { useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
-import { useNavigate, useOutletContext, useLocation, useParams } from 'react-router-dom';
+import { useNavigate, useOutletContext, useParams } from 'react-router-dom';
 import { ValidateTextInput } from '../functions/validateTextInput';
 
 const FETCH_LIMIT = 50;
 
 //Handles combined feeds, as well as the following feed
 const DeepFeed = () => {
-    const { isAuthenticated } = useContext(AuthContext);
     const [contents, setContents] = useState([]);
-    const { deep_feed_id: urlParam } = useParams();
-    const location = useLocation();
-    const deep_feed_id = location.pathname === '/lessons' ? 'lessons' : urlParam;
-    const isLessons = deep_feed_id === 'lessons' ? true : false;
+    const { deep_feed_id } = useParams();
     const [deepFeed, setDeepFeed] = useState(() => {
-        if (isLessons) {
-            return { deep_feed_id: 'lessons', name: 'Lessons', owner_id: 'system', parent_id: null };
-        }
         const stored = JSON.parse(localStorage.getItem("deepFeeds") || "[]");
         const match = stored.find(df => df.deep_feed_id === deep_feed_id);
         return match || { deep_feed_id, name: '', owner_id: null, parent_id: null };
@@ -34,7 +26,6 @@ const DeepFeed = () => {
     const [isNewNameValid, setIsNewNameValid] = useState(false);
     const [newName, setNewName] = useState('');
     const [refreshTrigger, setRefreshTrigger] = useState(0);
-    const [practiceLoading, setPracticeLoading] = useState(false);
     const scrollRef = useRef(null);
     const lastFetchTimeRef = useRef(0);
     const filterChangeTimeRef = useRef(0);
@@ -51,7 +42,7 @@ const DeepFeed = () => {
     ].filter(Boolean).join(" ");
 
     useEffect(() => {
-        if (!deep_feed_id || isLessons) return;
+        if (!deep_feed_id) return;
         const fetchContents = async () => {
             try {
                 const { data } = await api.get(`/deep_feed_contents/${deep_feed_id}`);
@@ -83,11 +74,6 @@ const DeepFeed = () => {
     const confirmDelete = async () => {
         setShowDeleteConfirm(false);
         try {
-            if (deepFeed?.name === 'Lessons') {
-                setErrorMessage("Lessons cannot be deleted.");
-                setTimeout(() => { setErrorMessage(''); }, 5000);
-                return;
-            }
             const response = await api.delete('/delete_deep_feed', { data: { deepFeedId: deep_feed_id } });
             if (response.data?.success) {
                 setDeepFeed((prev) => {
@@ -116,7 +102,6 @@ const DeepFeed = () => {
 
     const changeDeepFeedName = async (event) => {
         event.preventDefault();
-        if (isLessons) return;
         try {
             const response = await api.post('/change_deep_feed_name', {
                 deepFeedId: deep_feed_id,
@@ -141,39 +126,16 @@ const DeepFeed = () => {
         }
     };
 
-    const generatePractice = async () => {
-        setPracticeLoading(true);
-        try {
-            const res = await api.post('/generate_review_lesson', {});
-            if (res.data?.success) {
-                const cName = res.data.channel_name || 'Main';
-                navigate(`/u/${res.data.feed_name}/${cName}/${res.data.post_id}`);
-            }
-        } catch (error) {
-            setErrorMessage(error.response?.data?.error || 'Failed to create practice session');
-            setTimeout(() => setErrorMessage(''), 5000);
-        } finally {
-            setPracticeLoading(false);
-        }
-    };
-
     const getPosts = async ({ pageParam = 0 }) => {
         try {
-            let followedFeedIds;
             let normalisedDeepFeedId = deep_feed_id;
-            if (deep_feed_id !== 'lessons' && !deep_feed_id.startsWith('deep_')) {
+            if (!deep_feed_id.startsWith('deep_')) {
                 normalisedDeepFeedId = `deep_${deep_feed_id}`;
-            }
-            if (deep_feed_id === 'lessons') {
-                const followedFeeds = JSON.parse(localStorage.getItem("followedFeeds") || "[]");
-                followedFeedIds = followedFeeds.map(f => f.feed_id);
-            } else {
-                followedFeedIds = [];
             }
             const recentUpvotes = JSON.parse(localStorage.getItem("recentUpvotes") || "[]");
             const response = await api.post('/deep_feed_posts', {
                 deepFeedId: normalisedDeepFeedId,
-                followedFeedIds: followedFeedIds,
+                followedFeedIds: [],
                 limit: FETCH_LIMIT,
                 offset: pageParam,
                 recentUpvotes
@@ -181,23 +143,11 @@ const DeepFeed = () => {
             if (pageParam === 0 && response.data?.deepFeed) {
                 setDeepFeed(response.data?.deepFeed);
                 document.title = response.data?.deepFeed?.name;
-            } else if (deep_feed_id === 'lessons') {
-                setDeepFeed({
-                    deep_feed_id: 'lessons',
-                    name: 'Lessons',
-                    owner_id: 'system',
-                    parent_id: null,
-                });
-                document.title = 'Lessons';
             }
             const posts = Array.isArray(response.data?.posts) ? response.data.posts : [];
             const message = response.data?.message;
             if (pageParam === 0 && message) {
                 setErrorMessage(message);
-            }
-            if (isLessons && pageParam === 0) {
-                localStorage.setItem('lessonsFeedPosts', JSON.stringify(posts));
-                localStorage.setItem('lessonsLastViewedIndex', '-1');
             }
             return posts;
         } catch (error) {
@@ -211,26 +161,11 @@ const DeepFeed = () => {
         queryKey: ['deepFeedPosts', deep_feed_id],
         queryFn: getPosts,
         getNextPageParam: (lastPage, allPages) => {
-            if (!Array.isArray(lastPage)) {
-                return undefined;
-            }
-            //Only stop when 0 posts
-            if (lastPage.length === 0) {
-                return undefined;
-            }
-            const nextOffset = allPages.length * FETCH_LIMIT;
-            return nextOffset;
+            if (!Array.isArray(lastPage) || lastPage.length === 0) return undefined;
+            return allPages.length * FETCH_LIMIT;
         },
-        refetchOnWindowFocus: false, //Don't refetch when clicking back to window
-        refetchOnReconnect: false, //Don't refetch on network reconnect
-        initialData: () => {
-            if (!isLessons) return undefined;
-            try {
-                const cached = JSON.parse(localStorage.getItem('lessonsFeedPosts') || 'null');
-                if (cached?.length) return { pages: [cached], pageParams: [0] };
-            } catch {}
-            return undefined;
-        },
+        refetchOnWindowFocus: false,
+        refetchOnReconnect: false,
     });
 
     const removeFeed = async (feedId) => {
@@ -294,67 +229,6 @@ const DeepFeed = () => {
 
     const visiblePosts = data?.pages?.flat() ?? [];
 
-    // Track last-viewed lesson index via IntersectionObserver
-    const itemRefs = useRef([]);
-    const observerRef = useRef(null);
-    const newLessonRef = useRef(null);
-
-    useEffect(() => {
-        if (!isLessons || !scrollRef.current) return;
-        observerRef.current = new IntersectionObserver((entries) => {
-            let maxIndex = parseInt(localStorage.getItem('lessonsLastViewedIndex') || '-1', 10);
-            entries.forEach(entry => {
-                if (entry.isIntersecting) {
-                    const idx = parseInt(entry.target.dataset.index, 10);
-                    if (!isNaN(idx) && idx > maxIndex) maxIndex = idx;
-                }
-            });
-            localStorage.setItem('lessonsLastViewedIndex', String(maxIndex));
-        }, { root: scrollRef.current, threshold: 0.1 });
-        return () => observerRef.current?.disconnect();
-    }, [isLessons]);
-
-    // Observe each post item
-    useEffect(() => {
-        if (!isLessons || !observerRef.current) return;
-        const observer = observerRef.current;
-        itemRefs.current.forEach(el => { if (el) observer.observe(el); });
-        return () => observer.disconnect();
-    }, [isLessons, visiblePosts.length]);
-
-    // Handle navigation from lesson creation — reload from updated localStorage cache
-    useEffect(() => {
-        if (!isLessons || location.state?.newLessonIndex === undefined) return;
-        const insertIndex = location.state.newLessonIndex;
-        queryClient.setQueryData(['deepFeedPosts', 'lessons'], () => {
-            const cached = JSON.parse(localStorage.getItem('lessonsFeedPosts') || '[]');
-            return { pages: [cached], pageParams: [0] };
-        });
-        localStorage.setItem('lessonsLastViewedIndex', String(insertIndex));
-        newLessonRef.current = insertIndex;
-        // Clear location state so this doesn't re-trigger
-        window.history.replaceState({}, '');
-    }, [isLessons, location.state, queryClient]);
-
-    // Scroll to newly inserted lesson after render
-    useEffect(() => {
-        if (newLessonRef.current !== null && itemRefs.current[newLessonRef.current]) {
-            itemRefs.current[newLessonRef.current].scrollIntoView({ behavior: 'smooth', block: 'start' });
-            newLessonRef.current = null;
-        }
-    }, [visiblePosts]);
-
-    // Restore scroll position on mount from cached index
-    const hasRestoredScroll = useRef(false);
-    useEffect(() => {
-        if (!isLessons || hasRestoredScroll.current || !visiblePosts.length) return;
-        const savedIndex = parseInt(localStorage.getItem('lessonsLastViewedIndex') || '-1', 10);
-        if (savedIndex > 0 && itemRefs.current[savedIndex]) {
-            itemRefs.current[savedIndex].scrollIntoView({ block: 'start' });
-            hasRestoredScroll.current = true;
-        }
-    }, [isLessons, visiblePosts]);
-
     const handleScroll = useCallback(() => {
         const element = scrollRef.current;
         if (!element || isFetchingNextPage || !hasNextPage) {
@@ -402,7 +276,7 @@ const DeepFeed = () => {
                     <div className="flex flex-col w-99">
                         {visiblePosts.map((post, idx) => {
                             return post ? (
-                                <div key={post?.post_id || Math.random()} ref={el => { if (isLessons) itemRefs.current[idx] = el; }} data-index={idx}>
+                                <div key={post?.post_id || Math.random()}>
                                     {post?.is_repost && (
                                         <RepostIndicator
                                             reposter={{ feed_id: post?.reposted_by, feed_name: post?.reposted_by_name || 'Unknown' }}
@@ -469,32 +343,23 @@ const DeepFeed = () => {
                         <div className="channel-name">
                             <p className="large-text bold">{deepFeed?.name}</p>
                             <div className="button-group">
-                                {deepFeed?.name !== "Lessons" && (
-                                    <>
-                                        <button
-                                            className="small-icon"
-                                            onClick={() => {
-                                                setIsEditingName(true);
-                                                setNewName(deepFeed?.name);
-                                            } }
-                                            title="Edit name"
-                                        >
-                                            <FaEdit />
-                                        </button>
-                                        <button className="small-icon" onClick={deleteClick} title="Delete Combined Feed">
-                                            <FaTrash />
-                                        </button>
-                                    </>
-                                )}
+                                <button
+                                    className="small-icon"
+                                    onClick={() => {
+                                        setIsEditingName(true);
+                                        setNewName(deepFeed?.name);
+                                    } }
+                                    title="Edit name"
+                                >
+                                    <FaEdit />
+                                </button>
+                                <button className="small-icon" onClick={deleteClick} title="Delete Combined Feed">
+                                    <FaTrash />
+                                </button>
                             </div>
                         </div>
                     )}
                     <div className="small-text faded-text">{errorMessage}</div>
-                    {isLessons && isAuthenticated && (
-                        <button className="small-icon" onClick={generatePractice} disabled={practiceLoading} title="Practice weak areas across all topics">
-                            <FaDumbbell /><p className="icon-text">{practiceLoading ? 'Building...' : 'Practice'}</p>
-                        </button>
-                    )}
                     {sortedContents.length > 0 && (
                         <ul className="feed-list">
                             {sortedContents.map(item => {

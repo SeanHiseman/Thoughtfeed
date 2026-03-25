@@ -36,8 +36,8 @@ const LessonCreationModal = ({ isOpen, onClose, feedId, channelId, feedName, cha
             if (data.success) {
                 setPrompt('');
                 onClose();
-                localStorage.removeItem('lessonsFeedPosts');
-                queryClient.invalidateQueries({ queryKey: ['deepFeedPosts', 'lessons'] });
+                localStorage.removeItem('lessonsFeedMeta');
+                queryClient.invalidateQueries({ queryKey: ['lessonsFeed'] });
                 navigate('/lessons');
             } else {
                 setError(data.error || 'Failed to generate lesson');

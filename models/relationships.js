@@ -1,7 +1,7 @@
 import { CourseProgress, Posts, PostDrafts, PostVotes, Prompts, Reposts, ViewedPosts } from "./content.js";
 import { Concepts, LessonConcepts, LessonSections, UserConceptMastery, LessonScores } from "./conceptMastery.js";
 import { DeepFeeds, DeepFeedContent, Feeds, FeedChannels, FeedChannelMessages, FeedChannelViews, Followers, FollowRequests, SavedPosts, SavedPostChannels } from "./feeds.js";
-import { KnowledgeGraphs, KnowledgeNodes, UserNodeProgress } from "./knowledgeGraph.js";
+import { KnowledgeGraphs, KnowledgeNodes, UserNodeProgress, UserLessonHistory } from "./knowledgeGraph.js";
 import { Chats, ConnectRequests, Connections, FeedChats, Messages } from "./messages.js";
 import { Feedback, Users } from "./users.js";
 import { LearningInsights, LessonConversations } from "./lessons.js";
@@ -192,6 +192,7 @@ export {
     SavedPosts,
     SavedPostChannels,
     UserConceptMastery,
+    UserLessonHistory,
     UserNodeProgress,
     Users,
     ViewedPosts

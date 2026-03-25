@@ -18,7 +18,7 @@ import dotenv from 'dotenv';
 import { fileURLToPath } from 'url';
 import fs from 'fs';
 import { GenerateFileName } from '../functions/media_handling/generateFileName.js';
-import { Concepts, CourseProgress, Feeds, FeedChannels, Followers, KnowledgeGraphs, KnowledgeNodes, LessonConcepts, LessonScores, LessonSections, Posts, UserConceptMastery, UserNodeProgress, Users } from '../models/relationships.js';
+import { Concepts, CourseProgress, Feeds, FeedChannels, Followers, KnowledgeGraphs, KnowledgeNodes, LessonConcepts, LessonScores, LessonSections, Posts, UserConceptMastery, UserLessonHistory, UserNodeProgress, Users } from '../models/relationships.js';
 import sequelize from '../databaseSetup.js';
 
 // Lazy import to avoid circular dependency with knowledgeGraph.js
@@ -2705,6 +2705,16 @@ router.post('/submit_final_test', authenticateCheck, async (req, res) => {
                 }
             }
         }
+
+        // Record in lesson history
+        await UserLessonHistory.create({
+            history_id: v4(),
+            user_id: userId,
+            post_id: postId,
+            node_id: linkedNode?.node_id || null,
+            graph_id: linkedNode?.graph_id || null,
+            action: 'completed'
+        });
 
         res.json({ success: true, progress });
     } catch (error) {

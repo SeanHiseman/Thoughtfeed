@@ -48,6 +48,7 @@ const FollowerChangeButton = ({ feed, showFollowers = true, showName, showVertic
                     followed = followed.filter(f => f.feed_id !== feed.feed_id);
                 }
                 localStorage.setItem("followedFeeds", JSON.stringify(followed));
+                if (feed?.is_group) localStorage.removeItem("lessonsFeedMeta");
                 if (updateFeeds) {
                     updateFeeds();
                 }

@@ -67,4 +67,22 @@ const UserNodeProgress = sequelize.define('user_node_progress', {
     ]
 });
 
-export { KnowledgeGraphs, KnowledgeNodes, UserNodeProgress };
+const UserLessonHistory = sequelize.define('user_lesson_history', {
+    history_id: { type: STRING(36), primaryKey: true },
+    user_id: { type: STRING(36), allowNull: false },
+    post_id: { type: STRING(36), allowNull: false },
+    node_id: { type: STRING(36), allowNull: true },
+    graph_id: { type: STRING(36), allowNull: true },
+    action: { type: STRING(20), allowNull: false, defaultValue: 'dismissed' },
+    created_at: { type: DataTypes.DATE(3), defaultValue: sequelize.literal('CURRENT_TIMESTAMP(3)') }
+}, {
+    tableName: 'user_lesson_history',
+    timestamps: false,
+    indexes: [
+        { name: 'idx_ulh_user', fields: ['user_id'] },
+        { name: 'idx_ulh_user_post', fields: ['user_id', 'post_id'] },
+        { name: 'idx_ulh_user_action', fields: ['user_id', 'action'] }
+    ]
+});
+
+export { KnowledgeGraphs, KnowledgeNodes, UserNodeProgress, UserLessonHistory };

@@ -7,6 +7,7 @@ import ChatPage from './pages/messages/chatPage';
 import Contact from './pages/welcome/contact';
 import ContentWidget from './components/content/contentWidget';
 import DeepFeed from './pages/deepFeed';
+import LessonsFeed from './pages/lessonsFeed';
 import EmailVerification from './pages/site_entrance/verification';
 import ExplorePage from './pages/explore/explorePage';
 import Feedback from './pages/base/feedback';
@@ -120,7 +121,7 @@ const App = () => {
 								<Route path="connections/:connection_name/:chat_id" element={<ProtectedRoute><ChatPage /></ProtectedRoute>} />
 								<Route path="knowledge" element={<ProtectedRoute><KnowledgeGraphPage /></ProtectedRoute>} />
 								<Route path="knowledge/:graphId" element={<ProtectedRoute><KnowledgeGraphPage /></ProtectedRoute>} />
-								<Route path="lessons" element={<ProtectedRoute><DeepFeed /></ProtectedRoute>} />
+								<Route path="lessons" element={<ProtectedRoute><LessonsFeed /></ProtectedRoute>} />
 								<Route path="c/:deep_feed_id" element={<ProtectedRoute><DeepFeed/></ProtectedRoute>} />
 								<Route path="search" element={<SearchResults />} />
 								<Route path="u/:feed_name" element={<FeedWrapper />}>

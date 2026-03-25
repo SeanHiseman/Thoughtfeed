@@ -300,6 +300,7 @@ const GraphViewer = ({ graph, setGraph, progress, setProgress, feedName: feedNam
             }, { timeout: 310000 });
             if (res.data.success) {
                 setProgress(prev => ({ ...prev, [node.node_id]: { ...prev[node.node_id], status: 'in_progress' } }));
+                localStorage.removeItem("lessonsFeedMeta");
                 const url = lessonUrl(res.data.lesson_id, res.data.post_id);
                 if (url) { onNavigate?.(); navigate(url); }
             }
