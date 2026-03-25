@@ -834,20 +834,22 @@ router.post('/change_saved_channel_name', standardLimiter, authenticateCheck, as
 
 router.post('/explore_feeds', standardLimiter, async (req, res) => {
 	try {
-		const { exclude = [], limit: reqLimit, offset: reqOffset } = req.body;
+		const { exclude = [], limit: reqLimit, offset: reqOffset, subjectsOnly } = req.body;
 		const viewerId = req.session?.viewer_id;
 		const limit = parseInt(reqLimit, 10) || 60;
 		const offset = parseInt(reqOffset, 10) || 0;
 		let excludeArray = Array.isArray(exclude) ? exclude : [];
 		if (viewerId) {
-			excludeArray.push(viewerId); 
+			excludeArray.push(viewerId);
 		}
+		const feedWhere = {
+			type: { [Op.notIn]: ['private', 'hidden'] },
+			is_locked: false,
+			feed_id: { [Op.notIn]: excludeArray }
+		};
+		if (subjectsOnly) feedWhere.is_group = true;
         const { rows: feeds } = await Feeds.findAndCountAll({
-            where: {
-                type: { [Op.notIn]: ['private', 'hidden'] },
-                is_locked: false,
-                feed_id: { [Op.notIn]: excludeArray }
-            },
+            where: feedWhere,
             order: [
                 ['follower_count', 'DESC'],
                 ['created_at', 'DESC']

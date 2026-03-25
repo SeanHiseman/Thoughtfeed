@@ -6,21 +6,21 @@ import FeedWidget from "../../components/content/feedWidget";
 import SwipeableAside from "../../components/swipeableAside";
 import { useMemo, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { useOutletContext } from "react-router-dom";
-const FETCH_LIMIT = 50;
+
+const FEEDS_PER_PAGE = 60;
+const LESSONS_PER_PAGE = 20;
 
 const ExplorePage = () => {
 	const [errorMessage, setErrorMessage] = useState("");
 	const [feedPage, setFeedPage] = useState(0);
 	const [feeds, setFeeds] = useState([]);
-	const [filter, setFilter] = useState("all");
 	const [hasMoreFeeds, setHasMoreFeeds] = useState(true);
-	const [hasMorePosts, setHasMorePosts] = useState(true);
+	const [hasMoreLessons, setHasMoreLessons] = useState(true);
 	const [isLoading, setIsLoading] = useState(false);
-	const [postPage, setPostPage] = useState(0);
-	const [posts, setPosts] = useState([]);
+	const [lessonPage, setLessonPage] = useState(0);
+	const [lessons, setLessons] = useState([]);
 	const { isAuthenticated, viewer } = useContext(AuthContext);
 	const { rightClasses, updateFeeds, closeDrawers, mobileOpen } = useOutletContext();
-	const [refreshTrigger, setRefreshTrigger] = useState(0);
 	const scrollRef = useRef(null);
 
 	const isMobile = () => window.matchMedia("(max-width:768px)").matches;
@@ -30,35 +30,15 @@ const ExplorePage = () => {
         isMobile() && mobileOpen === "right" ? "open" : ""
     ].filter(Boolean).join(" ");
 
-	const fetchPosts = useCallback(async (page = 0) => {
-		try {
-			const response = await api.post("/explore_posts", {
-				limit: FETCH_LIMIT,
-				offset: page * FETCH_LIMIT,
-			});
-			const newPosts = Array.isArray(response.data?.posts) ? response.data.posts : [];
-			const hasMore = response.data?.hasMore ?? false;
-			setHasMorePosts(hasMore);
-			if (page === 0) {
-				setPosts(newPosts);
-			} else {
-				setPosts(prev => [...prev, ...newPosts]);
-			}
-		} catch (error) {
-			setErrorMessage(error.response?.data?.message || "Failed to fetch posts");
-			setHasMorePosts(false);
-		}
-	}, []);
-
 	const fetchFeeds = useCallback(async (page = 0) => {
 		try {
-			//Get followed feeds from localStorage
 			const cached = localStorage.getItem("followedFeeds");
 			const excludedFeedIds = cached ? JSON.parse(cached).map(f => f.feed_id) : [];
 			const response = await api.post("/explore_feeds", {
-				limit: 60, //5 posts then 3 feeds
-				offset: page * 60,
-				exclude: [...excludedFeedIds]
+				limit: FEEDS_PER_PAGE,
+				offset: page * FEEDS_PER_PAGE,
+				exclude: [...excludedFeedIds],
+				subjectsOnly: true
 			});
 			const newFeeds = response.data?.feeds || [];
 			if (newFeeds.length === 0) {
@@ -72,109 +52,84 @@ const ExplorePage = () => {
 				setFeeds(prev => [...prev, ...newFeeds]);
 			}
 		} catch (error) {
-			setErrorMessage(error.response?.data?.message || "Failed to fetch feeds");
+			setErrorMessage(error.response?.data?.message || "Failed to fetch subjects");
 			setHasMoreFeeds(false);
 		}
 	}, []);
 
-	const loadMore = useCallback(async () => {
-		if (isLoading) {
-			return;
+	const fetchLessons = useCallback(async (page = 0) => {
+		try {
+			const response = await api.post("/explore_posts", {
+				limit: LESSONS_PER_PAGE,
+				offset: page * LESSONS_PER_PAGE,
+				lessonsOnly: true
+			});
+			const newLessons = Array.isArray(response.data?.posts) ? response.data.posts : [];
+			setHasMoreLessons(response.data?.hasMore ?? false);
+			if (page === 0) {
+				setLessons(newLessons);
+			} else {
+				setLessons(prev => [...prev, ...newLessons]);
+			}
+		} catch (error) {
+			setErrorMessage(error.response?.data?.message || "Failed to fetch lessons");
+			setHasMoreLessons(false);
 		}
-		if (filter === "all") {
-			if (!hasMorePosts && !hasMoreFeeds) {
-				return;
-			}
-			setIsLoading(true);
-			const nextPostPage = postPage + 1;
-			const nextFeedPage = feedPage + 1;
-			if (hasMorePosts) {
-				await fetchPosts(nextPostPage);
-			}
-			if (hasMoreFeeds) {
-				await fetchFeeds(nextFeedPage);
-			}
-			if (hasMorePosts) setPostPage(nextPostPage);
-			if (hasMoreFeeds) setFeedPage(nextFeedPage);
-			setIsLoading(false);
-		} else if (filter === "posts" && hasMorePosts) {
-			setIsLoading(true);
-			const nextPostPage = postPage + 1;
-			await fetchPosts(nextPostPage);
-			setPostPage(nextPostPage);
-			setIsLoading(false);
-		} else if (filter === "feeds" && hasMoreFeeds) {
-			setIsLoading(true);
-			const nextFeedPage = feedPage + 1;
+	}, []);
+
+	const loadMore = useCallback(async () => {
+		if (isLoading || (!hasMoreFeeds && !hasMoreLessons)) return;
+		setIsLoading(true);
+		const nextFeedPage = feedPage + 1;
+		const nextLessonPage = lessonPage + 1;
+		if (hasMoreFeeds) {
 			await fetchFeeds(nextFeedPage);
 			setFeedPage(nextFeedPage);
-			setIsLoading(false);
 		}
-	}, [isLoading, filter, fetchPosts, fetchFeeds, postPage, feedPage, hasMorePosts, hasMoreFeeds]);
+		if (hasMoreLessons) {
+			await fetchLessons(nextLessonPage);
+			setLessonPage(nextLessonPage);
+		}
+		setIsLoading(false);
+	}, [isLoading, fetchFeeds, fetchLessons, feedPage, lessonPage, hasMoreFeeds, hasMoreLessons]);
 
 	const handleScroll = useCallback(() => {
 		const element = scrollRef.current;
 		if (!element || isLoading) return;
-		const threshold = window.innerHeight * 2; //Fetch new content 2 vertical height away from bottom
-		const scrollTop = element.scrollTop;
-		const clientHeight = element.clientHeight;
-		const scrollHeight = element.scrollHeight;
-		const distanceFromBottom = scrollHeight - scrollTop - clientHeight;
+		const threshold = window.innerHeight * 2;
+		const distanceFromBottom = element.scrollHeight - element.scrollTop - element.clientHeight;
 		if (distanceFromBottom <= threshold) {
 			loadMore();
 		}
 	}, [loadMore, isLoading]);
 
+	// Pattern: 3 subjects, 1 lesson, 3 subjects, 1 lesson...
 	const combinedItems = useMemo(() => {
-		if (filter !== "all") return [];
 		const feedTriplets = ChunkFeeds(feeds, 3).map(f => ({ type: "feedTriplet", data: f }));
-		const postItems = posts.map(p => ({ type: "post", data: p }));
+		const lessonItems = lessons.map(p => ({ type: "lesson", data: p }));
 		const interspersed = [];
-		const POSTS_PER_BLOCK = 5;
-		let postIndex = 0;
 		let feedIndex = 0;
-		while (postIndex < postItems.length || feedIndex < feedTriplets.length) {
-			for (let i = 0; i < POSTS_PER_BLOCK && postIndex < postItems.length; i++) {
-				interspersed.push(postItems[postIndex]);
-				postIndex++;
-			}
+		let lessonIndex = 0;
+		while (feedIndex < feedTriplets.length || lessonIndex < lessonItems.length) {
 			if (feedIndex < feedTriplets.length) {
 				interspersed.push(feedTriplets[feedIndex]);
 				feedIndex++;
 			}
+			if (lessonIndex < lessonItems.length) {
+				interspersed.push(lessonItems[lessonIndex]);
+				lessonIndex++;
+			}
 		}
 		return interspersed;
-	}, [filter, feeds, posts]);
+	}, [feeds, lessons]);
 
-	//Reset all state on filter change and fetch initial batch
+	// Initial fetch
 	useEffect(() => {
 		setIsLoading(true);
-		setFeedPage(0);
-		setPostPage(0);
-		setFeeds([]);
-		setPosts([]);
-		const fetches = [];
-		if (filter === "all" || filter === "posts") fetches.push(fetchPosts(0));
-		if (filter === "all" || filter === "feeds") fetches.push(fetchFeeds(0));
-		Promise.all(fetches).then(() => setIsLoading(false));
-	}, [filter, fetchPosts, fetchFeeds]);
+		Promise.all([fetchFeeds(0), fetchLessons(0)]).then(() => setIsLoading(false));
+	}, [fetchFeeds, fetchLessons]);
 
-	//Manual refresh trigger
-	useEffect(() => {
-		if (refreshTrigger === 0) return;
-		setIsLoading(true);
-		setFeedPage(0);
-		setPostPage(0);
-		setFeeds([]);
-		setPosts([]);
-		const fetches = [];
-		if (filter === "all" || filter === "posts") fetches.push(fetchPosts(0));
-		if (filter === "all" || filter === "feeds") fetches.push(fetchFeeds(0));
-		Promise.all(fetches).then(() => setIsLoading(false));
-	}, [refreshTrigger, fetchPosts, fetchFeeds, filter]);
-
-	const isInitialLoad = isLoading && posts.length === 0 && feeds.length === 0;
-	const isLoadingPosts = isLoading && posts.length === 0 && feeds.length > 0;
+	const isInitialLoad = isLoading && feeds.length === 0 && lessons.length === 0;
 
 	document.title = "Explore";
 	return (
@@ -185,70 +140,29 @@ const ExplorePage = () => {
 						<span className="large-text faded-text">Loading...</span>
 					</div>
 				) : (
-					<>
-						{isLoadingPosts && filter !== "feeds" && (
-							<div className="flex justify-center items-center" style={{ padding: '20px 0' }}>
-								<span className="large-text faded-text">Loading posts...</span>
+					<div className="flex flex-col w-99">
+						{combinedItems.map((item, idx) => item?.type === "lesson" ? (
+							<div key={`lesson-${item?.data?.post_id}`}>
+								<ContentWidget post={item.data} collapsed />
 							</div>
-						)}
-						{filter === "all" && (
-							<div className="flex flex-col w-99">
-								{combinedItems.map((item, idx) => item?.type === "post" ? (
-									<div key={`post-${item?.data?.post_id}`}>
-										{item.data.parentPost && (
-											<ContentWidget post={item.data?.parentPost} showAsParent />
-										)}
-										<ContentWidget post={item.data} parent={item.data?.parentPost || null} />
-									</div>
-								) : (
-									<div key={`feedtriplet-${idx}`} className="grid grid-cols-3 gap-3 w-full med-mar-bottom">
-										{item.data.map(feed => (
-											<FeedWidget key={feed?.feed_id} feed={feed} isAuthenticated={isAuthenticated} updateFeeds={updateFeeds} viewerId={viewer?.feed_id} />
-										))}
-									</div>
-								)
-								)}
-							</div>
-						)}
-						{filter === "posts" && (
-							<div className="flex flex-col w-99">
-								{posts.map(post => (
-									<div key={post?.post_id}>
-										{post?.parentPost && (
-											<ContentWidget post={post.parentPost} showAsParent />
-										)}
-										<ContentWidget post={post} parent={post?.parentPost || null} />
-									</div>
+						) : (
+							<div key={`feedtriplet-${idx}`} className="grid grid-cols-3 gap-3 w-full med-mar-bottom">
+								{item.data.map(feed => (
+									<FeedWidget key={feed?.feed_id} feed={feed} isAuthenticated={isAuthenticated} updateFeeds={updateFeeds} viewerId={viewer?.feed_id} />
 								))}
 							</div>
-						)}
-						{filter === "feeds" && (
-							<div className="flex flex-col gap-3 w-99">
-								<div className="grid grid-cols-3 gap-3 w-full med-mar-bottom">
-									{feeds.map(feed => (
-										<FeedWidget key={feed?.feed_id} feed={feed} isAuthenticated={isAuthenticated} updateFeeds={updateFeeds} viewerId={viewer?.feed_id} />
-									))}
-								</div>
-							</div>
-						)}
-						{isLoading && (posts.length > 0 || feeds.length > 0) && (
+						))}
+						{isLoading && (feeds.length > 0 || lessons.length > 0) && (
 							<div className="flex justify-center items-center" style={{ padding: '20px 0' }}>
 								<span className="large-text faded-text">Loading more...</span>
 							</div>
 						)}
-					</>
+					</div>
 				)}
 			</div>
 			<SwipeableAside className={computedRightClasses} position="right" isOpen={mobileOpen === "right"} onClose={closeDrawers}>
 				<p className="large-text bold">Explore</p>
-				<nav className="channel-list">
-					<ul>
-						<li className="channel-link" onClick={() => setFilter("all")}>All</li>
-						<li className="channel-link" onClick={() => setFilter("posts")}>Posts</li>
-						<li className="channel-link" onClick={() => setFilter("feeds")}>Feeds</li>
-					</ul>
-				</nav>
-				<p className="small-text faded-text">{isAuthenticated ? errorMessage : ""}</p>
+				<p className="small-text faded-text">{errorMessage}</p>
 			</SwipeableAside>
 		</div>
 	);
