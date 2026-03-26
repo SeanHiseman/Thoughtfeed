@@ -222,7 +222,7 @@ router.post('/change_description', standardLimiter, authenticateCheck, async (re
 router.post('/change_feed_name', standardLimiter, authenticateCheck, async (req, res) => {
     try {
         const { feed_id, newName } = req.body;
-        const nameCheck = ValidateTextInput(newName, 3, 30);
+        const nameCheck = ValidateTextInput(newName, 2, 30);
         if (!nameCheck.valid) {
             return res.status(400).json({ message: nameCheck.error });
         }
