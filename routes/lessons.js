@@ -212,7 +212,7 @@ const resolveTopicForLesson = async (prompt, userId, viewerId, hasMembership) =>
     const subjects = await Feeds.findAll({
         where: {
             is_group: true,
-            is_private: false,
+            type: 'public',
             [Op.or]: [
                 { type: 'public' },
                 ...(followedFeedIds.size ? [{ feed_id: { [Op.in]: [...followedFeedIds] } }] : [])
