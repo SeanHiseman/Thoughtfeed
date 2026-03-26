@@ -1805,6 +1805,7 @@ const callGrokStreaming = async (systemPrompt, userPrompt, hasMembership, imageA
 // ============================================================
 
 router.post('/generate_lesson', authenticateCheck, fileUpload.single('attachment'), standardLimiter, async (req, res) => {
+    let graphNodeId = null;
     try {
         const startTime = Date.now();
         const log = (step) => console.log(`[generate_lesson] ${step} — ${Date.now() - startTime}ms`);
@@ -1824,7 +1825,7 @@ router.post('/generate_lesson', authenticateCheck, fileUpload.single('attachment
         const courseLength = 'Medium';
         const feed_id = raw.feed_id;
         const channel_id = raw.channel_id;
-        const graphNodeId = raw.graphNodeId || null;
+        graphNodeId = raw.graphNodeId || null;
         const graphId = raw.graphId || null;
         const hasMembership = req.session.has_membership || false;
         // Always generate all content types — user settings are applied as frontend filters
