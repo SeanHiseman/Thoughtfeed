@@ -47,7 +47,7 @@ const ChannelList = ({ canReorder = false, channels, feedId, feedName, isChat, i
 	const [errorMessage, setErrorMessage] = useState('');
 	const location = useLocation();
 	const { state: unreadState } = useContext(UnreadContext);
-	const urlLetter = isGroup ? 'g' : 'u';
+	const urlLetter = isGroup ? 's' : 'u';
 	const { viewer } = useContext(AuthContext);
 
 	const getFeedChannels = useCallback(async () => {

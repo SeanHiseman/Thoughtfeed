@@ -9,7 +9,7 @@ const ContentDisplay = ({ post, isAuthenticated = false, isFullscreen = false, o
 	const isMobile = typeof window !== 'undefined' && window.innerWidth <= 768;
 	const [loading, setLoading] = useState(false);
 	const quotedPostData = post?.quotedPost || null;
-	const urlPrefix = post?.parentChannel?.feed?.is_group ? 'g' : 'u';
+	const urlPrefix = post?.parentChannel?.feed?.is_group ? 's' : 'u';
 
 	//Prevents redirect when already viewing the individual post
 	const handleRedirect = () => {

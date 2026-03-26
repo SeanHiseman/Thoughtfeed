@@ -13,7 +13,7 @@ const FeedItem = ({ dragged, feed, isChat, parentDeepFeedId, unreadCount }) => {
     const [feedChannels, setFeedChannels] = useState([]);
     const [hasUnreadChannels, setHasUnreadChannels] = useState(false);
     const [isDragIntent, setIsDragIntent] = useState(false);
-    const linkType = feed?.is_group ? 'g' : 'u';
+    const linkType = feed?.is_group ? 's' : 'u';
     const location = useLocation();
     const [mouseDown, setMouseDown] = useState(false);
     const navigate = useNavigate(); 

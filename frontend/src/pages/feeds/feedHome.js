@@ -107,7 +107,7 @@ const FeedHome = () => {
     const queryClient = useQueryClient();
     const showDrafts = location.pathname.endsWith('/drafts');
     const isViewingSelf = viewer?.feed_name === feed_name;
-    const urlPrefix = feed?.is_group ? 'g' : 'u';
+    const urlPrefix = feed?.is_group ? 's' : 'u';
 
     const [channelViewTrigger, setChannelViewTrigger] = useState(0);
 
@@ -632,7 +632,7 @@ const FeedHome = () => {
                 channel_id: channelRender.channel_id
             });
             if (res.data?.success) {
-                const prefix = urlPrefix || (feed?.is_group ? 'g' : 'u');
+                const prefix = urlPrefix || (feed?.is_group ? 's' : 'u');
                 const fName = res.data.feed_name || feed_name;
                 const cName = res.data.channel_name || channel_name;
                 navigate(`/${prefix}/${fName}/${cName}/${res.data.post_id}`);

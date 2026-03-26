@@ -117,7 +117,7 @@ const ContentForm = ({ channelId, feed, isEdit = false, isGroup, isReply, onPost
     const [showDeleteConfirm, setShowDeleteConfirm] = useState(false)
     const [pendingDeleteAction, setPendingDeleteAction] = useState(null)
     const [title, setTitle] = useState('')
-    const urlPrefix = isGroup ? 'g' : 'u'
+    const urlPrefix = isGroup ? 's' : 'u'
 
     const BLOCK_LIMIT = hasMembership ? 10000 : 10
     const MAX_FILE_SIZE = hasMembership ? 500 * 1024 * 1024 : 5 * 1024 * 1024 //500MB for members, 5MB for non-members

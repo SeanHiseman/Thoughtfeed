@@ -18,7 +18,7 @@ const FeedSettings = () => {
     const { rightClasses, updateFeeds, closeDrawers, mobileOpen } = useOutletContext(); 
     const { setTheme } = useContext(ThemeContext);
     const { user } = useContext(AuthContext);
-    const urlPrefix = feed?.is_group ? 'g' : 'u';
+    const urlPrefix = feed?.is_group ? 's' : 'u';
 
     const isMobile = () => window.matchMedia("(max-width:768px)").matches;
     
@@ -37,7 +37,7 @@ const FeedSettings = () => {
                     setIsAuthorised(true);
                 } else {
                     setIsAuthorised(false);
-                    navigate(`/${feed?.is_group ? 'g' : 'u'}/${feed_name}`);
+                    navigate(`/${feed?.is_group ? 's' : 'u'}/${feed_name}`);
                 }
             } catch (error) {
                 setErrorMessage(error.response?.data?.message || 'Error loading feed data');

@@ -58,7 +58,6 @@ const BaseLayout = () => {
 	const [feeds, setFeeds] = useState([]);
 	const [headerErrorMessage, setHeaderErrorMessage] = useState("");
 	const [imageSrc, setImageSrc] = useState(null);
-    const [isFeedNameValid, setIsFeedNameValid] = useState(true);
     const [isLinkedInInApp, setIsLinkedInInApp] = useState(false);
     const location = useLocation();
 	const [mobileOpen, setMobileOpen] = useState(null);
@@ -68,7 +67,6 @@ const BaseLayout = () => {
 	const [showForm, setShowForm] = useState(false);
 	const [zoom, setZoom] = useState(1);
 	const { isAuthenticated, user, viewer } = useContext(AuthContext);
-	const { setTheme } = useContext(ThemeContext);
 	const { state } = useContext(UnreadContext);
 	const hasMembership = user?.has_membership;
 	const MAX_FILE_SIZE = hasMembership ? 500 * 1024 * 1024 : 5 * 1024 * 1024;
@@ -234,7 +232,7 @@ const BaseLayout = () => {
 				if (data.is_subject && data.feed_id) {
 					const cached = JSON.parse(localStorage.getItem('followedFeeds') || '[]');
 					if (!cached.some(f => f.feed_id === data.feed_id)) {
-						cached.push({ feed_id: data.feed_id, feed_name: fName, feed_photo: data.feed_photo || null, link_type: 'g' });
+						cached.push({ feed_id: data.feed_id, feed_name: fName, feed_photo: data.feed_photo || null, link_type: 's' });
 						localStorage.setItem('followedFeeds', JSON.stringify(cached));
 					}
 					updateFeeds();
@@ -395,7 +393,7 @@ const BaseLayout = () => {
         } else {
             feedId = activeId;
         }
-        if (dragData?.parentDeepFeedId && dragType !== "blueskyFollowInDeepFeed" && dragType !== "mastodonFollowInDeepFeed") {
+        if (dragData?.parentDeepFeedId) {
             dragType = "feedInDeepFeed";
             dragItem = {
                 feed: dragData.feed,
@@ -416,25 +414,13 @@ const BaseLayout = () => {
         const overId = over.id;
         const overData = over.data.current;
         let targetFeedId;
-        let targetBlueskyDid;
-        let targetMastodonDid;
         if (overId.toString().startsWith('sidebar-feed-')) {
             targetFeedId = overId.toString().replace('sidebar-feed-', '');
-        } else if (overId.toString().startsWith('sidebar-bluesky-')) {
-            targetBlueskyDid = overId.toString().replace('sidebar-bluesky-', '');
-        } else if (overId.toString().startsWith('sidebar-mastodon-')) {
-            targetMastodonDid = overId.toString().replace('sidebar-mastodon-', '');
         } else if (overId.toString().includes('-feed-')) {
             const parts = overId.toString().split('-');
             targetFeedId = parts[parts.length - 1];
-        } else if (overId.toString().includes('-bluesky-')) {
-            const parts = overId.toString().split('-');
-            targetBlueskyDid = parts[parts.length - 1];
-        } else if (overId.toString().includes('-mastodon-')) {
-            const parts = overId.toString().split('-');
-            targetMastodonDid = parts[parts.length - 1];
         }
-        const isOverDeepFeed = (overId.toString().startsWith('df-') && !overId.toString().includes('-feed-') && !overId.toString().includes('-bluesky-') && !overId.toString().includes('-mastodon-'))
+        const isOverDeepFeed = (overId.toString().startsWith('df-') && !overId.toString().includes('-feed-'))
             || overData?.type === 'deepFeed';
         let targetDeepFeedId;
         if (isOverDeepFeed) {
@@ -605,75 +591,6 @@ const BaseLayout = () => {
         setDeepFeedCallbacks(prev => ({ ...prev, [deepFeedId]: callback }));
     }, []);
 
-    const createFeed = async event => {
-        if (!isAuthenticated) {
-            return;
-        }
-        try {
-            event.preventDefault();
-            if (!feedName) {
-                setAsideErrorMessage("Feed needs a name");
-                return;
-            }
-            const form = new FormData();
-            form.append("feedName", feedName);
-            form.append("type", feedType);
-            form.append("isGroup", true);
-            form.append("feedOwner", user?.user_id);
-            form.append("viewerFeedId", viewer?.feed_id);
-            if (imageSrc && croppedAreaPixels) {
-                try {
-                    const blob = await GetCroppedImg(imageSrc, croppedAreaPixels);
-                    form.append("new_feed_photo", blob, "cropped.jpg");
-                }
-                catch (error) {
-                    setAsideErrorMessage("Failed to crop image");
-                    return;
-                }
-            }
-            else if (feedPhotoFile) {
-                form.append("new_feed_photo", feedPhotoFile);
-            }
-            const response = await api.post("/create_feed", form, {
-                headers: { "Content-Type": "multipart/form-data" }
-            });
-            if (response.data?.success) {
-                const created = response.data?.feed;
-                const newFeed = {
-                    feed_id: created?.feed_id,
-                    feed_name: created?.feed_name,
-                    feed_photo: created?.feed_photo,
-                    link_type: "g"
-                };
-                const followedFeeds = JSON.parse(localStorage.getItem("followedFeeds") || "[]");
-                const updated = [...followedFeeds, newFeed];
-                localStorage.setItem("followedFeeds", JSON.stringify(updated));
-                updateFeeds();
-                setFeedName("");
-                setShowForm(false);
-                setFeedPhotoFile(null);
-                setImageSrc(null);
-                setCrop({ x: 0, y: 0 });
-                setZoom(1);
-                setCroppedAreaPixels(null);
-                navigate(`/g/${created?.feed_name}`);
-            }
-        }
-        catch (error) {
-            if (error.response?.status === 413) {
-                setAsideErrorMessage(
-                    (error.response?.data?.message || "File too large") +
-                    (!user?.has_membership ? ". Get membership for more" : "")
-                );
-                setTimeout(() => setAsideErrorMessage(""), 10000);
-            }
-            else {
-                setAsideErrorMessage(error.response?.data?.message || "Error creating feed");
-                setTimeout(() => setAsideErrorMessage(""), 5000);
-            }
-        }
-    };
-
     const handleFileChange = event => {
         const file = event.target.files[0];
         if (file) {
@@ -757,12 +674,12 @@ const BaseLayout = () => {
 			const response = await api.post('/create_feed', form, { headers: { 'Content-Type': 'multipart/form-data' } });
 			if (response.data?.success) {
 				const created = response.data?.feed;
-				const newFeed = { feed_id: created?.feed_id, feed_name: created?.feed_name, feed_photo: created?.feed_photo, link_type: 'g' };
+				const newFeed = { feed_id: created?.feed_id, feed_name: created?.feed_name, feed_photo: created?.feed_photo, link_type: 's' };
 				const followedFeeds = JSON.parse(localStorage.getItem('followedFeeds') || '[]');
 				localStorage.setItem('followedFeeds', JSON.stringify([...followedFeeds, newFeed]));
 				updateFeeds();
 				closeCreateModal();
-				navigate(`/g/${created?.feed_name}/graphs`);
+				navigate(`/s/${created?.feed_name}/graphs`);
 			}
 		} catch (error) {
 			setCreateSubjectError(

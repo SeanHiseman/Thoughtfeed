@@ -286,7 +286,7 @@ const GraphViewer = ({ graph, setGraph, progress, setProgress, feedName: feedNam
         const cn = graph.channel_name || channelNameProp;
         if (!fn || !cn) return null;
         const id = lessonId || postId;
-        return id ? `/g/${fn}/${cn}/${id}` : null;
+        return id ? `/s/${fn}/${cn}/${id}` : null;
     };
 
     const handleStartLesson = useCallback(async (node) => {

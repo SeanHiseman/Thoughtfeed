@@ -5,7 +5,7 @@ const QuotePostModal = ({ post, onClose }) => {
     const navigate = useNavigate();
 
     const handleQuote = () => {
-        const urlPrefix = post?.parentChannel?.feed?.is_group ? 'g' : 'u';
+        const urlPrefix = post?.parentChannel?.feed?.is_group ? 's' : 'u';
         navigate(
             `/${urlPrefix}/${post?.parentChannel?.feed?.feed_name}/${post?.parentChannel?.channel_name}/create`,
             {

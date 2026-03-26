@@ -1,5 +1,5 @@
 import api from '../../api';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useDroppable } from '@dnd-kit/core';
 import { FaChevronDown, FaChevronUp } from 'react-icons/fa';
 import { Link, useLocation } from 'react-router-dom';
@@ -11,22 +11,6 @@ const DeepFeedItem = ({ deepFeed, onFeedAdded, showHeader }) => {
 	const [isExpanded, setIsExpanded] = useState(false);
 	const [loading, setLoading] = useState(false);
 	const location = useLocation();
-
-	const blueskyFollows = useMemo(() => {
-		try {
-			return JSON.parse(localStorage.getItem("blueskyFollows") || "[]");
-		} catch {
-			return [];
-		}
-	}, []);
-
-	const mastodonFollows = useMemo(() => {
-		try {
-			return JSON.parse(localStorage.getItem("mastodonFollows") || "[]");
-		} catch {
-			return [];
-		}
-	}, []);
 
 	const { setNodeRef, isOver } = useDroppable({
 		id: `df-${deepFeed?.deep_feed_id}`,

@@ -6,10 +6,10 @@ const FeedWrapper = () => {
     const { feed_name, channel_name } = useParams();
     const location = useLocation();
     const navigate = useNavigate();
-    const isGroupFeed = location.pathname.startsWith('/g/');
+    const isGroupFeed = location.pathname.startsWith('/s/');
 
     const defaultPath = isGroupFeed 
-        ? `/g/${feed_name}/Main`
+        ? `/s/${feed_name}/Main`
         : `/u/${feed_name}/Main`;
 
     //Directs to feed main channel by default

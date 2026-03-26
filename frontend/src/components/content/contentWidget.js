@@ -76,7 +76,7 @@ const ContentWidget = ({ canRemove = false, collapsed = false, display = false, 
 	const isReply = showAsParent ? false : post?.parent_id !== null; //Read only means not displaying widget as a reply
 	const isViewingOwnPost = post?.poster_id === viewer?.feed_id;
 	const timeAgo = useTimeAgo(post?.created_at);
-	const urlPrefix = (post?.parentChannel?.feed?.is_group) ? 'g' : 'u';
+	const urlPrefix = (post?.parentChannel?.feed?.is_group) ? 's' : 'u';
 	const contentContainerRef = useRef(null);
 	const hasMembership = user?.has_membership;
 
