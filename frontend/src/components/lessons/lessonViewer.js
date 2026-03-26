@@ -1663,14 +1663,12 @@ const LessonContent = ({ lessonContent, postId, channelId, feedId, initialChatMe
                     )}
                 </>
             )}
-
             {/* Reviewing a completed part — only show if user hasn't started re-answering */}
             {!loadingPart && !viewingFinalTest && currentPartData && completedParts.includes(currentPart) && !isCompleted && !currentAllAnswered && Object.keys(answers).length === 0 && (
                 <div style={{ textAlign: 'center', padding: '12px 0' }}>
                     <p className="small-text faded-text">You have already completed this part.</p>
                 </div>
             )}
-
             {/* Reviewing parts after course is complete */}
             {!loadingPart && !viewingFinalTest && currentPartData && isCompleted && (
                 <>

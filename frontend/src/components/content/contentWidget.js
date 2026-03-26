@@ -465,12 +465,6 @@ const ContentWidget = ({ canRemove = false, collapsed = false, display = false, 
 				<p className="small-text faded-text">Loading lesson...</p>
 			) : isLesson ? (
 				<div className="lesson-clip-wrapper">
-					{post?.course_progress && effectiveLessonContent?.is_course && effectiveLessonContent?.part_count > 1 && (
-						<p className="small-text faded-text" style={{ margin: '4px 0 2px', fontSize: '0.8rem' }}>
-							Part {post.course_progress.current_part || 1} of {effectiveLessonContent.part_count}
-							{post.course_progress.is_completed && ' — Completed'}
-						</p>
-					)}
 					<button
 						className="lesson-collapse-btn"
 						onClick={() => setShowFullLesson(prev => !prev)}
