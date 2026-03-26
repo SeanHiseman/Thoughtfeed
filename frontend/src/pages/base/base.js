@@ -28,7 +28,7 @@ import "../../css/membership.css";
 import "../../css/messages.css";
 import "../../css/output.css";
 
-const DEFAULT_LESSON_SETTINGS = { difficulty: 'Intermediate', lessonLength: 'Medium', sectionLength: 'Medium', courseLength: 'Medium', tone: 'Formal', includeQuiz: true, includeWritten: true, includeImages: true, includeCharts: true, includeVideo: true, includeInteractive: true };
+const DEFAULT_LESSON_SETTINGS = { includeQuiz: true, includeWritten: true, includeImages: true, includeCharts: true, includeVideo: true, includeInteractive: true };
 
 const getLessonSettings = () => {
 	try {
@@ -109,7 +109,6 @@ const BaseLayout = () => {
 	// Lesson settings state
 	const [lessonSettings, setLessonSettings] = useState(getLessonSettings);
 	const [showSettings, setShowSettings] = useState(false);
-	const [showContentTypes, setShowContentTypes] = useState(false);
 	const settingsRef = useRef(null);
 
     useEffect(() => {
@@ -125,7 +124,6 @@ const BaseLayout = () => {
 			if (showAttachMembershipModal) return;
 			if (settingsRef.current && !settingsRef.current.contains(e.target)) {
 				setShowSettings(false);
-				setShowContentTypes(false);
 			}
 		};
 		if (showSettings) document.addEventListener('mousedown', handleClickOutside);
@@ -182,22 +180,10 @@ const BaseLayout = () => {
 			} catch {}
 
 			let data;
-			const isCourse = !!lessonSettings.courseLength;
-			const reqTimeout = isCourse ? 310000 : 180000;
+			const reqTimeout = 310000;
 			if (learnFile) {
 				const form = new FormData();
 				form.append('prompt', learnPrompt.trim());
-				form.append('difficulty', lessonSettings.difficulty);
-				form.append('lessonLength', lessonSettings.lessonLength);
-				form.append('sectionLength', lessonSettings.sectionLength);
-				form.append('courseLength', lessonSettings.courseLength);
-				form.append('includeQuiz', lessonSettings.includeQuiz);
-				form.append('includeWritten', lessonSettings.includeWritten);
-				form.append('tone', lessonSettings.tone ?? 'Formal');
-				form.append('includeImages', lessonSettings.includeImages ?? true);
-				form.append('includeCharts', lessonSettings.includeCharts ?? true);
-				form.append('includeVideo', lessonSettings.includeVideo ?? true);
-				form.append('includeInteractive', lessonSettings.includeInteractive ?? true);
 				form.append('feed_id', feedId);
 				form.append('channel_id', channelId);
 				form.append('attachment', learnFile);
@@ -208,17 +194,6 @@ const BaseLayout = () => {
 			} else {
 				({ data } = await api.post('/generate_lesson', {
 					prompt: learnPrompt.trim(),
-					difficulty: lessonSettings.difficulty,
-					lessonLength: lessonSettings.lessonLength,
-					sectionLength: lessonSettings.sectionLength,
-					courseLength: lessonSettings.courseLength,
-					tone: lessonSettings.tone ?? 'Formal',
-					includeQuiz: lessonSettings.includeQuiz,
-					includeWritten: lessonSettings.includeWritten,
-					includeImages: lessonSettings.includeImages ?? true,
-					includeCharts: lessonSettings.includeCharts ?? true,
-					includeVideo: lessonSettings.includeVideo ?? true,
-					includeInteractive: lessonSettings.includeInteractive ?? true,
 					feed_id: feedId,
 					channel_id: channelId
 				}, { timeout: reqTimeout }));
@@ -273,10 +248,10 @@ const BaseLayout = () => {
 				localStorage.setItem('lessonsFeedPosts', JSON.stringify(cachedPosts));
 				navigate('/lessons', { state: { newLessonIndex: insertIndex } });
 			} else {
-				setLearnError(data.error || 'Failed to generate lesson');
+				setLearnError(data.error || 'Failed to create lesson');
 			}
 		} catch (err) {
-			setLearnError(err.response?.data?.error || 'Failed to generate. Please try again.');
+			setLearnError(err.response?.data?.error || 'Failed to create lesson. Please try again.');
 		} finally {
 			setLearnLoading(false);
 		}
@@ -988,55 +963,11 @@ const BaseLayout = () => {
                                     {isRecording ? <FaStop /> : <FaMicrophone />}
                                 </button>}
                                 {isAuthenticated && <div className="learn-settings-wrapper" ref={settingsRef}>
-                                    <button type="button" className="learn-settings-btn" onClick={() => { setShowSettings(!showSettings); if (showSettings) setShowContentTypes(false); }} title="Lesson settings">
+                                    <button type="button" className="learn-settings-btn" onClick={() => setShowSettings(!showSettings)} title="Content filters">
                                         <FaCog />
                                     </button>
                                     {showSettings && (
                                         <div className="learn-settings-dropdown">
-                                                <div className="learn-setting-row">
-                                                    <label>Difficulty</label>
-                                                    <select value={lessonSettings.difficulty} onChange={e => updateLessonSetting('difficulty', e.target.value)}>
-                                                        <option value="Beginner">Beginner</option>
-                                                        <option value="Intermediate">Intermediate</option>
-                                                        <option value="Advanced">Advanced</option>
-                                                    </select>
-                                                </div>
-                                                <div className="learn-setting-row">
-                                                    <label>Part length</label>
-                                                    <select value={lessonSettings.lessonLength} onChange={e => updateLessonSetting('lessonLength', e.target.value)}>
-                                                        <option value="Short">Short</option>
-                                                        <option value="Medium">Medium</option>
-                                                        <option value="Long">Long</option>
-                                                    </select>
-                                                </div>
-                                                <div className="learn-setting-row">
-                                                    <label>Section detail</label>
-                                                    <select value={lessonSettings.sectionLength} onChange={e => updateLessonSetting('sectionLength', e.target.value)}>
-                                                        <option value="Short">Low</option>
-                                                        <option value="Medium">Medium</option>
-                                                        <option value="Long">High</option>
-                                                    </select>
-                                                </div>
-                                                <div className="learn-setting-row">
-                                                    <label>Lesson parts</label>
-                                                    <select value={lessonSettings.courseLength} onChange={e => updateLessonSetting('courseLength', e.target.value)}>
-                                                        <option value="Short">3</option>
-                                                        <option value="Medium">5</option>
-                                                        <option value="Long">8</option>
-                                                    </select>
-                                                </div>
-                                                <div className="learn-setting-row">
-                                                    <label>Tone</label>
-                                                    <select value={lessonSettings.tone ?? 'Formal'} onChange={e => updateLessonSetting('tone', e.target.value)}>
-                                                        <option value="Casual">Casual</option>
-                                                        <option value="Formal">Formal</option>
-                                                    </select>
-                                                </div>
-                                                <button type="button" className={`learn-content-types-toggle ${showContentTypes ? 'open' : ''}`} onClick={() => setShowContentTypes(!showContentTypes)}>
-                                                    <label>Content types</label>
-                                                    <svg width="12" height="12" viewBox="0 0 12 12" className="learn-chevron"><polyline points="3 4.5 6 7.5 9 4.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
-                                                </button>
-                                                {showContentTypes && (
                                                 <div className="learn-content-types">
                                                 <div className="learn-setting-row">
                                                     <label>Quiz questions</label>
@@ -1101,7 +1032,6 @@ const BaseLayout = () => {
                                                 </div>
                                                 */}
                                                 </div>
-                                                )}
                                             </div>
                                         )}
                                 </div>}

@@ -94,37 +94,6 @@ const CONCEPTS_RULE = `Include a top-level "concepts" array listing 3-8 specific
 const sectionSchemaExamples = () => `{ "type": "content", "title": "...", "body": "..." }, { "type": "image", "title": "...", "search_query": "...", "source_hint": "wikimedia|nasa|met", "alt": "...", "url": null, "caption": null }, { "type": "video", "search_query": "...", "title": "...", "alt": "...", "videoId": null }, { "type": "quiz", "question_bank": [{"question":"...","options":["...","...","...","..."],"correct":0,"explanation":"...","concepts":["..."]},{"question":"...","options":["...","...","...","..."],"correct":0,"explanation":"...","concepts":["..."]},{"question":"...","options":["...","...","...","..."],"correct":0,"explanation":"...","concepts":["..."]}] }`;
 
 // ============================================================
-// Shared helpers
-// ============================================================
-
-// Shuffle quiz options so the correct answer isn't always in the same position
-const shuffleQuizOptions = (lesson) => {
-    const shuffle = (sections) => {
-        if (!Array.isArray(sections)) return;
-        for (const s of sections) {
-            if (s.type === 'quiz' && Array.isArray(s.options) && s.options.length > 0) {
-                const correctIdx = Number(s.correct);
-                if (isNaN(correctIdx) || correctIdx < 0 || correctIdx >= s.options.length) continue;
-                const correctText = s.options[correctIdx];
-                for (let i = s.options.length - 1; i > 0; i--) {
-                    const j = Math.floor(Math.random() * (i + 1));
-                    [s.options[i], s.options[j]] = [s.options[j], s.options[i]];
-                }
-                s.correct = s.options.indexOf(correctText);
-            }
-        }
-    };
-    if (lesson.sections) shuffle(lesson.sections);
-    if (lesson.parts) {
-        for (const part of Object.values(lesson.parts)) {
-            if (part.sections) shuffle(part.sections);
-        }
-    }
-    if (lesson.final_test?.sections) shuffle(lesson.final_test.sections);
-    return lesson;
-};
-
-// ============================================================
 // Concept mastery helpers
 // ============================================================
 
@@ -137,7 +106,6 @@ const feedImagesDir = path.join(__dirname, '..', 'media', 'feed_images');
 const fetchSubjectPhoto = async (query) => {
     try {
         const queryLower = query.toLowerCase();
-
         // 1. Search Wikipedia for articles matching the subject
         const searchParams = new URLSearchParams({
             action: 'query', list: 'search', srsearch: query, srlimit: '5',
@@ -147,7 +115,6 @@ const fetchSubjectPhoto = async (query) => {
         if (!searchResp.ok) { console.log(`[subject-photo] Wikipedia search failed: ${searchResp.status}`); return null; }
         const articles = (await searchResp.json())?.query?.search || [];
         if (!articles.length) { console.log(`[subject-photo] No Wikipedia articles for "${query}"`); return null; }
-
         // 2. Filter to articles whose title is relevant to the query
         const relevant = articles.filter(a => {
             const tLower = a.title.toLowerCase();
@@ -156,7 +123,6 @@ const fetchSubjectPhoto = async (query) => {
         });
         const candidates = relevant.length ? relevant : [articles[0]];
         console.log(`[subject-photo] Candidates: ${candidates.map(a => a.title).join(', ')}`);
-
         // 3. Get lead images — try each candidate individually until one has a thumbnail
         let imageUrl = null;
         for (const candidate of candidates.slice(0, 3)) {
@@ -174,7 +140,6 @@ const fetchSubjectPhoto = async (query) => {
                 break;
             }
         }
-
         // 4. Fallback: Openverse/Wikimedia with relevance filtering
         if (!imageUrl) {
             console.log(`[subject-photo] No Wikipedia thumbnails, trying Openverse`);
@@ -195,7 +160,6 @@ const fetchSubjectPhoto = async (query) => {
             }
         }
         if (!imageUrl) { console.log(`[subject-photo] No image found for "${query}"`); return null; }
-
         // 5. Download the image
         const dlResp = await fetch(imageUrl);
         if (!dlResp.ok) { console.log(`[subject-photo] Download failed: ${dlResp.status} for ${imageUrl}`); return null; }
@@ -207,7 +171,6 @@ const fetchSubjectPhoto = async (query) => {
         }
         const ext = contentType.includes('png') ? '.png' : contentType.includes('webp') ? '.webp' : '.jpg';
         const fileName = `feed-image-${v4()}${ext}`;
-
         // 6. Save to S3 or local
         if (process.env.NODE_ENV === 'production') {
             const s3Key = `feed-images/${fileName}`;
@@ -239,7 +202,6 @@ const resolveTopicForLesson = async (prompt, userId, viewerId, hasMembership) =>
     const log = (step) => console.log(`[resolve] ${step}`);
     const promptLower = prompt.toLowerCase().trim();
     log(`START prompt="${prompt.slice(0, 60)}"`);
-
     // 1. Get all public subjects + any private ones the user follows
     const followedRows = await Followers.findAll({
         where: { follower_id: viewerId },
@@ -247,7 +209,6 @@ const resolveTopicForLesson = async (prompt, userId, viewerId, hasMembership) =>
         raw: true
     });
     const followedFeedIds = new Set(followedRows.map(r => r.feed_id));
-
     const subjects = await Feeds.findAll({
         where: {
             is_group: true,
@@ -259,7 +220,6 @@ const resolveTopicForLesson = async (prompt, userId, viewerId, hasMembership) =>
         attributes: ['feed_id', 'feed_name', 'description'],
         raw: true
     });
-
     // 2. For each subject, get its topics
     const subjectFeedIds = subjects.map(s => s.feed_id);
     let allTopics = [];
@@ -271,7 +231,6 @@ const resolveTopicForLesson = async (prompt, userId, viewerId, hasMembership) =>
         });
     }
     log(`Found ${subjects.length} subjects, ${allTopics.length} topics (${followedFeedIds.size} followed)`);
-
     // Helper: auto-follow a subject if not already following
     const ensureFollowing = async (feedId) => {
         if (followedFeedIds.has(feedId)) return;
@@ -282,11 +241,9 @@ const resolveTopicForLesson = async (prompt, userId, viewerId, hasMembership) =>
         await Feeds.increment('follower_count', { by: 1, where: { feed_id: feedId } });
         log(`Auto-followed subject ${feedId}`);
     };
-
     // Helper: split into meaningful words (>= 3 chars, exclude common stop words)
     const STOP_WORDS = new Set(['the', 'and', 'for', 'are', 'but', 'not', 'you', 'all', 'can', 'her', 'was', 'one', 'our', 'out', 'how', 'its', 'about', 'into', 'from', 'with', 'this', 'that', 'have', 'been', 'they', 'their', 'what', 'when', 'will', 'each', 'make', 'like', 'long', 'look', 'many', 'some', 'than', 'them', 'then', 'over', 'such', 'take', 'only', 'come', 'could', 'after', 'other', 'which', 'these', 'most', 'also', 'made', 'just', 'more', 'very', 'much', 'different', 'types', 'type', 'kind', 'kinds', 'various', 'learn', 'learning', 'about', 'introduction', 'intro', 'basics', 'basic', 'guide', 'overview']);
     const meaningfulWords = (text) => text.toLowerCase().split(/\s+/).filter(w => w.length >= 3 && !STOP_WORDS.has(w));
-
     // 3. Try to match prompt against existing topics (strict string match)
     // Only match when ALL meaningful words in the topic appear in the prompt
     let bestMatch = null;
@@ -297,7 +254,6 @@ const resolveTopicForLesson = async (prompt, userId, viewerId, hasMembership) =>
         const topicContentWords = meaningfulWords(topicLower);
         if (topicContentWords.length === 0) continue;
         let score = 0;
-
         // Full phrase containment — topic name is entirely within the prompt or vice versa
         if (topicContentWords.length >= 2 && (promptLower.includes(topicLower) || topicLower.includes(promptLower))) {
             score = topicLower.length / Math.max(promptLower.length, topicLower.length);
@@ -314,7 +270,6 @@ const resolveTopicForLesson = async (prompt, userId, viewerId, hasMembership) =>
         }
     }
     if (bestMatch) log(`Topic match: "${bestMatch.channel_name}" (score=${bestScore.toFixed(2)})`);
-
     // 4. If no fast match, try matching against subject names
     // ALL meaningful subject words must appear in the prompt
     if (!bestMatch) {
@@ -329,7 +284,6 @@ const resolveTopicForLesson = async (prompt, userId, viewerId, hasMembership) =>
             }
         }
     }
-
     // 5. If still no match, use AI to classify — but only into genuinely matching subjects
     if (!bestMatch && subjects.length > 0) {
         log('No string match — calling AI classifier');
@@ -373,9 +327,7 @@ Return JSON: {"subject":"exact subject name or new","topic":"exact topic name or
             console.error('[resolve] AI classify failed:', err.message);
         }
     }
-
     if (!bestMatch) log('No match found in existing subjects/topics');
-
     // 6. If matched a topic, check for existing lesson (duplicate detection)
     if (bestMatch?.channel_id) {
         const existing = await findExistingLesson(prompt, bestMatch.channel_id);
@@ -384,7 +336,6 @@ Return JSON: {"subject":"exact subject name or new","topic":"exact topic name or
             log(`RESULT: existing lesson ${existing.post_id} in topic "${bestMatch.channel_name}"`);
             return { existing_post_id: existing.post_id, feed_id: bestMatch.feed_id, channel_id: bestMatch.channel_id };
         }
-
         // Check for matching graph node
         const subject = subjects.find(s => s.feed_id === bestMatch.feed_id);
         const graph = await KnowledgeGraphs.findOne({ where: { feed_id: bestMatch.feed_id }, attributes: ['graph_id'] });
@@ -405,7 +356,6 @@ Return JSON: {"subject":"exact subject name or new","topic":"exact topic name or
                 log(`Matched graph node "${match.title}" (no lesson yet)`);
             }
         }
-
         await ensureFollowing(bestMatch.feed_id);
         log(`RESULT: generate in topic "${bestMatch.channel_name}" (subject="${subject?.feed_name}")${node_id ? ` node=${node_id}` : ''}`);
         return {
@@ -414,7 +364,6 @@ Return JSON: {"subject":"exact subject name or new","topic":"exact topic name or
             node_id, is_subject: true
         };
     }
-
     // 7. If matched a subject but needs a new topic
     if (bestMatch?.needsTopicResolution) {
         const topicName = (bestMatch.suggestedTopic && bestMatch.suggestedTopic !== 'new')
@@ -504,7 +453,6 @@ Rules:
             is_subject: true, created: 'topic'
         };
     }
-
     // 8. No match at all — create a new subject with a full set of topics
     try {
         log('Creating new subject via AI classification');
@@ -525,7 +473,6 @@ Rules:
         if (!topicNames.some(t => t.toLowerCase() === promptTopic.toLowerCase())) {
             topicNames.push(promptTopic);
         }
-
         const newFeedId = v4();
         await Feeds.create({
             feed_id: newFeedId, feed_name: feedName, follower_count: 1,
@@ -581,7 +528,6 @@ Rules:
         } catch (err) {
             console.error(`[resolve] Photo fetch failed for "${feedName}":`, err.message);
         }
-
         // Find the best-matching node in the subject graph for the lesson (prefer prompt topic's nodes)
         let matchedNodeId = null;
         if (promptGraphResult?.graph_id) {
@@ -617,7 +563,6 @@ Rules:
                 console.error(`[resolve] Node matching failed:`, err.message);
             }
         }
-
         log(`RESULT: created subject "${feedName}" with ${topicChannels.length} topics, lesson in "${promptChannel?.channel_name}"`);
         return {
             feed_id: newFeedId, channel_id: promptChannel?.channel_id,
@@ -805,7 +750,6 @@ const extractAndStoreConceptsBackground = (postId, lessonContent, channelId) => 
                 });
             }
             console.log(`[concepts] ${concepts.length} stored for ${postId}: ${concepts.slice(0, 4).join(', ')}${concepts.length > 4 ? '...' : ''}`);
-
             // Match concepts to knowledge graph nodes in the subject
             if (channelId) {
                 const ch = await FeedChannels.findByPk(channelId, { attributes: ['feed_id'] });
@@ -829,7 +773,6 @@ const extractAndStoreConceptsBackground = (postId, lessonContent, channelId) => 
                     if (linked) console.log(`[concepts] Linked ${linked}/${Object.keys(conceptIdMap).length} to graph nodes for ${postId}`);
                 }
             }
-
             // Store content sections in lesson_sections for fast retrieval
             const allSections = [];
             if (lessonContent.sections) {
@@ -899,7 +842,6 @@ const updateConceptMastery = async (userId, postId, score, total, questionResult
     try {
         if (!total || total <= 0) return;
         const now = new Date();
-
         // If we have per-question concept results, use them for targeted updates
         if (Array.isArray(questionResults) && questionResults.length > 0) {
             // Build per-concept score: { conceptSlug: { correct: N, total: N } }
@@ -913,7 +855,6 @@ const updateConceptMastery = async (userId, postId, score, total, questionResult
                     if (qr.correct) conceptScores[slug].correct += 1;
                 }
             }
-
             // Look up concept_id by slug
             const slugs = Object.keys(conceptScores);
             if (!slugs.length) return;
@@ -924,7 +865,6 @@ const updateConceptMastery = async (userId, postId, score, total, questionResult
             });
             const slugToId = {};
             for (const c of conceptRows) slugToId[c.slug] = c.concept_id;
-
             let updated = 0;
             for (const [slug, scores] of Object.entries(conceptScores)) {
                 const conceptId = slugToId[slug];
@@ -956,7 +896,6 @@ const updateConceptMastery = async (userId, postId, score, total, questionResult
             console.log(`[mastery] Updated ${updated} concepts for user ${userId}`);
             return;
         }
-
         // Fallback: flat score applied to all lesson concepts
         const rawMastery = score / total;
         const lessonConcepts = await LessonConcepts.findAll({
@@ -1159,7 +1098,6 @@ const generateDiagramSectionsBackground = (postId, lessonTitle) => {
         try {
             const post = await Posts.findByPk(postId, { attributes: ['lesson_content'] });
             if (!post?.lesson_content?._diagram_pending) return;
-
             const lc = post.lesson_content;
             const tasks = [];
             if (lc.sections) {
@@ -1170,7 +1108,6 @@ const generateDiagramSectionsBackground = (postId, lessonTitle) => {
                     (lc.parts[key]?.sections || []).forEach((s, i) => { if (s.type === 'diagram' && !s.html && !s.url) tasks.push({ loc: 'parts', partKey: key, index: i, section: s }); });
                 }
             }
-
             for (const task of tasks) {
                 try {
                     const html = await generateSingleDiagramHtml(task.section, lessonTitle);
@@ -1210,7 +1147,6 @@ const generateInteractiveSectionsBackground = (postId, lessonTitle) => {
         try {
             const post = await Posts.findByPk(postId, { attributes: ['lesson_content'] });
             if (!post?.lesson_content?._interactive_pending) return;
-
             // Collect all interactive sections that need HTML
             const lc = post.lesson_content;
             const tasks = [];
@@ -1222,7 +1158,6 @@ const generateInteractiveSectionsBackground = (postId, lessonTitle) => {
                     (lc.parts[key]?.sections || []).forEach((s, i) => { if (s.type === 'interactive' && !s.html) tasks.push({ loc: 'parts', partKey: key, index: i, section: s }); });
                 }
             }
-
             for (const task of tasks) {
                 try {
                     const html = await generateSingleInteractiveHtml(task.section, lessonTitle);
@@ -1276,7 +1211,6 @@ No other section types allowed. No content sections. All questions must ONLY ref
 ${NO_EMOJI_RULE}`;
             const userPrompt = `Final test for the course "${courseTitle}". ${questionCount} questions covering all parts of the course.
 {"title":"Final Test","sections":[<${questionCount} ${finalTestType} questions>]}`;
-
             const tokenBudget = questionCount * 450 + 300; // 3 questions per bank × ~150 tokens each
             const completion = await grok.chat.completions.create({
                 model: 'grok-4-1-fast-non-reasoning',
@@ -1286,7 +1220,6 @@ ${NO_EMOJI_RULE}`;
             });
             const parsed = JSON.parse(safeJsonRepair(completion.choices[0].message.content.trim(), 'final_test'));
             if (!parsed?.sections?.length) throw new Error('Empty final test returned');
-
             const cur = await Posts.findByPk(postId, { attributes: ['lesson_content'] });
             if (!cur) return;
             const content = { ...cur.lesson_content, final_test: parsed };
@@ -1330,7 +1263,6 @@ const fetchWikipediaLeadImage = async (query) => {
             const searchData = await searchResp.json();
             const titles = (searchData?.query?.search || []).map(r => r.title);
             if (!titles.length) continue;
-
             // Get the lead image (thumbnail) for the top articles
             const imgParams = new URLSearchParams({
                 action: 'query', titles: titles.slice(0, 3).join('|'),
@@ -1342,7 +1274,6 @@ const fetchWikipediaLeadImage = async (query) => {
             const imgData = await imgResp.json();
             const pages = Object.values(imgData?.query?.pages || {}).filter(p => p.thumbnail?.source);
             if (!pages.length) continue;
-
             const page = pages[0];
             console.log(`[fetchWikipediaLeadImage] "${page.title}": ${page.thumbnail.source}`);
             return {
@@ -1399,10 +1330,8 @@ const fetchOpenverseImage = async (query) => {
     // Wikipedia lead images are editorially chosen to represent the subject — most reliable
     const wikiLead = await fetchWikipediaLeadImage(query);
     if (wikiLead) return wikiLead;
-
     const { queries, scoreWords } = buildQueries(query);
     if (!scoreWords.length) return null;
-
     for (const q of queries) {
         const wikiItem = await searchOpenverse(q, scoreWords, { source: 'wikimedia' });
         if (wikiItem) {
@@ -1417,7 +1346,6 @@ const fetchOpenverseImage = async (query) => {
             return toImageResult(item, query);
         }
     }
-
     console.log(`[fetchOpenverseImage] no relevant result for "${query}"`);
     return null;
 };
@@ -1443,12 +1371,10 @@ const fetchNASAImage = async (query) => {
             };
         } catch (err) { console.error('[fetchNASAImage] error:', err.message); return null; }
     };
-
     const words = query.trim().split(/\s+/);
     const queries = [query];
     if (words.length > 3) queries.push(words.slice(0, 3).join(' '));
     if (words.length > 2) queries.push(words.slice(0, 2).join(' '));
-
     for (const q of queries) {
         const result = await tryQuery(q);
         if (result) return result;
@@ -1483,10 +1409,8 @@ const fetchMetImage = async (query) => {
 const fetchVisualizationImage = async (query) => {
     const wikiLead = await fetchWikipediaLeadImage(query);
     if (wikiLead) return wikiLead;
-
     const { queries, scoreWords } = buildQueries(query);
     if (!scoreWords.length) return null;
-
     for (const q of queries) {
         const illus = await searchOpenverse(q, scoreWords, { source: 'wikimedia', category: 'illustration' });
         if (illus) {
@@ -1499,7 +1423,6 @@ const fetchVisualizationImage = async (query) => {
             return toImageResult(wiki, query, 'Wikimedia Commons');
         }
     }
-
     console.log(`[fetchVizImage] no relevant result for "${query}"`);
     return null;
 };
@@ -1509,7 +1432,6 @@ const IMAGE_FETCHERS = { nasa: fetchNASAImage, met: fetchMetImage, wikimedia: fe
 /** Resolve all image and video sections in parallel. Interactive HTML is generated separately in the background. */
 const resolveAllSections = async (sections, lessonTitle) => {
     if (!Array.isArray(sections) || sections.length === 0) return sections;
-
     const results = await Promise.all(sections.map(async (section) => {
         if (section.type === 'chart' || section.type === 'diagram') {
             const cleanTitle = section.title.replace(/\([\d\s–-]+\)/g, '').replace(/[^\w\s]/g, ' ').replace(/\s+/g, ' ').trim();
@@ -1573,12 +1495,10 @@ const resolveSourcesWithSearch = async (topic) => {
         });
         if (!resp.ok) throw new Error(`${resp.status} ${await resp.text()}`);
         const data = await resp.json();
-
         // Response structure: output[n].content[n] where type === 'output_text'
         const allContent = (data.output || []).flatMap(o => o.content || []);
         const textItem = allContent.find(c => c.type === 'output_text');
         const text = textItem?.text?.trim();
-
         // Annotations contain url_citation entries: { type: 'url_citation', url, start_index, end_index, title (citation number) }
         // title is just "1","2" etc — extract real titles from inline markdown links [[N]](url) in text
         const annotations = allContent.flatMap(c => c.annotations || []).filter(c => c?.type === 'url_citation' && c.url?.startsWith('http'));
@@ -1590,7 +1510,6 @@ const resolveSourcesWithSearch = async (topic) => {
                 return { title, url: c.url };
             });
         }
-
         // Fall back to parsing the model's JSON text response
         if (!text) return null;
         const cleaned = text.replace(/^```json?\s*/i, '').replace(/\s*```$/i, '').trim();
@@ -1611,7 +1530,6 @@ const resolveSourcesBackground = (postId, lessonTitle, isCourse) => {
             const post = await Posts.findByPk(postId, { attributes: ['lesson_content'] });
             if (!post?.lesson_content) return;
             const lc = post.lesson_content;
-
             if (!isCourse) {
                 const sources = await resolveSourcesWithSearch(lessonTitle);
                 if (!sources) return;
@@ -1827,7 +1745,6 @@ const callGrokStreaming = async (systemPrompt, userPrompt, hasMembership, imageA
     const tokens = maxTokensOverride || (hasMembership ? 16384 : 8192);
     const model = modelOverride || 'grok-4-1-fast-non-reasoning';
     console.log(`[grok] ${model} streaming (${tokens} tokens)`);
-
     let stream;
     try {
         stream = await grok.chat.completions.create({
@@ -1845,14 +1762,12 @@ const callGrokStreaming = async (systemPrompt, userPrompt, hasMembership, imageA
             stream: true
         });
     }
-
     let fullText = '';
     let streamDone = false;
     let resolveFirstPart;
     let firstPartResolved = false;
     const firstPartPromise = new Promise(resolve => { resolveFirstPart = resolve; });
     let usage = null;
-
     const completePromise = (async () => {
         for await (const chunk of stream) {
             const delta = chunk.choices?.[0]?.delta?.content;
@@ -1876,7 +1791,6 @@ const callGrokStreaming = async (systemPrompt, userPrompt, hasMembership, imageA
         }
         return { parsed, usage };
     })();
-
     return {
         firstPartPromise,
         completePromise,
@@ -1893,22 +1807,20 @@ router.post('/generate_lesson', authenticateCheck, fileUpload.single('attachment
     try {
         const startTime = Date.now();
         const log = (step) => console.log(`[generate_lesson] ${step} — ${Date.now() - startTime}ms`);
-
         // Handle both JSON and multipart form data (booleans come as strings via FormData)
         const raw = req.body;
-        const isCourseRequest = !!raw.courseLength;
-        const timeoutMs = isCourseRequest ? 300000 : 120000;
+        const timeoutMs = 300000;
         var timeout = setTimeout(() => {
             if (!res.headersSent) {
                 res.status(408).json({ success: false, error: 'Request timeout' });
             }
         }, timeoutMs);
         const prompt = raw.prompt;
-        const difficulty = raw.difficulty || 'Intermediate';
-        const tone = raw.tone || 'Formal';
-        const lessonLength = raw.lessonLength || 'Medium';
-        const sectionLength = raw.sectionLength || 'Medium';
-        const courseLength = raw.courseLength || (raw.graphNodeId ? 'Medium' : null);
+        const difficulty = 'Advanced';
+        const tone = 'Formal';
+        const lessonLength = 'Long';
+        const sectionLength = 'Long';
+        const courseLength = 'Medium';
         const feed_id = raw.feed_id;
         const channel_id = raw.channel_id;
         const graphNodeId = raw.graphNodeId || null;
@@ -1921,7 +1833,6 @@ router.post('/generate_lesson', authenticateCheck, fileUpload.single('attachment
         const includeCharts = true;
         const includeVideo = true;
         const includeInteractive = false; // temporarily disabled
-
         // Extract content from attached file (PDF or image)
         let attachmentContext = '';
         let attachmentType = '';
@@ -1947,9 +1858,7 @@ router.post('/generate_lesson', authenticateCheck, fileUpload.single('attachment
                 log(`Image attached: ${req.file.originalname} (${(req.file.buffer.length / 1024).toFixed(0)}KB)`);
             }
         }
-
         log(`START "${prompt?.slice(0, 60)}"${attachmentType ? ` +${attachmentType}` : ''}`);
-
         if (!prompt || !prompt.trim()) {
             clearTimeout(timeout);
             return res.status(400).json({ success: false, error: 'Prompt is required' });
@@ -1960,7 +1869,6 @@ router.post('/generate_lesson', authenticateCheck, fileUpload.single('attachment
             clearTimeout(timeout);
             return res.status(401).json({ success: false, error: 'Not authenticated' });
         }
-
         // If coming from a knowledge graph node, resolve directly from the node
         let effectiveFeedId, effectiveChannelId, matchedNodeId, isSubject;
         if (graphNodeId && graphId) {
@@ -2004,11 +1912,9 @@ router.post('/generate_lesson', authenticateCheck, fileUpload.single('attachment
             return res.status(400).json({ success: false, error: 'Could not determine where to place this lesson' });
         }
         const paragraphLength = SECTION_LENGTH_MAP[sectionLength] || '2-3 paragraphs';
-
         const isCourse = !!courseLength;
         const partCount = isCourse ? (COURSE_LENGTH_MAP[courseLength] || 5) : 0;
         const sectionCount = isCourse ? (LESSON_LENGTH_MAP[lessonLength] || 5) : (LESSON_LENGTH_MAP[lessonLength] || 5);
-
         let quizWrittenRule = '';
         if (includeQuiz && includeWritten) {
             quizWrittenRule = `- Every content section MUST be followed by at least one quiz or written question — no content section should appear without a question after it. Mix quizzes and written questions throughout`;
@@ -2025,7 +1931,6 @@ router.post('/generate_lesson', authenticateCheck, fileUpload.single('attachment
         if (!includeCharts) quizWrittenRule += '\n- Do NOT include any chart or diagram sections';
         if (!includeVideo) quizWrittenRule += '\n- Do NOT include any video sections';
         if (!includeInteractive) quizWrittenRule += '\n- Do NOT include any interactive sections';
-
         // Build filtered section types and visual mix docs
         let sectionTypesDoc = SECTION_TYPES_DOC;
         let visualMixDoc = VISUAL_MIX_DOC;
@@ -2050,7 +1955,6 @@ router.post('/generate_lesson', authenticateCheck, fileUpload.single('attachment
         }
         sectionTypesDoc = sectionTypesDoc.replace(/\n{2,}/g, '\n').trim();
         visualMixDoc = visualMixDoc.replace(/\s{2,}/g, ' ').trim();
-
         // For PDFs: inject extracted text into system prompt
         // For images: send directly to Grok via vision API (no text injection needed, but add instruction)
         const imagePayload = attachmentType === 'image' ? { base64: attachmentBase64, mime: attachmentMime } : null;
@@ -2060,7 +1964,6 @@ router.post('/generate_lesson', authenticateCheck, fileUpload.single('attachment
         } else if (attachmentType === 'image') {
             attachmentInstruction = `\n\nCRITICAL — ATTACHED IMAGE:\nThe user has attached an image as reference material. You MUST carefully analyze the image and use its content (text, diagrams, data, visuals) as the PRIMARY source for the lesson. The lesson should directly teach the material shown in the image — do not ignore it or generate generic content.`;
         }
-
         // Pre-compute disabled types set (needed for both streaming and non-streaming paths)
         const disabledTypes = new Set();
         if (!includeImages) disabledTypes.add('image');
@@ -2068,7 +1971,6 @@ router.post('/generate_lesson', authenticateCheck, fileUpload.single('attachment
         if (!includeVideo) disabledTypes.add('video');
         if (!includeInteractive) disabledTypes.add('interactive');
         const filterSections = (sections) => sections ? sections.filter(s => !disabledTypes.has(s.type)) : sections;
-
         // Enforce max 1 of a given type across the whole lesson/course
         const capSectionType = (lessonObj, type) => {
             let found = false;
@@ -2125,10 +2027,8 @@ router.post('/generate_lesson', authenticateCheck, fileUpload.single('attachment
             }
             return lessonObj;
         };
-
         let lesson;
         let completion;
-
         if (isCourse) {
             log(`Course: ${partCount} parts, ${sectionCount} sections/part`);
 
@@ -2152,24 +2052,19 @@ You MUST follow the exact structure in the user message — do not add or remove
             const outlineKeys = Array.from({ length: partCount }, (_, i) => `{"part_number":${i + 1},"title":"..."}`).join(',');
             const userPrompt = `Course: "${prompt}"
 {"title":"...","outline":[${outlineKeys}],"parts":{${partKeys}},"concepts":["specific concept 1","specific concept 2","..."]}`;
-
             const courseTokenBudget = estimateTokenBudget(sectionCount, sectionLength, partCount);
             const courseModel = 'grok-4-1-fast-non-reasoning';
             log(`Calling Grok (streaming, ${courseTokenBudget} tokens)`);
-
             const streamRef = await callGrokStreaming(systemPrompt, userPrompt, hasMembership, imagePayload, courseTokenBudget, courseModel);
             const firstResult = await streamRef.firstPartPromise;
-
             if (firstResult.type === 'partial') {
                 // ── Early response: return part 1 immediately ──
                 const { title, outline, part1 } = firstResult.data;
                 log(`Part 1 ready: "${title}"`);
-
                 // Resolve media for part 1 only
                 part1.sections = await resolveAllSections(part1.sections, title);
                 if (disabledTypes.size > 0) part1.sections = filterSections(part1.sections);
                 fixFirstSection({ parts: { "1": part1 } });
-
                 const partialLesson = {
                     title,
                     is_course: true,
@@ -2183,9 +2078,7 @@ You MUST follow the exact structure in the user message — do not add or remove
                     includeQuiz, includeWritten, includeImages, includeCharts, includeVideo, includeInteractive,
                     ...(hasMembership ? { audio_auto_generated: true } : {})
                 };
-
                 clearTimeout(timeout);
-
                 // Build HTML from part 1
                 const htmlParts = [`<h1>${title || 'Course'}</h1>`];
                 for (const section of (part1.sections || [])) {
@@ -2199,7 +2092,6 @@ You MUST follow the exact structure in the user message — do not add or remove
                     }
                 }
                 const finalHtml = htmlParts.join('\n');
-
                 const htmlFileName = GenerateFileName({ originalname: 'post.html' }, 'post');
                 let contentUrl;
                 const [, textBody] = await Promise.all([
@@ -2216,7 +2108,6 @@ You MUST follow the exact structure in the user message — do not add or remove
                     })(),
                     contentAnalyser.extractTextBody(finalHtml)
                 ]);
-
                 const postId = v4();
                 const [,, feedRecord, channelRecord] = await Promise.all([
                     Posts.create({
@@ -2241,7 +2132,6 @@ You MUST follow the exact structure in the user message — do not add or remove
                     Feeds.findByPk(effectiveFeedId, { attributes: ['feed_name', 'feed_photo', 'is_group'] }),
                     FeedChannels.findByPk(effectiveChannelId, { attributes: ['channel_name'] })
                 ]);
-
                 log(`Response sent (part 1)`);
                 res.status(201).json({
                     success: true,
@@ -2252,19 +2142,16 @@ You MUST follow the exact structure in the user message — do not add or remove
                     channel_name: channelRecord?.channel_name,
                     is_subject: feedRecord?.is_group || false
                 });
-
                 // Update graph node progress if from knowledge graph
                 if (graphNodeId) {
                     await KnowledgeNodes.update({ post_id: postId, is_generating: false }, { where: { node_id: graphNodeId } });
                     await UserNodeProgress.upsert({ progress_id: v4(), user_id: userId, node_id: graphNodeId, graph_id: graphId, status: 'in_progress' });
                 }
-
                 // ── Background: poll stream for each new part, resolve media, save to DB incrementally ──
                 const sessionData = { has_membership: req.session.has_membership, user_id: req.session.user_id };
                 (async () => {
                     try {
                         let lastProcessed = 1; // part 1 already sent
-
                         // Poll the streaming text for parts 2, 3, ... as they're generated
                         while (!streamRef.isDone() || tryExtractPart(streamRef.getText(), lastProcessed + 1)) {
                             const nextPart = tryExtractPart(streamRef.getText(), lastProcessed + 1);
@@ -2274,7 +2161,6 @@ You MUST follow the exact structure in the user message — do not add or remove
                                 nextPart.sections = await resolveAllSections(nextPart.sections, title);
                                 if (disabledTypes.size > 0) nextPart.sections = filterSections(nextPart.sections);
                                 fixFirstSection({ parts: { [String(lastProcessed)]: nextPart } });
-
                                 // Read current content, merge new part, write back with new reference
                                 // (Sequelize won't detect in-place JSONB mutations — must use class-level update with fresh object)
                                 const cur = await Posts.findByPk(postId, { attributes: ['lesson_content'] });
@@ -2285,14 +2171,11 @@ You MUST follow the exact structure in the user message — do not add or remove
                                 await new Promise(r => setTimeout(r, 500));
                             }
                         }
-
                         // Stream complete — handle final_test + any missed parts
                         const { parsed: fullParsed, usage } = await streamRef.completePromise;
                         log(`[bg] Stream fully complete, finalizing...`);
-
                         const cur = await Posts.findByPk(postId, { attributes: ['lesson_content'] });
                         const content = { ...cur.lesson_content, parts: { ...cur.lesson_content.parts } };
-
                         // Fill in any parts not yet processed (safety net)
                         for (const key of Object.keys(fullParsed.parts || {}).sort((a, b) => Number(a) - Number(b))) {
                             if (content.parts[key]) continue; // already saved
@@ -2301,17 +2184,14 @@ You MUST follow the exact structure in the user message — do not add or remove
                             fixFirstSection({ parts: { [key]: fullParsed.parts[key] } });
                             content.parts[key] = fullParsed.parts[key];
                         }
-
                         content.outline = fullParsed.outline || content.outline;
                         delete content._streaming;
                         content._final_test_pending = true;
-
                         // Enforce max 1 interactive and max 1 diagram across the whole course
                         capInteractiveSections(content);
                         capDiagramSections(content);
                         fixFirstSection(content);
                         fixTakeawaysOrder(content);
-
                         const courseHasInteractive = Object.values(content.parts || {}).some(p =>
                             (p?.sections || []).some(s => s.type === 'interactive')
                         );
@@ -2320,10 +2200,8 @@ You MUST follow the exact structure in the user message — do not add or remove
                             (p?.sections || []).some(s => s.type === 'diagram' && !s.html && !s.url)
                         );
                         if (courseHasDiagram) content._diagram_pending = true;
-
                         await Posts.update({ lesson_content: content }, { where: { post_id: postId } });
                         log(`[bg] Course complete`);
-
                         if (courseHasInteractive) {
                             generateInteractiveSectionsBackground(postId, content.title || '');
                         }
@@ -2331,11 +2209,9 @@ You MUST follow the exact structure in the user message — do not add or remove
                             generateDiagramSectionsBackground(postId, content.title || '');
                         }
                         generateFinalTestBackground(postId, title, partCount, includeQuiz, includeWritten, difficulty, paragraphLength, tone, sessionData.has_membership);
-
                         if (usage) {
                             await trackUsage({ usage: { prompt_tokens: usage.prompt_tokens, completion_tokens: usage.completion_tokens } }, sessionData);
                         }
-
                         if (sessionData.has_membership) {
                             generateLessonAudio(postId, content, content.title || '').catch(err =>
                                 console.error(`[lesson_audio_bg] Course audio failed for ${postId}:`, err.message)
@@ -2362,10 +2238,8 @@ You MUST follow the exact structure in the user message — do not add or remove
                         } catch {}
                     }
                 })();
-
                 return; // Early return — response already sent
             }
-
             // Fallback: stream finished before first part extracted — use full response
             log('Full response (no early extraction)');
             lesson = firstResult.data.parsed;
@@ -2403,7 +2277,6 @@ You MUST follow the exact structure in the user message — do not add or remove
         } else {
             const lessonModel = 'grok-4-1-fast-non-reasoning';
             log(`Flat lesson: ${sectionCount} sections`);
-
             const systemPrompt = `Generate educational JSON lessons. The JSON response MUST include a top-level "concepts" array — this is mandatory, not optional. ${difficulty} difficulty. Body: ${paragraphLength}, plain text, no markdown except Wikipedia links. ${quizWrittenRule}
 ${CONCEPTS_RULE}
 Stay strictly within the practical domain of the topic — teach only what is directly relevant and useful to the learner for that subject. Do not introduce technical depth (physics, engineering, theory) unless the topic explicitly requires it. Match the content to the real-world context of the subject.
@@ -2426,9 +2299,7 @@ further_learning: include 3-5 topics the learner could explore next to deepen or
             ({ parsed: lesson, completion } = await callGrok(systemPrompt, userPrompt, hasMembership, imagePayload, lessonTokenBudget, lessonModel));
             log(`Parsed: "${lesson.title}" (${lesson.sections?.length} sections, ${lesson.concepts?.length || 0} concepts)`);
         }
-
         clearTimeout(timeout);
-
         // Hard filter: remove any disabled section types that Grok may have generated anyway
         if (disabledTypes.size > 0) {
             if (lesson.sections) lesson.sections = filterSections(lesson.sections);
@@ -2443,7 +2314,6 @@ further_learning: include 3-5 topics the learner could explore next to deepen or
         capDiagramSections(lesson);
         fixFirstSection(lesson);
         fixTakeawaysOrder(lesson);
-
         // Build an HTML summary from lesson content (part 1 for courses, all sections for lessons)
         const sectionsForHtml = isCourse ? (lesson.parts?.["1"]?.sections || []) : (lesson.sections || []);
         const htmlParts = [`<h1>${lesson.title || (isCourse ? 'Course' : 'Lesson')}</h1>`];
@@ -2471,7 +2341,6 @@ further_learning: include 3-5 topics the learner could explore next to deepen or
             }
         }
         const finalHtml = htmlParts.join('\n');
-
         // Store HTML file + extract text in parallel
         const htmlFileName = GenerateFileName({ originalname: 'post.html' }, 'post');
         let contentUrl;
@@ -2533,13 +2402,11 @@ further_learning: include 3-5 topics the learner could explore next to deepen or
             title: lesson.title || (isCourse ? 'Untitled Course' : 'Untitled Lesson'),
             poster_id: viewerId
         });
-
         // Update graph node progress if from knowledge graph
         if (graphNodeId) {
             await KnowledgeNodes.update({ post_id: postId, is_generating: false }, { where: { node_id: graphNodeId } });
             await UserNodeProgress.upsert({ progress_id: v4(), user_id: userId, node_id: graphNodeId, graph_id: graphId, status: 'in_progress' });
         }
-
         if (hasInteractive) {
             generateInteractiveSectionsBackground(postId, lesson.title || '');
         }
@@ -2661,17 +2528,14 @@ router.post('/submit_final_test', authenticateCheck, async (req, res) => {
         const { postId, score, total, questionResults } = req.body;
         const userId = req.session.user_id;
         if (!userId) return res.status(401).json({ success: false, error: 'Not authenticated' });
-
         let progress = await CourseProgress.findOne({ where: { post_id: postId, user_id: userId } });
         if (!progress) {
             return res.status(404).json({ success: false, error: 'Progress not found' });
         }
-
         await progress.update({
             final_test_score: { score, total },
             is_completed: true
         });
-
         // Save to lesson_scores and update mastery
         if (score !== undefined && total) {
             const existing = await LessonScores.findOne({ where: { post_id: postId, user_id: userId } });
@@ -2684,7 +2548,6 @@ router.post('/submit_final_test', authenticateCheck, async (req, res) => {
                 console.error(`[submit_final_test] mastery update failed:`, err.message)
             );
         }
-
         // Auto-complete knowledge graph node if this lesson is linked to one
         const linkedNode = await KnowledgeNodes.findOne({ where: { post_id: postId } });
         if (linkedNode) {
@@ -2705,7 +2568,6 @@ router.post('/submit_final_test', authenticateCheck, async (req, res) => {
                 }
             }
         }
-
         // Record in lesson history
         await UserLessonHistory.create({
             history_id: v4(),
@@ -2715,7 +2577,6 @@ router.post('/submit_final_test', authenticateCheck, async (req, res) => {
             graph_id: linkedNode?.graph_id || null,
             action: 'completed'
         });
-
         res.json({ success: true, progress });
     } catch (error) {
         console.error(new Date().toISOString(), '/submit_final_test error:', error);
@@ -2729,7 +2590,6 @@ router.post('/assess_answer', authenticateCheck, higherLimiter, async (req, res)
         if (!question || !userAnswer?.trim()) {
             return res.status(400).json({ success: false, error: 'Question and answer are required' });
         }
-
         const completion = await grok.chat.completions.create({
             model: 'grok-4-1-fast-non-reasoning',
             max_tokens: 512,
@@ -2745,7 +2605,6 @@ router.post('/assess_answer', authenticateCheck, higherLimiter, async (req, res)
                 }
             ]
         });
-
         const reply = completion.choices[0].message.content.trim();
         let assessment;
         try {
@@ -2753,9 +2612,7 @@ router.post('/assess_answer', authenticateCheck, higherLimiter, async (req, res)
         } catch {
             return res.status(500).json({ success: false, error: 'Failed to parse assessment' });
         }
-
         await trackUsage(completion, req.session);
-
         res.json({ success: true, assessment });
     } catch (error) {
         console.error(new Date().toISOString(), '/assess_answer error:', error);
@@ -2775,7 +2632,6 @@ router.post('/submit_lesson_score', authenticateCheck, async (req, res) => {
         if (!postId || score === undefined || !total) {
             return res.status(400).json({ success: false, error: 'postId, score, and total are required' });
         }
-
         // Upsert lesson score
         const existing = await LessonScores.findOne({ where: { post_id: postId, user_id: userId } });
         if (existing) {
@@ -2790,12 +2646,10 @@ router.post('/submit_lesson_score', authenticateCheck, async (req, res) => {
                 completed_at: new Date()
             });
         }
-
         // Update concept mastery in background (non-blocking) — per-concept if available
         updateConceptMastery(userId, postId, score, total, questionResults).catch(err =>
             console.error(`[submit_lesson_score] mastery update failed:`, err.message)
         );
-
         res.json({ success: true });
     } catch (error) {
         console.error(new Date().toISOString(), '/submit_lesson_score error:', error);
@@ -2811,13 +2665,11 @@ router.get('/my_concept_mastery', authenticateCheck, async (req, res) => {
     try {
         const userId = req.session.user_id;
         if (!userId) return res.status(401).json({ success: false, error: 'Not authenticated' });
-
         const rows = await UserConceptMastery.findAll({
             where: { user_id: userId },
             include: [{ model: Concepts, as: 'concept', attributes: ['name', 'slug', 'channel_id'] }],
             raw: false
         });
-
         const mastery = rows.map(r => ({
             concept_id: r.concept_id,
             name: r.concept?.name || '',
@@ -2828,7 +2680,6 @@ router.get('/my_concept_mastery', authenticateCheck, async (req, res) => {
             attempts: r.attempts,
             last_tested_at: r.last_tested_at
         }));
-
         res.json({ success: true, mastery });
     } catch (error) {
         console.error(new Date().toISOString(), '/my_concept_mastery error:', error);
@@ -2869,14 +2720,12 @@ const generateAudioChunk = async (postId, suffix, text, title) => {
     });
     const script = narrationCompletion.choices[0].message.content.trim();
     console.log(`[generateLessonAudio] Narration script (${script.length} chars) for ${postId}${suffix}`);
-
     const ttsResponse = await openai.audio.speech.create({
         model: 'tts-1',
         voice: 'nova',
         input: script.slice(0, 4000)
     });
     const audioBuffer = Buffer.from(await ttsResponse.arrayBuffer());
-
     let audioUrl;
     const audioFileName = `audio_${postId}${suffix}.mp3`;
     if (process.env.NODE_ENV === 'production') {
@@ -2896,7 +2745,6 @@ const generateAudioChunk = async (postId, suffix, text, title) => {
 const generateLessonAudio = async (postId, lessonContent, title) => {
     try {
         const isCourse = !!lessonContent?.parts;
-
         if (isCourse) {
             const partKeys = Object.keys(lessonContent.parts).sort();
             for (const key of partKeys) {
@@ -2904,10 +2752,8 @@ const generateLessonAudio = async (postId, lessonContent, title) => {
                 if (!part?.sections) continue;
                 const text = extractPartText(part);
                 if (!text) { console.log(`[generateLessonAudio] No text for ${postId} part ${key}`); continue; }
-
                 const partTitle = part.title ? `${title} — Part ${key}: ${part.title}` : `${title} — Part ${key}`;
                 const { audioUrl, script } = await generateAudioChunk(postId, `_p${key}`, text, partTitle);
-
                 // Re-fetch and update just this part's audio
                 const latest = await Posts.findByPk(postId, { attributes: ['lesson_content'] });
                 if (latest) {
@@ -2922,9 +2768,7 @@ const generateLessonAudio = async (postId, lessonContent, title) => {
             // Flat lesson — single audio
             const rawText = extractLessonText(lessonContent);
             if (!rawText) { console.log(`[generateLessonAudio] No text for ${postId}`); return; }
-
             const { audioUrl, script } = await generateAudioChunk(postId, '', rawText, title);
-
             const latest = await Posts.findByPk(postId, { attributes: ['lesson_content'] });
             if (latest) {
                 await Posts.update(
@@ -2981,20 +2825,16 @@ router.post('/lesson_audio/:postId', authenticateCheck, standardLimiter, async (
         const viewerId = req.session.viewer_id;
         if (!viewerId) return res.status(401).json({ success: false, error: 'Not authenticated' });
         if (!req.session.has_membership) return res.status(403).json({ success: false, error: 'Membership required' });
-
         const post = await Posts.findByPk(postId, { attributes: ['post_id', 'lesson_content', 'title'] });
         if (!post) return res.status(404).json({ success: false, error: 'Post not found' });
-
         const lc = post.lesson_content;
         const isCourse = !!lc?.parts;
-
         // Check if audio already exists
         if (!isCourse && lc?.audio_url) return res.json({ success: true, audio_url: lc.audio_url });
         if (isCourse) {
             const allPartsHaveAudio = Object.values(lc.parts).every(p => p?.audio_url);
             if (allPartsHaveAudio) return res.json({ success: true, parts_audio: true });
         }
-
         // Mark as auto-generated so frontend knows to poll, then trigger in background
         const updatedLc = { ...lc, audio_auto_generated: true };
         await Posts.update({ lesson_content: updatedLc }, { where: { post_id: postId } });
@@ -3013,7 +2853,6 @@ const generateLessonFlashcards = async (postId, lessonContent, title) => {
     try {
         const rawText = extractLessonText(lessonContent);
         if (!rawText) { console.log(`[generateLessonFlashcards] No text for ${postId}`); return; }
-
         const completion = await grok.chat.completions.create({
             model: 'grok-4-1-fast-non-reasoning',
             max_tokens: 2048,
@@ -3029,7 +2868,6 @@ const generateLessonFlashcards = async (postId, lessonContent, title) => {
         const parsed = JSON.parse(safeJsonRepair(completion.choices[0].message.content.trim(), 'flashcards'));
         const flashcards = parsed.flashcards || [];
         if (!flashcards.length) { console.log(`[generateLessonFlashcards] No flashcards returned for ${postId}`); return; }
-
         const latest = await Posts.findByPk(postId, { attributes: ['lesson_content'] });
         if (latest) {
             await Posts.update(
@@ -3048,13 +2886,10 @@ router.post('/lesson_flashcards/:postId', authenticateCheck, standardLimiter, as
         const { postId } = req.params;
         if (!req.session.viewer_id) return res.status(401).json({ success: false, error: 'Not authenticated' });
         if (!req.session.has_membership) return res.status(403).json({ success: false, error: 'Membership required' });
-
         const post = await Posts.findByPk(postId, { attributes: ['post_id', 'lesson_content', 'title'] });
         if (!post) return res.status(404).json({ success: false, error: 'Post not found' });
-
         const lc = post.lesson_content;
         if (lc?.flashcards?.length) return res.json({ success: true, flashcards: lc.flashcards });
-
         generateLessonFlashcards(postId, lc, post.title || '').catch(err =>
             console.error(`[lesson_flashcards] Retry failed for ${postId}:`, err.message)
         );
@@ -3073,11 +2908,9 @@ router.post('/generate_review_lesson', authenticateCheck, fileUpload.none(), sta
     try {
         const startTime = Date.now();
         const log = (step) => console.log(`[generate_review_lesson] ${step} — ${Date.now() - startTime}ms`);
-
         const userId = req.session.user_id;
         const viewerId = req.session.viewer_id;
         if (!viewerId || !userId) return res.status(401).json({ success: false, error: 'Not authenticated' });
-
         const { feed_id, channel_id } = req.body;
         const effectiveFeedId = feed_id || viewerId;
         let effectiveChannelId = channel_id || null;
@@ -3086,39 +2919,29 @@ router.post('/generate_review_lesson', authenticateCheck, fileUpload.none(), sta
             const mainChannel = await FeedChannels.findOne({ where: { feed_id: effectiveFeedId, channel_name: 'Main' }, attributes: ['channel_id'] });
             effectiveChannelId = mainChannel?.channel_id || null;
         }
-
         const hasMembership = req.session.has_membership || false;
         const timeout = setTimeout(() => {
             if (!res.headersSent) res.status(408).json({ success: false, error: 'Request timeout' });
         }, 120000);
-
-        // Fetch user's lesson settings
-        const user = await Users.findByPk(userId, { attributes: ['lesson_settings'] });
-        const settings = user?.lesson_settings || {};
-        const difficulty = settings.difficulty || 'Intermediate';
-        const tone = settings.tone || 'Casual';
-        const sectionLength = settings.sectionLength || 'Medium';
-        const paragraphLength = SECTION_LENGTH_MAP[sectionLength] || '2-3 paragraphs';
+        const difficulty = 'Advanced';
+        const tone = 'Formal';
+        const paragraphLength = SECTION_LENGTH_MAP['Long'];
         const includeQuiz = settings.includeQuiz !== false;
         const includeWritten = settings.includeWritten !== false;
-
         // Fetch user mastery and identify weak/strong concepts
         const masteryRows = await UserConceptMastery.findAll({
             where: { user_id: userId },
             include: [{ model: Concepts, as: 'concept', attributes: ['name', 'channel_id'] }],
             raw: false
         });
-
         // Optionally filter by channel_id to scope to the current topic
         const relevantRows = effectiveChannelId
             ? masteryRows.filter(r => r.concept?.channel_id === effectiveChannelId || !r.concept?.channel_id)
             : masteryRows;
-
         if (!relevantRows.length) {
             clearTimeout(timeout);
             return res.status(400).json({ success: false, error: 'Not enough learning history to create a review. Complete some lessons first.' });
         }
-
         const weakConcepts = [];
         const strongConcepts = [];
         for (const row of relevantRows) {
@@ -3128,14 +2951,11 @@ router.post('/generate_review_lesson', authenticateCheck, fileUpload.none(), sta
             if (effective < 0.5) weakConcepts.push({ name, mastery: effective });
             else if (effective >= 0.8) strongConcepts.push({ name, mastery: effective });
         }
-
         if (!weakConcepts.length) {
             clearTimeout(timeout);
             return res.status(400).json({ success: false, error: 'No weak areas identified. Keep learning and check back later.' });
         }
-
         log(`Found ${weakConcepts.length} weak, ${strongConcepts.length} strong concepts`);
-
         // Find content sections covering weak concepts — use lesson_sections index first, fall back to post JSON
         const weakConceptNames = weakConcepts.map(c => c.name);
         const weakConceptRows = await Concepts.findAll({
@@ -3144,7 +2964,6 @@ router.post('/generate_review_lesson', authenticateCheck, fileUpload.none(), sta
             raw: true
         });
         const weakConceptIds = weakConceptRows.map(c => c.concept_id);
-
         let sourceSections = [];
         // Fast path: query lesson_sections directly by concept or channel
         if (weakConceptIds.length) {
@@ -3167,7 +2986,6 @@ router.post('/generate_review_lesson', authenticateCheck, fileUpload.none(), sta
                 }
             }
         }
-
         // Fallback: if no indexed sections found, parse post JSON (for older lessons not yet indexed)
         if (!sourceSections.length && weakConceptIds.length) {
             const lcRows = await LessonConcepts.findAll({
@@ -3195,20 +3013,15 @@ router.post('/generate_review_lesson', authenticateCheck, fileUpload.none(), sta
             }
         }
         log(`Found ${sourceSections.length} content sections`);
-
         // Pick the most relevant content sections (up to 5)
         const selectedContent = sourceSections.slice(0, 5);
-
         // Build quiz generation prompt — only generate quizzes, not content
         const weakList = weakConcepts.map(c => c.name).join(', ');
         const strongList = strongConcepts.length ? strongConcepts.map(c => c.name).join(', ') : 'none identified yet';
-
         const contentContext = selectedContent.map(s => `[From "${s.source_lesson}"] ${s.title}: ${s.body.slice(0, 500)}`).join('\n\n');
-
         let questionType = 'quiz';
         if (includeQuiz && includeWritten) questionType = 'quiz and written';
         else if (includeWritten) questionType = 'written';
-
         const questionCount = Math.max(4, selectedContent.length * 2);
         const systemPrompt = `Generate ${questionType} questions that test a student's understanding of specific concepts. The student has already studied the material — you are creating a practice session to reinforce weak areas.
 ${NO_EMOJI_RULE}
@@ -3239,12 +3052,10 @@ Generate ${questionCount} ${questionType} questions targeting the weak concepts.
         const quizParsed = JSON.parse(safeJsonRepair(quizCompletion.choices[0].message.content.trim(), 'review_quiz'));
         log(`Generated ${quizParsed.questions?.length || 0} questions`);
         clearTimeout(timeout);
-
         // Assemble the practice session: content from source lessons + new questions + takeaways
         const practiceSections = [];
         const questionsArr = quizParsed.questions || [];
         let qIdx = 0;
-
         // Interleave: content section → 1-2 questions, repeat
         for (const content of selectedContent) {
             practiceSections.push({
@@ -3263,7 +3074,6 @@ Generate ${questionCount} ${questionType} questions targeting the weak concepts.
         while (qIdx < questionsArr.length) {
             practiceSections.push(questionsArr[qIdx++]);
         }
-
         // Add takeaways
         practiceSections.push({
             type: 'takeaways',
@@ -3272,7 +3082,6 @@ Generate ${questionCount} ${questionType} questions targeting the weak concepts.
                 return `${c.name} — current mastery: ${pct}%`;
             })
         });
-
         const lesson = {
             title: quizParsed.title || `Practice: ${weakConcepts[0]?.name || 'Review'}`,
             is_review: true,
@@ -3291,7 +3100,6 @@ Generate ${questionCount} ${questionType} questions targeting the weak concepts.
             sections: practiceSections,
             sources: []
         };
-
         // Build HTML summary
         const htmlParts = [`<h1>${lesson.title}</h1>`];
         for (const section of practiceSections) {
@@ -3301,7 +3109,6 @@ Generate ${questionCount} ${questionType} questions targeting the weak concepts.
             }
         }
         const finalHtml = htmlParts.join('\n');
-
         const htmlFileName = GenerateFileName({ originalname: 'post.html' }, 'post');
         let contentUrl;
         const [, textBody] = await Promise.all([
@@ -3318,7 +3125,6 @@ Generate ${questionCount} ${questionType} questions targeting the weak concepts.
             })(),
             contentAnalyser.extractTextBody(finalHtml)
         ]);
-
         const postId = v4();
         const [,, feedRecord, channelRecord] = await Promise.all([
             Posts.create({
@@ -3345,14 +3151,12 @@ Generate ${questionCount} ${questionType} questions targeting the weak concepts.
             effectiveChannelId ? FeedChannels.findByPk(effectiveChannelId, { attributes: ['channel_name'] }) : null
         ]);
         log(`Post created: ${postId}`);
-
         res.status(201).json({
             success: true,
             post_id: postId,
             feed_name: feedRecord?.feed_name,
             channel_name: channelRecord?.channel_name
         });
-
         extractAndStoreConceptsBackground(postId, lesson, effectiveChannelId);
     } catch (error) {
         console.error(new Date().toISOString(), '/generate_review_lesson error:', error);
