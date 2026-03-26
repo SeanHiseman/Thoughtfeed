@@ -1832,7 +1832,8 @@ router.post('/generate_lesson', authenticateCheck, fileUpload.single('attachment
         const includeImages = true;
         const includeCharts = true;
         const includeVideo = true;
-        const includeInteractive = false; // temporarily disabled
+        //const includeInteractive = false; // temporarily disabled
+        const includeInteractive = true;
         // Extract content from attached file (PDF or image)
         let attachmentContext = '';
         let attachmentType = '';
@@ -1905,7 +1906,6 @@ router.post('/generate_lesson', authenticateCheck, fileUpload.single('attachment
             isSubject = resolved?.is_subject || false;
             log(`Target: feed=${effectiveFeedId} channel=${effectiveChannelId}${resolved?.created ? ` (new ${resolved.created})` : ''}${matchedNodeId ? ` node=${matchedNodeId}` : ''}`);
         }
-
         if (!effectiveFeedId || !effectiveChannelId) {
             clearTimeout(timeout);
             if (graphNodeId) await KnowledgeNodes.update({ is_generating: false }, { where: { node_id: graphNodeId } });

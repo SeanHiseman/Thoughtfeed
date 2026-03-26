@@ -67,6 +67,7 @@ const LessonsFeed = () => {
     const viewedPostsRef = useRef(new Set());
     const interactedPostsRef = useRef(new Set());
     const dismissQueueRef = useRef([]);
+    const bottomSentinelRefs = useRef([]);
 
     // Listen for lesson interactions (upvote, part complete, etc.)
     useEffect(() => {
@@ -131,36 +132,88 @@ const LessonsFeed = () => {
         return () => observer.disconnect();
     }, [posts.length]);
 
+    // IntersectionObserver for "fully viewed" detection (bottom of post reached)
+    const fullyViewedObserverRef = useRef(null);
+    useEffect(() => {
+        if (!scrollRef.current) return;
+        fullyViewedObserverRef.current = new IntersectionObserver((entries) => {
+            let maxFullyViewed = parseInt(localStorage.getItem('lessonsLastFullyViewedIndex') || '-1', 10);
+            entries.forEach(entry => {
+                if (entry.isIntersecting) {
+                    const idx = parseInt(entry.target.dataset.index, 10);
+                    if (!isNaN(idx) && idx > maxFullyViewed) maxFullyViewed = idx;
+                }
+            });
+            localStorage.setItem('lessonsLastFullyViewedIndex', String(maxFullyViewed));
+        }, { root: scrollRef.current, threshold: 1.0 });
+        return () => fullyViewedObserverRef.current?.disconnect();
+    }, []);
+
+    // Observe bottom sentinels for fully-viewed tracking
+    useEffect(() => {
+        if (!fullyViewedObserverRef.current) return;
+        const observer = fullyViewedObserverRef.current;
+        bottomSentinelRefs.current.forEach(el => { if (el) observer.observe(el); });
+        return () => observer.disconnect();
+    }, [posts.length]);
+
+    const wasAlreadyMounted = useRef(false);
+    const hasRestoredScroll = useRef(false);
+
     // Handle navigation from lesson creation
     useEffect(() => {
         if (location.state?.newLessonIndex === undefined) return;
         const insertIndex = location.state.newLessonIndex;
+        // Bump lessonsLastViewedIndex to account for shifted indices
+        const lastViewed = parseInt(localStorage.getItem('lessonsLastViewedIndex') || '-1', 10);
+        if (lastViewed >= insertIndex) {
+            localStorage.setItem('lessonsLastViewedIndex', String(lastViewed + 1));
+        }
         queryClient.setQueryData(['lessonsFeed'], () => {
             return JSON.parse(localStorage.getItem('lessonsFeedPosts') || '[]');
         });
-        localStorage.setItem('lessonsLastViewedIndex', String(insertIndex));
         newLessonRef.current = insertIndex;
         window.history.replaceState({}, '');
     }, [location.state, queryClient]);
 
-    // Scroll to newly inserted lesson after render
-    useEffect(() => {
-        if (newLessonRef.current !== null && itemRefs.current[newLessonRef.current]) {
-            itemRefs.current[newLessonRef.current].scrollIntoView({ behavior: 'smooth', block: 'start' });
-            newLessonRef.current = null;
-        }
-    }, [posts]);
+    // Scroll an element's top to the top of the scroll container
+    const scrollToElement = useCallback((el, behavior = 'instant') => {
+        const container = scrollRef.current;
+        if (!container || !el) return;
+        const containerRect = container.getBoundingClientRect();
+        const elRect = el.getBoundingClientRect();
+        const scrollOffset = elRect.top - containerRect.top + container.scrollTop;
+        container.scrollTo({ top: scrollOffset, behavior });
+    }, []);
 
-    // Restore scroll position on mount
-    const hasRestoredScroll = useRef(false);
+    // Scroll to newly inserted lesson or restore scroll position
     useEffect(() => {
-        if (hasRestoredScroll.current || !posts.length) return;
-        const savedIndex = parseInt(localStorage.getItem('lessonsLastViewedIndex') || '-1', 10);
-        if (savedIndex > 0 && itemRefs.current[savedIndex]) {
-            itemRefs.current[savedIndex].scrollIntoView({ block: 'start' });
+        if (!posts.length) return;
+        if (newLessonRef.current !== null) {
+            const idx = newLessonRef.current;
+            const el = itemRefs.current[idx];
+            if (el) {
+                // Double rAF ensures layout is fully complete before measuring
+                requestAnimationFrame(() => {
+                    requestAnimationFrame(() => {
+                        scrollToElement(el, 'smooth');
+                        newLessonRef.current = null;
+                    });
+                });
+            }
             hasRestoredScroll.current = true;
+            wasAlreadyMounted.current = true;
+            return;
         }
-    }, [posts]);
+        if (!hasRestoredScroll.current) {
+            const savedIndex = parseInt(localStorage.getItem('lessonsLastViewedIndex') || '-1', 10);
+            if (savedIndex > 0 && itemRefs.current[savedIndex]) {
+                scrollToElement(itemRefs.current[savedIndex]);
+            }
+            hasRestoredScroll.current = true;
+            wasAlreadyMounted.current = true;
+        }
+    }, [posts, scrollToElement]);
 
     const generatePractice = async () => {
         setPracticeLoading(true);
@@ -199,6 +252,7 @@ const LessonsFeed = () => {
                                         <ContentWidget post={post?.parentPost} showAsParent />
                                     )}
                                     <ContentWidget post={post} parent={post?.parentPost || null} />
+                                    <div ref={el => { bottomSentinelRefs.current[idx] = el; }} data-index={idx} aria-hidden="true" style={{ height: 1, marginTop: -1 }} />
                                 </div>
                             ) : null;
                         })}

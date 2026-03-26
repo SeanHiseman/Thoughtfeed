@@ -242,7 +242,7 @@ const BaseLayout = () => {
 					}
 				};
 				const cachedPosts = JSON.parse(localStorage.getItem('lessonsFeedPosts') || '[]');
-				const lastViewedIndex = parseInt(localStorage.getItem('lessonsLastViewedIndex') || '-1', 10);
+				const lastViewedIndex = parseInt(localStorage.getItem('lessonsLastFullyViewedIndex') || '-1', 10);
 				const insertIndex = Math.min(lastViewedIndex + 1, cachedPosts.length);
 				cachedPosts.splice(insertIndex, 0, newPost);
 				localStorage.setItem('lessonsFeedPosts', JSON.stringify(cachedPosts));
