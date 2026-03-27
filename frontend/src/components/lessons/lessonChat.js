@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { FaImage, FaPaperPlane, FaTimes } from 'react-icons/fa';
+import { FaImage, FaMicrophone, FaPaperPlane, FaStop, FaTimes } from 'react-icons/fa';
 import '../../css/lessonChat.css';
 
 // Parse assistant message into text and svg blocks
@@ -33,8 +33,12 @@ const LessonChat = ({ messages, setMessages, lessonTitle, sectionContent, sectio
     const [image, setImage] = useState(null);
     const [imagePreview, setImagePreview] = useState(null);
     const [streaming, setStreaming] = useState(false);
+    const [isRecording, setIsRecording] = useState(false);
+    const [isTranscribing, setIsTranscribing] = useState(false);
     const messagesContainerRef = useRef(null);
     const fileInputRef = useRef(null);
+    const mediaRecorderRef = useRef(null);
+    const audioChunksRef = useRef([]);
 
     useEffect(() => {
         const container = messagesContainerRef.current;
@@ -58,21 +62,19 @@ const LessonChat = ({ messages, setMessages, lessonTitle, sectionContent, sectio
         if (fileInputRef.current) fileInputRef.current.value = '';
     }, []);
 
-    const sendMessage = useCallback(async () => {
-        const text = input.trim();
-        if (!text || streaming) return;
+    const doSend = useCallback(async (text) => {
+        if (!text.trim() || streaming) return;
 
-        const userMsg = { role: 'user', content: text, image: imagePreview };
+        const userMsg = { role: 'user', content: text.trim(), image: imagePreview };
         const currentMessages = [...messages, userMsg];
         setMessages(prev => [...prev, userMsg]);
         setInput('');
         setStreaming(true);
-
         setMessages(prev => [...prev, { role: 'assistant', content: '' }]);
 
         try {
             const formData = new FormData();
-            formData.append('message', text);
+            formData.append('message', text.trim());
             formData.append('history', JSON.stringify(messages));
             if (lessonTitle) formData.append('lessonTitle', lessonTitle);
             if (sectionTitle) formData.append('sectionTitle', sectionTitle);
@@ -117,9 +119,7 @@ const LessonChat = ({ messages, setMessages, lessonTitle, sectionContent, sectio
                                 return updated;
                             });
                         }
-                        if (data.error) {
-                            throw new Error(data.error);
-                        }
+                        if (data.error) throw new Error(data.error);
                     } catch (parseErr) {
                         if (parseErr.message !== 'Stream failed') continue;
                         throw parseErr;
@@ -137,7 +137,11 @@ const LessonChat = ({ messages, setMessages, lessonTitle, sectionContent, sectio
             setStreaming(false);
             removeImage();
         }
-    }, [input, image, imagePreview, messages, streaming, lessonTitle, sectionTitle, sectionContent, postId, channelId, setMessages]);
+    }, [streaming, image, imagePreview, messages, lessonTitle, sectionTitle, sectionContent, postId, channelId, setMessages, removeImage]);
+
+    const sendMessage = useCallback(() => {
+        doSend(input);
+    }, [input, doSend]);
 
     const handleKeyDown = (e) => {
         if (e.key === 'Enter' && !e.shiftKey) {
@@ -145,6 +149,58 @@ const LessonChat = ({ messages, setMessages, lessonTitle, sectionContent, sectio
             sendMessage();
         }
     };
+
+    const toggleRecording = useCallback(async () => {
+        if (isRecording) {
+            mediaRecorderRef.current?.stop();
+            setIsRecording(false);
+            return;
+        }
+        try {
+            const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            const mediaRecorder = new MediaRecorder(stream);
+            mediaRecorderRef.current = mediaRecorder;
+            audioChunksRef.current = [];
+
+            mediaRecorder.ondataavailable = (e) => {
+                if (e.data.size > 0) audioChunksRef.current.push(e.data);
+            };
+
+            mediaRecorder.onstop = async () => {
+                stream.getTracks().forEach(t => t.stop());
+                const blob = new Blob(audioChunksRef.current, { type: 'audio/webm' });
+                if (blob.size < 1000) return;
+                setIsTranscribing(true);
+                try {
+                    const form = new FormData();
+                    form.append('audio', blob, 'voice.webm');
+                    const res = await fetch('/api/transcribe_voice', {
+                        method: 'POST',
+                        credentials: 'include',
+                        body: form
+                    });
+                    const data = await res.json();
+                    if (data.transcription?.trim()) {
+                        doSend(data.transcription.trim());
+                    }
+                } catch (err) {
+                    console.error('Transcription error:', err);
+                } finally {
+                    setIsTranscribing(false);
+                }
+            };
+
+            mediaRecorder.start();
+            setIsRecording(true);
+        } catch (err) {
+            console.error('Microphone error:', err);
+        }
+    }, [isRecording, doSend]);
+
+    // Stop recording on unmount
+    useEffect(() => {
+        return () => { mediaRecorderRef.current?.stop(); };
+    }, []);
 
     return (
         <div className="lesson-chat">
@@ -187,6 +243,17 @@ const LessonChat = ({ messages, setMessages, lessonTitle, sectionContent, sectio
                         <button onClick={removeImage} className="lesson-chat-remove-image"><FaTimes /></button>
                     </div>
                 )}
+                {isRecording && (
+                    <div className="lesson-chat-recording-indicator">
+                        <span className="lesson-chat-recording-dot" />
+                        Recording... tap mic to send
+                    </div>
+                )}
+                {isTranscribing && (
+                    <div className="lesson-chat-recording-indicator">
+                        Transcribing...
+                    </div>
+                )}
                 <div className="lesson-chat-input-row">
                     <input
                         type="file"
@@ -199,21 +266,31 @@ const LessonChat = ({ messages, setMessages, lessonTitle, sectionContent, sectio
                         className="lesson-chat-icon-btn"
                         onClick={() => fileInputRef.current?.click()}
                         title="Upload image"
+                        disabled={isRecording || isTranscribing}
                     >
                         <FaImage />
+                    </button>
+                    <button
+                        className={`lesson-chat-icon-btn lesson-chat-mic-btn${isRecording ? ' recording' : ''}`}
+                        onClick={toggleRecording}
+                        title={isRecording ? 'Stop recording' : 'Voice message'}
+                        disabled={streaming || isTranscribing}
+                    >
+                        {isRecording ? <FaStop /> : <FaMicrophone />}
                     </button>
                     <textarea
                         className="lesson-chat-input"
                         value={input}
                         onChange={e => setInput(e.target.value)}
                         onKeyDown={handleKeyDown}
-                        placeholder="Ask about this lesson..."
+                        placeholder={isRecording ? 'Recording...' : 'Ask about this lesson...'}
                         rows={1}
+                        disabled={isRecording || isTranscribing}
                     />
                     <button
                         className="lesson-chat-send-btn"
                         onClick={sendMessage}
-                        disabled={!input.trim() || streaming}
+                        disabled={!input.trim() || streaming || isRecording || isTranscribing}
                     >
                         <FaPaperPlane />
                     </button>
