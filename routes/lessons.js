@@ -333,6 +333,7 @@ CRITICAL RULES:
 - Return "new" for BOTH subject and topic unless the prompt CLEARLY and UNAMBIGUOUSLY belongs to an existing subject.
 - A shared word alone does NOT mean the prompt belongs there. The core domain must match, not just an adjective or modifier.
 - When in doubt, return "new". It is much better to create a new subject than to misfile a lesson.
+- Topic names MUST be short and concise (1-3 words, max 25 characters).
 Return JSON: {"subject":"exact subject name or new","topic":"exact topic name or new"}` },
                     { role: 'user', content: `Prompt: "${prompt}"\n\nExisting subjects and topics:\n${subjectList}` }
                 ]
@@ -412,8 +413,8 @@ Return JSON: {"subject":"exact subject name or new","topic":"exact topic name or
     }
     if (bestMatch?.needsTopicResolution) {
         const topicName = (bestMatch.suggestedTopic && bestMatch.suggestedTopic !== 'new')
-            ? bestMatch.suggestedTopic.slice(0, 50)
-            : prompt.slice(0, 50);
+            ? bestMatch.suggestedTopic.slice(0, 25)
+            : prompt.slice(0, 25);
         const maxOrder = await FeedChannels.max('display_order', { where: { feed_id: bestMatch.feed_id } }) || 0;
         const newChannel = await FeedChannels.create({
             channel_id: v4(), channel_name: topicName, feed_id: bestMatch.feed_id,
@@ -506,14 +507,14 @@ Rules:
             max_tokens: 512,
             response_format: { type: 'json_object' },
             messages: [
-                { role: 'system', content: 'Given a lesson prompt, determine the academic subject and generate a full list of core topics for that subject ordered by learning progression. Also identify which topic the prompt belongs to. Return JSON: {"subject":"broad subject name","topics":["Topic 1","Topic 2",...],"promptTopic":"the specific topic from the list that best fits the prompt"}' },
+                { role: 'system', content: 'Given a lesson prompt, determine the academic subject and generate a full list of core topics for that subject ordered by learning progression. Also identify which topic the prompt belongs to. Topic names MUST be short and concise (1-3 words, max 25 characters). Return JSON: {"subject":"broad subject name","topics":["Topic 1","Topic 2",...],"promptTopic":"the specific topic from the list that best fits the prompt"}' },
                 { role: 'user', content: `"${prompt}"` }
             ]
         });
         const classified = JSON.parse(classifyCompletion.choices[0].message.content.trim());
         const feedName = (classified.subject || prompt).slice(0, 30);
         const topicNames = Array.isArray(classified.topics) ? classified.topics.slice(0, 8) : [];
-        const promptTopic = (classified.promptTopic || topicNames[0] || prompt).slice(0, 50);
+        const promptTopic = (classified.promptTopic || topicNames[0] || prompt).slice(0, 25);
         // Ensure the prompt's topic is in the list
         if (!topicNames.some(t => t.toLowerCase() === promptTopic.toLowerCase())) {
             topicNames.push(promptTopic);
@@ -532,7 +533,7 @@ Rules:
         const topicChannels = [];
         let displayOrder = 1;
         for (const name of topicNames) {
-            const trimmed = String(name).trim().slice(0, 50);
+            const trimmed = String(name).trim().slice(0, 25);
             if (!trimmed) continue;
             const ch = await FeedChannels.create({
                 channel_id: v4(), channel_name: trimmed, feed_id: newFeedId,
