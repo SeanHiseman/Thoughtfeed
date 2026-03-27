@@ -129,11 +129,16 @@ passport.deserializeUser(async (user_id, done) => {
     }
 });
 
-router.get('/auth/google',
-    passport.authenticate('google', { scope: ['profile', 'email'] })
-); 
+router.get('/auth/google', (req, res, next) => {
+    const origin = req.query.origin || 'login';
+    passport.authenticate('google', { scope: ['profile', 'email'], state: origin })(req, res, next);
+});
 
-router.get('/auth/google/callback', passport.authenticate('google', { failureRedirect: '/login' }), async (req, res) => {
+router.get('/auth/google/callback', (req, res, next) => {
+    const origin = req.query.state || 'login';
+    const failurePath = `${process.env.FRONTEND_URL}/${origin}?error=auth_failed`;
+    passport.authenticate('google', { failureRedirect: failurePath })(req, res, next);
+}, async (req, res) => {
     try {
         const preSessionId = req.session.id;
         await new Promise((resolve, reject) => {
@@ -250,6 +255,12 @@ router.get('/auth/google/callback', passport.authenticate('google', { failureRed
             recentUpvotes,
             savedChannels
         };
+        await new Promise((resolve, reject) => {
+            req.session.save(err => {
+                if (err) reject(err);
+                else resolve();
+            });
+        });
         res.redirect(`${process.env.FRONTEND_URL}/auth/google/success`);
     }
     catch (error) {

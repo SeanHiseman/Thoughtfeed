@@ -32,7 +32,7 @@ const Join = () => {
     const handleGoogleLogin = () => {
         const from = location.state?.from || location.pathname;
         localStorage.setItem('authRedirectPath', from);
-        window.location.href = `${window.location.origin}/api/auth/google`;
+        window.location.href = `${window.location.origin}/api/auth/google?origin=join`;
     };
 
     const handleJoin = async (event) => {
