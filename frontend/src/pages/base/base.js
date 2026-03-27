@@ -212,41 +212,46 @@ const BaseLayout = () => {
 					}
 					updateFeeds();
 				}
-				// Build minimal post object and insert into cached lessons feed
-				const newPost = {
-					post_id: data.post_id,
-					title: data.title || learnPrompt.trim(),
-					is_lesson: true,
-					is_private: false,
-					parent_id: null,
-					poster_id: data.poster_id || viewer?.feed_id,
-					created_at: new Date().toISOString(),
-					upvotes: 0,
-					downvotes: 0,
-					views: 0,
-					replies: 0,
-					poster: {
-						feed_id: viewer?.feed_id,
-						feed_name: viewer?.feed_name,
-						feed_photo: viewer?.feed_photo || null
-					},
-					parentChannel: {
-						channel_id: data.channel_id,
-						channel_name: cName,
-						feed: {
-							feed_id: data.feed_id,
-							feed_name: fName,
-							feed_photo: data.feed_photo || null,
-							is_group: data.is_subject || false
-						}
-					}
-				};
 				const cachedPosts = JSON.parse(localStorage.getItem('lessonsFeedPosts') || '[]');
-				const lastViewedIndex = parseInt(localStorage.getItem('lessonsLastFullyViewedIndex') || '-1', 10);
-				const insertIndex = Math.min(lastViewedIndex + 1, cachedPosts.length);
-				cachedPosts.splice(insertIndex, 0, newPost);
-				localStorage.setItem('lessonsFeedPosts', JSON.stringify(cachedPosts));
-				navigate('/lessons', { state: { newLessonIndex: insertIndex } });
+				// If already in cache, scroll to it; otherwise insert and navigate
+				const existingIndex = data.existing ? cachedPosts.findIndex(p => p.post_id === data.post_id) : -1;
+				if (existingIndex >= 0) {
+					navigate('/lessons', { state: { newLessonIndex: existingIndex } });
+				} else {
+					const newPost = {
+						post_id: data.post_id,
+						title: data.title || learnPrompt.trim(),
+						is_lesson: true,
+						is_private: false,
+						parent_id: null,
+						poster_id: data.poster_id || viewer?.feed_id,
+						created_at: new Date().toISOString(),
+						upvotes: 0,
+						downvotes: 0,
+						views: 0,
+						replies: 0,
+						poster: {
+							feed_id: viewer?.feed_id,
+							feed_name: viewer?.feed_name,
+							feed_photo: viewer?.feed_photo || null
+						},
+						parentChannel: {
+							channel_id: data.channel_id,
+							channel_name: cName,
+							feed: {
+								feed_id: data.feed_id,
+								feed_name: fName,
+								feed_photo: data.feed_photo || null,
+								is_group: data.is_subject || false
+							}
+						}
+					};
+					const lastViewedIndex = parseInt(localStorage.getItem('lessonsLastFullyViewedIndex') || '-1', 10);
+					const insertIndex = Math.min(lastViewedIndex + 1, cachedPosts.length);
+					cachedPosts.splice(insertIndex, 0, newPost);
+					localStorage.setItem('lessonsFeedPosts', JSON.stringify(cachedPosts));
+					navigate('/lessons', { state: { newLessonIndex: insertIndex } });
+				}
 			} else {
 				setLearnError(data.error || 'Failed to create lesson');
 			}

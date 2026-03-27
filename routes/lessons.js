@@ -198,7 +198,7 @@ const fetchSubjectPhoto = async (query) => {
  * Returns { feed_id, channel_id, feed_name, channel_name, node_id, is_subject, created }.
  * If an existing lesson already covers the prompt, returns { existing_post_id } instead.
  */
-const resolveTopicForLesson = async (prompt, userId, viewerId, hasMembership) => {
+const resolveTopicForLesson = async (prompt, userId, viewerId, hasMembership, hasAttachment = false) => {
     const log = (step) => console.log(`[resolve] ${step}`);
     const promptLower = prompt.toLowerCase().trim();
     log(`START prompt="${prompt.slice(0, 60)}"`);
@@ -212,13 +212,12 @@ const resolveTopicForLesson = async (prompt, userId, viewerId, hasMembership) =>
     const subjects = await Feeds.findAll({
         where: {
             is_group: true,
-            type: 'public',
             [Op.or]: [
                 { type: 'public' },
                 ...(followedFeedIds.size ? [{ feed_id: { [Op.in]: [...followedFeedIds] } }] : [])
             ]
         },
-        attributes: ['feed_id', 'feed_name', 'description'],
+        attributes: ['feed_id', 'feed_name', 'description', 'type'],
         raw: true
     });
     // 2. For each subject, get its topics
@@ -232,15 +231,46 @@ const resolveTopicForLesson = async (prompt, userId, viewerId, hasMembership) =>
         });
     }
     log(`Found ${subjects.length} subjects, ${allTopics.length} topics (${followedFeedIds.size} followed)`);
-    // Helper: auto-follow a subject if not already following
+    // Broad search for existing lessons in the Posts table (skip when materials are attached)
+    if (!hasAttachment) {
+        const existing = await findExistingLessonBroad(prompt);
+        if (existing) {
+            const feedId = existing.feed_id;
+            const feed = await Feeds.findByPk(feedId, { attributes: ['type', 'is_group'] });
+            if (feed?.type === 'private' && !followedFeedIds.has(feedId)) {
+                log(`Existing lesson found in private feed but user is not following — skipping`);
+            } else {
+                if (!followedFeedIds.has(feedId) && feed?.is_group) {
+                    await Followers.findOrCreate({
+                        where: { follower_id: viewerId, feed_id: feedId },
+                        defaults: { follow_id: v4(), follower_id: viewerId, feed_id: feedId }
+                    });
+                    await Feeds.increment('follower_count', { by: 1, where: { feed_id: feedId } });
+                    followedFeedIds.add(feedId);
+                    log(`Auto-followed subject ${feedId} and returning existing lesson`);
+                } else {
+                    log(`RESULT: existing lesson ${existing.post_id} ("${existing.title}") found via broad search`);
+                }
+                return { existing_post_id: existing.post_id, feed_id: feedId, channel_id: existing.channel_id };
+            }
+        }
+    }
+    // Helper: auto-follow a subject if not already following (skip private feeds)
     const ensureFollowing = async (feedId) => {
-        if (followedFeedIds.has(feedId)) return;
+        if (followedFeedIds.has(feedId)) return true;
+        const targetFeed = subjects.find(s => s.feed_id === feedId);
+        if (targetFeed?.type === 'private') {
+            log(`Cannot auto-follow private subject ${feedId}`);
+            return false;
+        }
         await Followers.findOrCreate({
             where: { follower_id: viewerId, feed_id: feedId },
             defaults: { follow_id: v4(), follower_id: viewerId, feed_id: feedId }
         });
         await Feeds.increment('follower_count', { by: 1, where: { feed_id: feedId } });
+        followedFeedIds.add(feedId);
         log(`Auto-followed subject ${feedId}`);
+        return true;
     };
     // Helper: split into meaningful words (>= 3 chars, exclude common stop words)
     const STOP_WORDS = new Set(['the', 'and', 'for', 'are', 'but', 'not', 'you', 'all', 'can', 'her', 'was', 'one', 'our', 'out', 'how', 'its', 'about', 'into', 'from', 'with', 'this', 'that', 'have', 'been', 'they', 'their', 'what', 'when', 'will', 'each', 'make', 'like', 'long', 'look', 'many', 'some', 'than', 'them', 'then', 'over', 'such', 'take', 'only', 'come', 'could', 'after', 'other', 'which', 'these', 'most', 'also', 'made', 'just', 'more', 'very', 'much', 'different', 'types', 'type', 'kind', 'kinds', 'various', 'learn', 'learning', 'about', 'introduction', 'intro', 'basics', 'basic', 'guide', 'overview']);
@@ -331,41 +361,55 @@ Return JSON: {"subject":"exact subject name or new","topic":"exact topic name or
     if (!bestMatch) log('No match found in existing subjects/topics');
     // 6. If matched a topic, check for existing lesson (duplicate detection)
     if (bestMatch?.channel_id) {
-        const existing = await findExistingLesson(prompt, bestMatch.channel_id);
-        if (existing) {
-            await ensureFollowing(bestMatch.feed_id);
-            log(`RESULT: existing lesson ${existing.post_id} in topic "${bestMatch.channel_name}"`);
-            return { existing_post_id: existing.post_id, feed_id: bestMatch.feed_id, channel_id: bestMatch.channel_id };
-        }
-        // Check for matching graph node
         const subject = subjects.find(s => s.feed_id === bestMatch.feed_id);
-        const graph = await KnowledgeGraphs.findOne({ where: { feed_id: bestMatch.feed_id }, attributes: ['graph_id'] });
-        let node_id = null;
-        if (graph) {
-            const nodes = await KnowledgeNodes.findAll({ where: { graph_id: graph.graph_id, topic_id: bestMatch.channel_id }, attributes: ['node_id', 'title', 'post_id'], raw: true });
-            const match = nodes.find(n => {
-                const nSlug = conceptSlug(n.title);
-                return nSlug.includes(promptLower) || promptLower.includes(nSlug);
-            });
-            if (match) {
-                if (match.post_id) {
-                    await ensureFollowing(bestMatch.feed_id);
-                    log(`RESULT: existing node lesson ${match.post_id} ("${match.title}")`);
-                    return { existing_post_id: match.post_id, feed_id: bestMatch.feed_id, channel_id: bestMatch.channel_id };
-                }
-                node_id = match.node_id;
-                log(`Matched graph node "${match.title}" (no lesson yet)`);
+        // Private feed check — user must already be following
+        if (subject?.type === 'private' && !followedFeedIds.has(bestMatch.feed_id)) {
+            log(`Matched topic in private feed "${subject.feed_name}" but user is not following — skipping`);
+            bestMatch = null;
+        } else {
+            const existing = await findExistingLesson(prompt, bestMatch.channel_id);
+            if (existing) {
+                await ensureFollowing(bestMatch.feed_id);
+                log(`RESULT: existing lesson ${existing.post_id} in topic "${bestMatch.channel_name}"`);
+                return { existing_post_id: existing.post_id, feed_id: bestMatch.feed_id, channel_id: bestMatch.channel_id };
             }
+            // Check for matching graph node
+            const graph = await KnowledgeGraphs.findOne({ where: { feed_id: bestMatch.feed_id }, attributes: ['graph_id'] });
+            let node_id = null;
+            if (graph) {
+                const nodes = await KnowledgeNodes.findAll({ where: { graph_id: graph.graph_id, topic_id: bestMatch.channel_id }, attributes: ['node_id', 'title', 'post_id'], raw: true });
+                const match = nodes.find(n => {
+                    const nSlug = conceptSlug(n.title);
+                    return nSlug.includes(promptLower) || promptLower.includes(nSlug);
+                });
+                if (match) {
+                    if (match.post_id) {
+                        await ensureFollowing(bestMatch.feed_id);
+                        log(`RESULT: existing node lesson ${match.post_id} ("${match.title}")`);
+                        return { existing_post_id: match.post_id, feed_id: bestMatch.feed_id, channel_id: bestMatch.channel_id };
+                    }
+                    node_id = match.node_id;
+                    log(`Matched graph node "${match.title}" (no lesson yet)`);
+                }
+            }
+            await ensureFollowing(bestMatch.feed_id);
+            log(`RESULT: generate in topic "${bestMatch.channel_name}" (subject="${subject?.feed_name}")${node_id ? ` node=${node_id}` : ''}`);
+            return {
+                feed_id: bestMatch.feed_id, channel_id: bestMatch.channel_id,
+                feed_name: subject?.feed_name, channel_name: bestMatch.channel_name,
+                node_id, is_subject: true
+            };
         }
-        await ensureFollowing(bestMatch.feed_id);
-        log(`RESULT: generate in topic "${bestMatch.channel_name}" (subject="${subject?.feed_name}")${node_id ? ` node=${node_id}` : ''}`);
-        return {
-            feed_id: bestMatch.feed_id, channel_id: bestMatch.channel_id,
-            feed_name: subject?.feed_name, channel_name: bestMatch.channel_name,
-            node_id, is_subject: true
-        };
     }
     // 7. If matched a subject but needs a new topic
+    if (bestMatch?.needsTopicResolution) {
+        // Private feed check — user must already be following
+        const matchedSubjectForTopic = subjects.find(s => s.feed_id === bestMatch.feed_id);
+        if (matchedSubjectForTopic?.type === 'private' && !followedFeedIds.has(bestMatch.feed_id)) {
+            log(`Matched subject "${bestMatch.feed_name}" is private and user is not following — creating new subject instead`);
+            bestMatch = null;
+        }
+    }
     if (bestMatch?.needsTopicResolution) {
         const topicName = (bestMatch.suggestedTopic && bestMatch.suggestedTopic !== 'new')
             ? bestMatch.suggestedTopic.slice(0, 50)
@@ -571,6 +615,51 @@ Rules:
         };
     } catch (err) {
         console.error('[resolve] Failed to create new subject:', err.message);
+        return null;
+    }
+};
+
+/**
+ * Search for an existing lesson across all posts.
+ * Uses MySQL FULLTEXT search on title/text_body directly in the Posts table.
+ */
+const findExistingLessonBroad = async (prompt) => {
+    try {
+        const escaped = prompt.replace(/['"]/g, '');
+        if (!escaped.trim()) return null;
+        const matches = await Posts.findAll({
+            where: {
+                is_lesson: true,
+                [Op.and]: [sequelize.literal(`MATCH(title, text_body) AGAINST(${sequelize.escape(escaped)} IN NATURAL LANGUAGE MODE)`)]
+            },
+            attributes: ['post_id', 'title', 'feed_id', 'channel_id'],
+            limit: 5,
+            order: sequelize.literal(`MATCH(title, text_body) AGAINST(${sequelize.escape(escaped)} IN NATURAL LANGUAGE MODE) DESC`)
+        });
+        if (!matches.length) {
+            console.log(`[broad-search] No FULLTEXT matches for "${prompt.slice(0, 40)}"`);
+            return null;
+        }
+        console.log(`[broad-search] ${matches.length} candidates: ${matches.map(m => `"${m.title}"`).join(', ')}`);
+        const promptSlug = conceptSlug(prompt);
+        for (const m of matches) {
+            const titleSlug = conceptSlug(m.title || '');
+            if (titleSlug.includes(promptSlug) || promptSlug.includes(titleSlug)) {
+                console.log(`[broad-search] Match: "${m.title}" (${m.post_id})`);
+                return m;
+            }
+            const pWords = promptSlug.split(' ').filter(w => w.length > 2);
+            const tWords = titleSlug.split(' ').filter(w => w.length > 2);
+            const overlap = pWords.filter(w => tWords.includes(w)).length;
+            if (pWords.length > 0 && overlap / pWords.length >= 0.7) {
+                console.log(`[broad-search] Match (${Math.round(overlap / pWords.length * 100)}% overlap): "${m.title}" (${m.post_id})`);
+                return m;
+            }
+        }
+        console.log(`[broad-search] No title similarity match`);
+        return null;
+    } catch (err) {
+        console.error('[broad-search] Error:', err.message);
         return null;
     }
 };
@@ -1887,18 +1976,26 @@ router.post('/generate_lesson', authenticateCheck, fileUpload.single('attachment
             log(`Graph node: feed=${effectiveFeedId} channel=${effectiveChannelId} node=${matchedNodeId}`);
         } else {
             // Resolve the right subject/topic for this lesson
-            const resolved = await resolveTopicForLesson(prompt, userId, viewerId, hasMembership);
+            const resolved = await resolveTopicForLesson(prompt, userId, viewerId, hasMembership, !!req.file);
             log(`Topic resolved`);
             if (resolved?.existing_post_id) {
                 clearTimeout(timeout);
                 log(`EXISTING LESSON — redirecting to ${resolved.existing_post_id}`);
-                const feedRec = await Feeds.findByPk(resolved.feed_id, { attributes: ['feed_name', 'is_group'] });
-                const chanRec = await FeedChannels.findByPk(resolved.channel_id, { attributes: ['channel_name'] });
+                const [feedRec, chanRec, postRec] = await Promise.all([
+                    Feeds.findByPk(resolved.feed_id, { attributes: ['feed_name', 'feed_photo', 'is_group'] }),
+                    FeedChannels.findByPk(resolved.channel_id, { attributes: ['channel_name'] }),
+                    Posts.findByPk(resolved.existing_post_id, { attributes: ['title', 'poster_id'] })
+                ]);
                 return res.json({
                     success: true, post_id: resolved.existing_post_id,
                     feed_id: resolved.feed_id, feed_name: feedRec?.feed_name,
+                    feed_photo: feedRec?.feed_photo || null,
+                    channel_id: resolved.channel_id,
                     channel_name: chanRec?.channel_name,
-                    is_subject: feedRec?.is_group || false, existing: true
+                    is_subject: feedRec?.is_group || false,
+                    title: postRec?.title || '',
+                    poster_id: postRec?.poster_id || viewerId,
+                    existing: true
                 });
             }
             effectiveFeedId = resolved?.feed_id || feed_id;
@@ -2442,8 +2539,20 @@ further_learning: include 3-5 topics the learner could explore next to deepen or
 
 router.get('/lesson_content/:postId', authenticateCheck, async (req, res) => {
     try {
-        const post = await Posts.findByPk(req.params.postId, { attributes: ['lesson_content'] });
+        const post = await Posts.findByPk(req.params.postId, { attributes: ['lesson_content', 'feed_id'] });
         if (!post) return res.status(404).json({ success: false, error: 'Post not found' });
+        // Private feed check — user must be following
+        const feed = await Feeds.findByPk(post.feed_id, { attributes: ['type'] });
+        if (feed?.type === 'private') {
+            const viewerId = req.session.viewer_id;
+            const isFollowing = viewerId ? await Followers.findOne({
+                where: { follower_id: viewerId, feed_id: post.feed_id },
+                attributes: ['follow_id']
+            }) : null;
+            if (!isFollowing) {
+                return res.status(403).json({ success: false, error: 'You must follow this feed to view its lessons' });
+            }
+        }
         res.json({ success: true, lesson_content: post.lesson_content });
     } catch (err) {
         console.error('/lesson_content error:', err);
