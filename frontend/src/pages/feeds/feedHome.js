@@ -581,10 +581,6 @@ const FeedHome = () => {
         });
     };
 
-    useEffect(() => {
-        setShowKnowledgeGraph(false);
-    }, [channelRender?.channel_id]);
-
     const generateTopicGraph = async () => {
         if (!feed?.feed_id) return;
         setTopicGraphLoading(true);
