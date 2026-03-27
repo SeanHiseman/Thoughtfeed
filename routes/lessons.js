@@ -103,25 +103,28 @@ const WIKI_HEADERS = { 'User-Agent': 'Thoughtfeed/1.0 (educational platform; con
 /** Search Wikipedia for a relevant subject photo, download it, crop to square, and save.
  *  Returns the stored path/URL or null. */
 const feedImagesDir = path.join(__dirname, '..', 'media', 'feed_images');
-const fetchSubjectPhoto = async (query) => {
+const fetchSubjectPhoto = async (query, context = '') => {
     try {
-        const queryLower = query.toLowerCase();
+        // Use context (e.g. lesson prompt) to disambiguate the search
+        const searchQuery = context ? `${query} ${context}`.slice(0, 100) : query;
+        const contextWords = (context || query).toLowerCase().split(/\s+/).filter(w => w.length > 2);
         // 1. Search Wikipedia for articles matching the subject
         const searchParams = new URLSearchParams({
-            action: 'query', list: 'search', srsearch: query, srlimit: '5',
+            action: 'query', list: 'search', srsearch: searchQuery, srlimit: '5',
             format: 'json', origin: '*'
         });
         const searchResp = await fetch(`https://en.wikipedia.org/w/api.php?${searchParams}`, { headers: WIKI_HEADERS });
         if (!searchResp.ok) { console.log(`[subject-photo] Wikipedia search failed: ${searchResp.status}`); return null; }
         const articles = (await searchResp.json())?.query?.search || [];
-        if (!articles.length) { console.log(`[subject-photo] No Wikipedia articles for "${query}"`); return null; }
-        // 2. Filter to articles whose title is relevant to the query
-        const relevant = articles.filter(a => {
-            const tLower = a.title.toLowerCase();
-            return tLower.includes(queryLower) || queryLower.includes(tLower) ||
-                queryLower.split(/\s+/).filter(w => w.length > 3).some(w => tLower.includes(w));
-        });
-        const candidates = relevant.length ? relevant : [articles[0]];
+        if (!articles.length) { console.log(`[subject-photo] No Wikipedia articles for "${searchQuery}"`); return null; }
+        // 2. Score articles by relevance — check both title and snippet against context
+        const scored = articles.map(a => {
+            const text = `${a.title} ${(a.snippet || '').replace(/<[^>]*>/g, '')}`.toLowerCase();
+            const matches = contextWords.filter(w => text.includes(w)).length;
+            return { article: a, score: contextWords.length ? matches / contextWords.length : 0 };
+        }).sort((a, b) => b.score - a.score);
+        const candidates = scored.filter(s => s.score > 0).map(s => s.article);
+        if (!candidates.length) candidates.push(articles[0]);
         console.log(`[subject-photo] Candidates: ${candidates.map(a => a.title).join(', ')}`);
         // 3. Get lead images — try each candidate individually until one has a thumbnail
         let imageUrl = null;
@@ -563,7 +566,7 @@ Rules:
         // Find a subject photo in background
         let feedPhoto = null;
         try {
-            feedPhoto = await fetchSubjectPhoto(feedName);
+            feedPhoto = await fetchSubjectPhoto(feedName, prompt);
             if (feedPhoto) {
                 await Feeds.update({ feed_photo: feedPhoto }, { where: { feed_id: newFeedId } });
                 log(`Set photo for "${feedName}"`);
@@ -1338,40 +1341,52 @@ const titleRelevance = (title, queryWords) => {
 };
 
 /** Fetch the lead image from the most relevant Wikipedia article.
- *  Wikipedia editors choose lead images to directly represent the subject — far more reliable than tag-based search. */
+ *  Wikipedia editors choose lead images to directly represent the subject — far more reliable than tag-based search.
+ *  Scores articles by snippet relevance to avoid disambiguation mismatches. */
 const fetchWikipediaLeadImage = async (query) => {
-    const { queries } = buildQueries(query);
+    const { queries, scoreWords } = buildQueries(query);
     for (const q of queries) {
         try {
             // Find matching Wikipedia articles
             const searchParams = new URLSearchParams({
-                action: 'query', list: 'search', srsearch: q, srlimit: '3',
+                action: 'query', list: 'search', srsearch: q, srlimit: '5',
                 format: 'json', origin: '*'
             });
             const searchResp = await fetch(`https://en.wikipedia.org/w/api.php?${searchParams}`, { headers: WIKI_HEADERS });
             if (!searchResp.ok) continue;
             const searchData = await searchResp.json();
-            const titles = (searchData?.query?.search || []).map(r => r.title);
-            if (!titles.length) continue;
-            // Get the lead image (thumbnail) for the top articles
+            const articles = searchData?.query?.search || [];
+            if (!articles.length) continue;
+            // Score articles by how well their title+snippet match the query context
+            const scored = articles.map(a => {
+                const text = `${a.title} ${(a.snippet || '').replace(/<[^>]*>/g, '')}`.toLowerCase();
+                const matches = scoreWords.filter(w => text.includes(w)).length;
+                return { title: a.title, score: scoreWords.length ? matches / scoreWords.length : 0 };
+            }).sort((a, b) => b.score - a.score);
+            const titles = scored.map(s => s.title);
+            // Get the lead image (thumbnail) for the top articles, in relevance order
             const imgParams = new URLSearchParams({
-                action: 'query', titles: titles.slice(0, 3).join('|'),
+                action: 'query', titles: titles.slice(0, 5).join('|'),
                 prop: 'pageimages', pithumbsize: '1200', piprop: 'thumbnail|name',
                 format: 'json', origin: '*'
             });
             const imgResp = await fetch(`https://en.wikipedia.org/w/api.php?${imgParams}`, { headers: WIKI_HEADERS });
             if (!imgResp.ok) continue;
             const imgData = await imgResp.json();
-            const pages = Object.values(imgData?.query?.pages || {}).filter(p => p.thumbnail?.source);
-            if (!pages.length) continue;
-            const page = pages[0];
-            console.log(`[fetchWikipediaLeadImage] "${page.title}": ${page.thumbnail.source}`);
-            return {
-                url: page.thumbnail.source,
-                alt: page.title,
-                source: 'Wikipedia',
-                sourceUrl: `https://en.wikipedia.org/wiki/${encodeURIComponent(page.title.replace(/ /g, '_'))}`
-            };
+            const pagesMap = imgData?.query?.pages || {};
+            // Return the first page (in relevance order) that has a thumbnail
+            for (const title of titles) {
+                const page = Object.values(pagesMap).find(p => p.title === title && p.thumbnail?.source);
+                if (page) {
+                    console.log(`[fetchWikipediaLeadImage] "${page.title}": ${page.thumbnail.source}`);
+                    return {
+                        url: page.thumbnail.source,
+                        alt: page.title,
+                        source: 'Wikipedia',
+                        sourceUrl: `https://en.wikipedia.org/wiki/${encodeURIComponent(page.title.replace(/ /g, '_'))}`
+                    };
+                }
+            }
         } catch (err) { /* try next query */ }
     }
     return null;
@@ -2142,7 +2157,7 @@ ${STRUCTURE_RULES}
 ${visualMixDoc}
 ${sectionTypesDoc}
 ${SOURCES_RULE}
-For image and video search_query fields: use 2-4 words — the most identifying nouns for the subject. Avoid descriptive phrases.
+For image and video search_query fields: use 2-4 specific words that uniquely identify the subject. Include disambiguating context (e.g. "minesweeper video game" not just "minesweeper"). Avoid generic descriptive phrases.
 Part 1 must NOT contain any diagram sections — diagrams may only appear in parts 2 onwards.
 You MUST follow the exact structure in the user message — do not add or remove parts.${attachmentInstruction}`;
 
@@ -2387,7 +2402,7 @@ ${STRUCTURE_RULES}
 ${visualMixDoc}
 ${sectionTypesDoc}
 ${SOURCES_RULE}
-For image and video search_query fields: use 2-4 words — the most identifying nouns for the subject. Avoid descriptive phrases.
+For image and video search_query fields: use 2-4 specific words that uniquely identify the subject. Include disambiguating context (e.g. "minesweeper video game" not just "minesweeper"). Avoid generic descriptive phrases.
 further_learning: include 3-5 topics the learner could explore next to deepen or broaden their understanding. Each needs a short title and a 1-2 sentence description of what it covers and why it follows naturally from this lesson.${attachmentInstruction}`;
 
             const userPrompt = `"${prompt}"
