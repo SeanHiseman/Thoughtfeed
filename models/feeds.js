@@ -82,8 +82,6 @@ const Followers = sequelize.define('followers', {
     follow_id: { type: STRING(36), primaryKey: true },
     follower_id: { type: STRING(36), allowNull: false },
     feed_id: { type: STRING(36), allowNull: false },
-    is_mod: { type: BOOLEAN, defaultValue: false },
-    is_admin: { type: BOOLEAN, defaultValue: false },
     created_at: { type: DataTypes.DATE(3), defaultValue: sequelize.literal('CURRENT_TIMESTAMP(3)') },
     updated_at: { type: DataTypes.DATE(3), defaultValue: sequelize.literal('CURRENT_TIMESTAMP(3)') }
 }, { tableName: 'followers', timestamps: false });

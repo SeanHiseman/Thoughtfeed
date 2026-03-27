@@ -61,13 +61,9 @@ router.post('/search', standardLimiter, async (req, res) => {
             const feedJSON = feed.toJSON();
             const response = {
                 ...feedJSON,
-                isAdmin: false,
-                isMod: false,
                 isFollower: false,
             };
             const followStatus = await FollowerCheck(searcherId, feed.feed_id);
-            response.isAdmin = followStatus?.isAdmin || false;
-            response.isMod = followStatus?.isMod || false;
             response.isFollower = followStatus?.following || false;
             if (!feed.is_group && searcherId) { //Can only send connect requests to individuals
                 const [connectStatus, connectRequest] = await Promise.all([

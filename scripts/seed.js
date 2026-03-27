@@ -132,8 +132,6 @@ async function main() {
                 follow_id: v4(),
                 follower_id: viewerFeedId,
                 feed_id: feedId,
-                is_mod: true,
-                is_admin: true,
             });
 
             // 4. Generate lesson via Grok API

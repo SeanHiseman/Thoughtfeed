@@ -505,7 +505,6 @@ Rules:
         }
         await Followers.create({
             follow_id: v4(), follower_id: viewerId, feed_id: newFeedId,
-            is_mod: true, is_admin: true
         });
         // Generate subject-level knowledge graph synchronously so the lesson can link to it
         const createGraph = await getCreateGraphForFeed();

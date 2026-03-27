@@ -9,13 +9,9 @@ async function FollowerCheck(follower_id, feed_id) {
                 feed_id
             }
         });
-        return {
-            following: !!following,
-            isAdmin: following?.is_admin || false,
-            isMod: following?.is_mod || false
-        };
+        return { following: !!following };
     } catch (error) {
-        return { following: false, isAdmin: false, isMod: false };
+        return { following: false };
     }
 }
 

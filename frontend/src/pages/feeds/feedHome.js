@@ -163,10 +163,6 @@ const FeedHome = () => {
                 setIsAdmin(fetchedFeed?.isAdmin);
                 setIsModerator(fetchedFeed?.isMod);
                 setIsLocked(fetchedFeed?.is_locked);
-                if (viewer?.feed_id === fetchedFeed?.feed_id) {
-                    setIsAdmin(true);
-                    setIsModerator(true);
-                }
                 setFeed(fetchedFeed);
                 setOwnerSiteRole(fetchedFeed?.ownerSiteRole || null);
                 setFeedNotFound(false);
@@ -184,12 +180,13 @@ const FeedHome = () => {
         fetchFeedData();
     }, [feed_name, viewer]);
 
+
     //Moderators and admins can remove content
     useEffect(() => {
-        if (isAdmin || isModerator) {
+        if (isAdmin || isModerator || isViewingSelf) {
             setCanRemove(true);
         };
-    }, [isAdmin, isModerator]);
+    }, [isAdmin, isModerator, isViewingSelf]);
 
     useEffect(() => {
         if (showDrafts && channelRender) {
@@ -756,7 +753,7 @@ const FeedHome = () => {
                             {knowledgeGraph.description && <p className="graph-subtitle">{knowledgeGraph.description}</p>}
                         </div>
                     )}
-                    {knowledgeGraph && <GraphViewer graph={knowledgeGraph} setGraph={setKnowledgeGraph} progress={graphProgress} setProgress={setGraphProgress} feedName={feed_name} channelName={channel_name} highlightTopicId={highlightTopicId} onNavigate={() => setShowKnowledgeGraph(false)} canEdit={isAdmin || isModerator} channels={channels} />}
+                    {knowledgeGraph && <GraphViewer graph={knowledgeGraph} setGraph={setKnowledgeGraph} progress={graphProgress} setProgress={setGraphProgress} feedName={feed_name} channelName={channel_name} highlightTopicId={highlightTopicId} onNavigate={() => setShowKnowledgeGraph(false)} canEdit={isAdmin || isModerator || isViewingSelf} channels={channels} />}
                 </div>
             );
         }
@@ -876,7 +873,7 @@ const FeedHome = () => {
                                     <FaShieldAlt />
                                 </span>
                             )}
-                            {(isModerator || isAdmin) && (
+                            {(isModerator || isAdmin || isViewingSelf) && (
                                 <Link to={`/settings/${feed_name}`}>
                                     <button className="small-icon" title="Settings">
                                         <FaCog />
@@ -960,10 +957,10 @@ const FeedHome = () => {
                             ) : (
                                 <div className="channel-name">
                                     <div className="feed-name">
-                                        {isAdmin && channel_name !== 'Main' && <Link to={`/${urlPrefix}/${feed_name}/${channel_name}`}>
+                                        {(isAdmin || isViewingSelf) && channel_name !== 'Main' && <Link to={`/${urlPrefix}/${feed_name}/${channel_name}`}>
                                             <p className="medium-text">{channel_name}</p>
                                         </Link>}
-                                        {channel_name !== "Main" && isAdmin && (
+                                        {channel_name !== "Main" && (isAdmin || isViewingSelf) && (
                                             <div className="dropdown" style={{ position: 'relative' }}>
                                                 <button className="small-icon" type="button" onClick={() => setChannelSettingsDropdownOpen(!channelSettingsDropdownOpen)} title="Topic settings">
                                                     <FaCog />
@@ -996,7 +993,7 @@ const FeedHome = () => {
                                             </div>
                                         )}
                                     </div>
-                                    {isAdmin && (
+                                    {(isAdmin || isViewingSelf) && (
                                         <button className="small-icon" onClick={toggleChannelForm} title={showChannelForm ? 'Close' : 'Create Topic'}>
                                             {showChannelForm ? <FaMinus /> : <FaPlus />}<p className="icon-text">{showChannelForm ? "Close" : "New topic"}</p>
                                         </button>
@@ -1105,7 +1102,7 @@ const FeedHome = () => {
                         </button>
                     )}
                     {feed?.feed_id && (
-                        <ChannelList canReorder={isAdmin} channels={channels} feedId={feed?.feed_id} feedName={feed?.feed_name} isChat={false} isGroup={feed?.is_group} setChannels={setChannels} setKnowledgeGraphs={setKnowledgeGraph} />
+                        <ChannelList canReorder={isAdmin || isViewingSelf} channels={channels} feedId={feed?.feed_id} feedName={feed?.feed_name} isChat={false} isGroup={feed?.is_group} setChannels={setChannels} setKnowledgeGraphs={setKnowledgeGraph} />
                     )}
                 </SwipeableAside>
             ) : (

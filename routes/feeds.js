@@ -333,8 +333,6 @@ router.post('/create_feed', standardLimiter, authenticateCheck, checkProfileStor
                 follow_id: v4(),
                 follower_id: viewerFeedId,
                 feed_id: feed.feed_id,
-                is_mod: true,
-                is_admin: true,
             });
 
             // Create topic channels + trigger knowledge graph generation in background
@@ -853,13 +851,9 @@ router.post('/explore_feeds', standardLimiter, async (req, res) => {
 			const feedJSON = feed.toJSON();
 			const response = {
 				...feedJSON,
-				isAdmin: false,
-				isMod: false,
 				isFollower: false,
 			};
 			const followStatus = viewerId ? await FollowerCheck(viewerId, feed.feed_id) : null;
-			response.isAdmin = followStatus?.isAdmin || false;
-			response.isMod = followStatus?.isMod || false;
 			response.isFollower = followStatus?.following || false;
 			if (viewerId && feed.type === 'private') {
 				const followRequest = await FollowRequests.findOne({
@@ -891,35 +885,27 @@ router.get('/feed/:feedName', standardLimiter, async (req, res) => {
         if (!feed) {
             return res.status(404).json({ success: false, message: 'Feed not found' }); 
         }
-        // Check site-wide role
+        // Site-wide role determines admin/mod — unrelated to feed ownership
         const siteRole = userId ? await getSiteRole(userId) : null;
-        if (userId && userId === feed.feed_owner) {
+        if (isSiteAdmin(siteRole)) {
             isAdmin = true;
             isMod = true;
-            isConnected = true;
-            isFollower = true;
-        } else if (isSiteAdmin(siteRole)) {
-            isAdmin = true;
-            isMod = true;
-            if (viewerId) {
-                const followStatus = await FollowerCheck(viewerId, feed.feed_id);
-                isFollower = followStatus.following;
-            }
         } else if (isSiteMod(siteRole)) {
             isMod = true;
-            if (viewerId) {
-                const followStatus = await FollowerCheck(viewerId, feed.feed_id);
-                isFollower = followStatus.following;
-            }
+        }
+        // Ownership and follow/connection status
+        if (userId && userId === feed.feed_owner) {
+            isConnected = true;
+            isFollower = true;
         } else if (viewerId) {
             const followStatus = await FollowerCheck(viewerId, feed.feed_id);
             isFollower = followStatus.following;
             if (!feed.is_group) {
-                connectRequest = await ConnectRequests.findOne({ 
+                connectRequest = await ConnectRequests.findOne({
                     where: {
                         [Op.or]: [
                             { sender_id: viewerId, receiver_id: feed.feed_id },
-                            { sender_id: feed.feed_id, receiver_id: viewerId } 
+                            { sender_id: feed.feed_id, receiver_id: viewerId }
                         ]
                     }
                 });
@@ -927,8 +913,8 @@ router.get('/feed/:feedName', standardLimiter, async (req, res) => {
                 isConnected = connectStatus.connected;
             }
             if (feed.type === 'private') {
-                followRequest = await FollowRequests.findOne({ 
-                    where: { sender_id: viewerId, receiver_id: feed.feed_id } 
+                followRequest = await FollowRequests.findOne({
+                    where: { sender_id: viewerId, receiver_id: feed.feed_id }
                 });
             }
         }
@@ -1016,8 +1002,6 @@ router.post('/follow_feed', higherLimiter, authenticateCheck, async (req, res) =
             follow_id: v4(),
             follower_id: followerId,
             feed_id: followedFeedId,
-            is_mod: false,
-            is_admin: false
         });
         const feed = await Feeds.findByPk(followedFeedId);
         await feed.increment('follower_count');
