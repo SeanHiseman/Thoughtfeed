@@ -168,6 +168,20 @@
     display: flex;
     align-items: center;
 }
+.role-management {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--small-margin);
+}
+.role-dropdown {
+    display: flex;
+    flex-direction: row;
+    gap: var(--small-margin);
+    border: 1px solid var(--border);
+    border-radius: var(--small-margin);
+    padding: var(--small-margin);
+}
 .feed-settings {
     align-items: center;
     background-color: var(--dark);

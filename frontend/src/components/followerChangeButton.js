@@ -5,24 +5,34 @@ import { useEffect, useState } from 'react';
 
 const FollowerChangeButton = ({ feed, showFollowers = true, showName, showVertical, updateFeeds, viewerId }) => {
     const [errorMessage, setErrorMessage] = useState('');
-    const [follower, setFollower] = useState(feed?.isFollower);
+    const [follower, setFollower] = useState(false);
     const [followerCount, setFollowerCount] = useState(feed?.follower_count);
-    const [request, setRequest] = useState(feed?.followRequest);
+    const [request, setRequest] = useState(false);
     const isPrivate = feed?.type === 'private';
 
     useEffect(() => {
-        setRequest(feed?.followRequest);
-        setFollower(feed?.isFollower);
+        if (!feed?.feed_id) return;
+        const followedFeeds = JSON.parse(localStorage.getItem('followedFeeds') || '[]');
+        const isFollowingLocally = followedFeeds.some(f => f.feed_id === feed.feed_id);
+        const pendingRequests = JSON.parse(localStorage.getItem('pendingFollowRequests') || '[]');
+        const hasPendingRequest = pendingRequests.includes(feed.feed_id);
+        setFollower(isFollowingLocally || !!feed?.isFollower);
+        setRequest(hasPendingRequest || !!feed?.followRequest);
         setFollowerCount(feed?.follower_count);
-    }, [feed, feed?.hasFollowRequest, feed?.isFollower, feed?.follower_count]);
+    }, [feed?.feed_id, feed?.isFollower, feed?.followRequest, feed?.follower_count]);
 
     const handleFollowerChange = async () => {
         try {
             if (isPrivate && !follower && !request) {
                 await api.post('/send_follow_request', { receiverId: feed?.feed_id, senderId: viewerId });
+                const pending = JSON.parse(localStorage.getItem('pendingFollowRequests') || '[]');
+                if (!pending.includes(feed.feed_id)) pending.push(feed.feed_id);
+                localStorage.setItem('pendingFollowRequests', JSON.stringify(pending));
                 setRequest(true);
             } else if (isPrivate && request) {
                 await api.delete('/delete_follow_request', { data: { receiverId: feed?.feed_id, senderId: viewerId } });
+                const pending = JSON.parse(localStorage.getItem('pendingFollowRequests') || '[]');
+                localStorage.setItem('pendingFollowRequests', JSON.stringify(pending.filter(id => id !== feed.feed_id)));
                 setRequest(false);
             } else {
                 const url = follower ? 'unfollow_feed' : 'follow_feed';
@@ -35,16 +45,14 @@ const FollowerChangeButton = ({ feed, showFollowers = true, showName, showVertic
                 if (newFollowerState) {
                     if (!followed.some(f => f.feed_id === feed.feed_id)) {
                         const { isFollower, followRequest, follower_count, ...cleanFeed } = feed;
-                        followed.push(cleanFeed); 
+                        followed.push(cleanFeed);
                     }
                 } else {
                     followed = followed.filter(f => f.feed_id !== feed.feed_id);
                 }
                 localStorage.setItem("followedFeeds", JSON.stringify(followed));
                 if (feed?.is_group) localStorage.removeItem("lessonsFeedMeta");
-                if (updateFeeds) {
-                    updateFeeds();
-                }
+                if (updateFeeds) updateFeeds();
             }
         } catch (error) {
             setErrorMessage(error.response?.data?.message || "Error updating following");
@@ -71,7 +79,7 @@ const FollowerChangeButton = ({ feed, showFollowers = true, showName, showVertic
             {errorMessage && <div className="error-message">{errorMessage}</div>}
         </div>
         </>
-    )
+    );
 }
 
 export default FollowerChangeButton;

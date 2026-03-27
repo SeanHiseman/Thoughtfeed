@@ -94,6 +94,8 @@ const FeedHome = () => {
     const [showDeleteConfirm, setShowDeleteConfirm] = useState(false)
     const [pendingDeleteAction, setPendingDeleteAction] = useState(null)
     const [showMobileHeader, setShowMobileHeader] = useState(true);
+    const [ownerSiteRole, setOwnerSiteRole] = useState(null);
+    const [showRoleDropdown, setShowRoleDropdown] = useState(false);
     const lastScrollY = useRef(0);
     const channelFeedRef = useRef(null);
     const { isAuthenticated, user, viewer } = useContext(AuthContext);
@@ -166,6 +168,7 @@ const FeedHome = () => {
                     setIsModerator(true);
                 }
                 setFeed(fetchedFeed);
+                setOwnerSiteRole(fetchedFeed?.ownerSiteRole || null);
                 setFeedNotFound(false);
             } catch (error) {
                 if (error.response && error.response?.status === 404) {
@@ -645,6 +648,17 @@ const FeedHome = () => {
         }
     };
 
+    const handleRoleChange = async (newRole) => {
+        try {
+            await api.post('/update_site_role', { targetUserId: feed?.feed_owner, newRole });
+            setOwnerSiteRole(newRole);
+            setShowRoleDropdown(false);
+        } catch (error) {
+            setFeedErrorMessage(error.response?.data?.message || 'Error updating role');
+            setTimeout(() => setFeedErrorMessage(''), 3000);
+        }
+    };
+
     //Toggles display of create channel form after button is pressed
     const toggleChannelForm = () => {
         setShowChannelForm((prev) => {
@@ -791,6 +805,21 @@ const FeedHome = () => {
                         {!isViewingSelf && !feed?.is_group && isAuthenticated && (
                             <ManageConnectionButton feed={feed} updateFeeds={updateFeeds} viewerId={viewer?.feed_id} />
                         )}
+                        {isAdmin && !isViewingSelf && !feed?.is_group && isAuthenticated && (
+                            <div className="role-management">
+                                <button className="small-icon" onClick={() => setShowRoleDropdown(p => !p)}>
+                                    <FaShieldAlt />
+                                    <p className="icon-text">{ownerSiteRole === 'admin' ? 'Admin' : ownerSiteRole === 'mod' ? 'Mod' : 'User'}</p>
+                                </button>
+                                {showRoleDropdown && (
+                                    <div className="role-dropdown">
+                                        <button className={`small-icon${!ownerSiteRole ? ' active' : ''}`} onClick={() => handleRoleChange(null)}><p className="icon-text">User</p></button>
+                                        <button className={`small-icon${ownerSiteRole === 'mod' ? ' active' : ''}`} onClick={() => handleRoleChange('mod')}><FaShieldAlt /><p className="icon-text">Mod</p></button>
+                                        <button className={`small-icon${ownerSiteRole === 'admin' ? ' active' : ''}`} onClick={() => handleRoleChange('admin')}><FaShieldAlt /><p className="icon-text">Admin</p></button>
+                                    </div>
+                                )}
+                            </div>
+                        )}
                     </div>
                 </SwipeableAside>
             </div>
@@ -864,6 +893,21 @@ const FeedHome = () => {
                         )}
                         {!isViewingSelf && !feed?.is_group && isAuthenticated && (
                             <ManageConnectionButton feed={feed} viewerId={viewer?.feed_id} updateFeeds={updateFeeds} />
+                        )}
+                        {isAdmin && !isViewingSelf && !feed?.is_group && isAuthenticated && (
+                            <div className="role-management">
+                                <button className="small-icon" onClick={() => setShowRoleDropdown(p => !p)}>
+                                    <FaShieldAlt />
+                                    <p className="icon-text">{ownerSiteRole === 'admin' ? 'Admin' : ownerSiteRole === 'mod' ? 'Mod' : 'User'}</p>
+                                </button>
+                                {showRoleDropdown && (
+                                    <div className="role-dropdown">
+                                        <button className={`small-icon${!ownerSiteRole ? ' active' : ''}`} onClick={() => handleRoleChange(null)}><p className="icon-text">User</p></button>
+                                        <button className={`small-icon${ownerSiteRole === 'mod' ? ' active' : ''}`} onClick={() => handleRoleChange('mod')}><FaShieldAlt /><p className="icon-text">Mod</p></button>
+                                        <button className={`small-icon${ownerSiteRole === 'admin' ? ' active' : ''}`} onClick={() => handleRoleChange('admin')}><FaShieldAlt /><p className="icon-text">Admin</p></button>
+                                    </div>
+                                )}
+                            </div>
                         )}
                     </div>
                     {feedErrorMessage && <div className="small-text faded-text">{feedErrorMessage}</div>}
