@@ -193,13 +193,21 @@ const LessonsFeed = () => {
             const idx = newLessonRef.current;
             const el = itemRefs.current[idx];
             if (el) {
-                // Double rAF ensures layout is fully complete before measuring
-                requestAnimationFrame(() => {
-                    requestAnimationFrame(() => {
-                        scrollToElement(el, 'smooth');
-                        newLessonRef.current = null;
+                scrollToElement(el);
+                // Re-correct scroll as lazy-loaded content above the target resizes
+                const container = scrollRef.current;
+                if (container) {
+                    const ro = new ResizeObserver(() => {
+                        const target = itemRefs.current[idx];
+                        if (target) scrollToElement(target);
                     });
-                });
+                    Array.from(container.querySelectorAll('[data-index]')).forEach(child => {
+                        if (parseInt(child.dataset.index, 10) <= idx) ro.observe(child);
+                    });
+                    newLessonRef.current = null;
+                    return () => ro.disconnect();
+                }
+                newLessonRef.current = null;
             }
             hasRestoredScroll.current = true;
             wasAlreadyMounted.current = true;
