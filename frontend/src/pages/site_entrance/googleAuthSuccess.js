@@ -1,4 +1,4 @@
-import { useContext, useEffect, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { FcGoogle } from 'react-icons/fc';
 import api from '../../api';
@@ -11,8 +11,11 @@ const GoogleAuthSuccess = () => {
     const { refreshTheme } = useContext(ThemeContext);
     const [searchParams] = useSearchParams();
     const [error, setError] = useState('');
+    const hasFetched = useRef(false);
 
     useEffect(() => {
+        if (hasFetched.current) return;
+        hasFetched.current = true;
         const handleGoogleAuth = async () => {
             const errorParam = searchParams.get('error');
             if (errorParam) {
@@ -78,7 +81,7 @@ const GoogleAuthSuccess = () => {
         };
 
         handleGoogleAuth();
-    }, [navigate, refreshTheme, searchParams]);
+    }, []);
 
     return (
         <div className="authentication-container">
