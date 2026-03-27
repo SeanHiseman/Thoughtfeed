@@ -176,7 +176,7 @@
 }
 .role-dropdown {
     display: flex;
-    flex-direction: row;
+    flex-direction: column;
     gap: var(--small-margin);
     border: 1px solid var(--border);
     border-radius: var(--small-margin);

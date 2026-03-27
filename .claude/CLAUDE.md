@@ -22,3 +22,5 @@ Do not describe things in the frontend as 'generating', but rather as 'creating'
 When styling css, try to use variables in variables.css. 
 
 Do not use timed transitions, they should be instant
+
+Use alphabetial order for code where possible

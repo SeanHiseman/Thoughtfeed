@@ -1,59 +1,467 @@
 import { Link } from 'react-router-dom';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import '../../css/welcome.css';
-import { FaArrowRight, FaBookOpen, FaGraduationCap, FaUsers } from 'react-icons/fa';
-import { SiBluesky, SiMastodon, SiReddit } from 'react-icons/si';
+import { FaArrowRight, FaBookOpen, FaGraduationCap, FaUsers, FaCheck, FaTimes, FaChartBar, FaVideo, FaLightbulb, FaHeadphones, FaComments, FaRoute, FaUpload, FaFileAlt, FaFilePdf, FaSlideshare } from 'react-icons/fa';
 
 const WelcomeHome = () => {
-    
-	useEffect(() => {
-		document.title = "Welcome to Thoughtfeed";
-	}, []);
-    
+    const [quizAnswer, setQuizAnswer] = useState(null);
+
+    useEffect(() => {
+        document.title = "Welcome to Thoughtfeed";
+    }, []);
+
+    const handleQuizAnswer = (index) => {
+        if (quizAnswer !== null) return;
+        setQuizAnswer(index);
+    };
+
+    const quizCorrectIndex = 1;
+
     return (
         <>
+            <div className="welcome-grid-bg" />
             <div className="welcome-container">
-                <Link to="/explore" style={{ textDecoration: 'none', color: 'inherit' }}>
-                    <p className="welcome-text">Welcome to Thoughtfeed</p>
-                    <p className="small-text faded-text" style={{
-                        fontWeight: '500',
-                        marginBottom: '20px',
-                        textAlign: 'center',
-                        fontSize: 'clamp(16px, 3vw, 24px)',
-                        letterSpacing: '0.3px'
-                    }}>Learn anything</p>
-                </Link>
-                <div className="features-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 'clamp(12px, 2.5vw, 20px)', width: '100%', maxWidth: '860px', margin: 'clamp(16px, 3vw, 28px) 0' }}>
-                    <div className="feature-box">
-                        <div className="feature-icon"><FaGraduationCap size={26} /></div>
-                        <p className="feature-title">Personalised lessons</p>
-                        <p className="feature-description">Instantly create in-depth lessons on any topic, tailored to your level and style.</p>
+                {/* Hero */}
+                <section className="welcome-hero">
+                    <h1 className="welcome-text">Welcome to Thoughtfeed</h1>
+                    <p className="welcome-tagline">Learn anything</p>
+                    <p className="welcome-subtitle">
+                        Create personalised lessons on any topic. Follow subjects you care about.
+                        Track your progress through visual learning paths.
+                    </p>
+                    <div className="join-login">
+                        <Link to="/login">
+                            <button className="button join welcome">Login</button>
+                        </Link>
+                        <Link to="/join">
+                            <button className="button join welcome">Join</button>
+                        </Link>
                     </div>
-                    <div className="feature-box">
-                        <div className="feature-icon"><FaBookOpen size={26} /></div>
-                        <p className="feature-title">Subjects & topics</p>
-                        <p className="feature-description">Follow subjects and topics you care about. Your feed fills with lessons that matter to you.</p>
-                    </div>
-                    <div className="feature-box">
-                        <div className="feature-icon"><FaUsers size={26} /></div>
-                        <p className="feature-title">Learn together</p>
-                        <p className="feature-description">Share lessons with a community of curious people and discover what others are learning.</p>
-                    </div>
-                </div>
-                <div className="join-login">
-                    <Link to="/login">
-                        <button className="button join welcome">Login</button>
+                    <Link to="/explore" className="welcome-explore-link">
+                        <FaArrowRight />
+                        <span>Explore lessons</span>
                     </Link>
-                    <Link to="/join">
-                        <button className="button join welcome">Join</button>
+                </section>
+
+                {/* Features grid */}
+                <section className="welcome-features">
+                    <div className="features-grid">
+                        <div className="feature-box">
+                            <div className="feature-icon"><FaGraduationCap size={26} /></div>
+                            <p className="feature-title">Personalised lessons</p>
+                            <p className="feature-description">
+                                Create in-depth lessons on any topic, tailored to your level and style.
+                                Each lesson includes quizzes, visualisations, and key takeaways.
+                            </p>
+                        </div>
+                        <div className="feature-box">
+                            <div className="feature-icon"><FaBookOpen size={26} /></div>
+                            <p className="feature-title">Subjects & topics</p>
+                            <p className="feature-description">
+                                Follow subjects and topics you care about. Your feed fills with
+                                relevant lessons, and you can combine subjects into custom feeds.
+                            </p>
+                        </div>
+                        <div className="feature-box">
+                            <div className="feature-icon"><FaUsers size={26} /></div>
+                            <p className="feature-title">Learn together</p>
+                            <p className="feature-description">
+                                Share lessons with a community of curious people. Follow other learners
+                                and discover what they're exploring.
+                            </p>
+                        </div>
+                    </div>
+                </section>
+
+                {/* Feed preview */}
+                <section className="welcome-showcase">
+                    <div className="welcome-showcase-content">
+                        <div className="welcome-showcase-text">
+                            <h2 className="welcome-section-title">Your personalised feed</h2>
+                            <p className="welcome-section-body">
+                                Follow subjects you care about and your feed fills with lessons
+                                matched to your interests. Scroll through, dive in, and pick up
+                                where you left off.
+                            </p>
+                        </div>
+                        <div className="welcome-showcase-visual">
+                            <div className="welcome-mock-feed">
+                                <div className="welcome-feed-card">
+                                    <div className="welcome-feed-progress" style={{ width: '100%' }} />
+                                    <div className="welcome-feed-card-body">
+                                        <p className="welcome-feed-title">Introduction to Stoic Philosophy</p>
+                                        <p className="welcome-feed-subject">Philosophy</p>
+                                        <div className="welcome-feed-footer">
+                                            <span className="welcome-feed-score complete">5/5</span>
+                                            <span className="welcome-feed-date">2h ago</span>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div className="welcome-feed-card">
+                                    <div className="welcome-feed-progress" style={{ width: '60%' }} />
+                                    <div className="welcome-feed-card-body">
+                                        <p className="welcome-feed-title">How Black Holes Form</p>
+                                        <p className="welcome-feed-subject">Astrophysics</p>
+                                        <div className="welcome-feed-footer">
+                                            <span className="welcome-feed-score">3/5</span>
+                                            <span className="welcome-feed-date">5h ago</span>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div className="welcome-feed-card">
+                                    <div className="welcome-feed-card-body">
+                                        <p className="welcome-feed-title">Supply and Demand Explained</p>
+                                        <p className="welcome-feed-subject">Economics</p>
+                                        <div className="welcome-feed-footer">
+                                            <span className="welcome-feed-new">New</span>
+                                            <span className="welcome-feed-date">8h ago</span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                {/* Lesson showcase */}
+                <section className="welcome-showcase">
+                    <div className="welcome-showcase-content">
+                        <div className="welcome-showcase-text">
+                            <h2 className="welcome-section-title">Lessons that go deeper</h2>
+                            <p className="welcome-section-body">
+                                Every lesson is more than just text. Create rich, multi-format lessons
+                                that include everything you need to truly understand a topic.
+                            </p>
+                            <ul className="welcome-feature-list">
+                                <li><FaCheck className="welcome-check" /> Interactive quizzes with instant feedback</li>
+                                <li><FaCheck className="welcome-check" /> Written questions with personalised assessment</li>
+                                <li><FaCheck className="welcome-check" /> Charts and data visualisations</li>
+                                <li><FaCheck className="welcome-check" /> Videos, images, and diagrams</li>
+                                <li><FaCheck className="welcome-check" /> Audio overviews you can listen to</li>
+                                <li><FaCheck className="welcome-check" /> Flashcards for revision</li>
+                            </ul>
+                        </div>
+                        <div className="welcome-showcase-visual">
+                            <div className="welcome-mock-lesson">
+                                <div className="welcome-mock-header">
+                                    <span className="welcome-mock-dot" />
+                                    <span className="welcome-mock-dot" />
+                                    <span className="welcome-mock-dot" />
+                                </div>
+                                <div className="welcome-mock-body">
+                                    <div className="welcome-mock-title-bar" />
+                                    <div className="welcome-mock-text-line" />
+                                    <div className="welcome-mock-text-line short" />
+                                    <div className="welcome-mock-section">
+                                        <FaChartBar className="welcome-mock-icon" />
+                                        <span>Data visualisation</span>
+                                    </div>
+                                    <div className="welcome-mock-section">
+                                        <FaLightbulb className="welcome-mock-icon" />
+                                        <span>Quiz question</span>
+                                    </div>
+                                    <div className="welcome-mock-section">
+                                        <FaVideo className="welcome-mock-icon" />
+                                        <span>Video</span>
+                                    </div>
+                                    <div className="welcome-mock-section">
+                                        <FaHeadphones className="welcome-mock-icon" />
+                                        <span>Audio overview</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+                <section className="welcome-showcase reverse">
+                    <div className="welcome-showcase-content">
+                        <div className="welcome-showcase-visual">
+                            <div className="welcome-mock-graph">
+                                <svg viewBox="0 0 440 300" className="welcome-graph-svg">
+                                    <defs>
+                                        <marker id="wg-arrow" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                                            <path d="M0,1 L10,5 L0,9 Z" fill="rgba(255,255,255,0.25)" />
+                                        </marker>
+                                    </defs>
+                                    {/* Edges — depth 0 to 1 */}
+                                    <line x1="220" y1="48" x2="90" y2="92" stroke="rgba(16,185,129,0.3)" strokeWidth="1.5" markerEnd="url(#wg-arrow)" />
+                                    <line x1="220" y1="48" x2="220" y2="92" stroke="rgba(16,185,129,0.3)" strokeWidth="1.5" markerEnd="url(#wg-arrow)" />
+                                    <line x1="220" y1="48" x2="350" y2="92" stroke="rgba(16,185,129,0.3)" strokeWidth="1.5" markerEnd="url(#wg-arrow)" />
+                                    {/* Edges — depth 1 to 2 */}
+                                    <line x1="90" y1="122" x2="90" y2="172" stroke="rgba(16,185,129,0.3)" strokeWidth="1.5" markerEnd="url(#wg-arrow)" />
+                                    <line x1="220" y1="122" x2="90" y2="172" stroke="rgba(16,185,129,0.3)" strokeWidth="1.5" markerEnd="url(#wg-arrow)" />
+                                    <line x1="220" y1="122" x2="220" y2="172" stroke="rgba(251,191,36,0.3)" strokeWidth="1.5" markerEnd="url(#wg-arrow)" />
+                                    <line x1="350" y1="122" x2="220" y2="172" stroke="rgba(251,191,36,0.3)" strokeWidth="1.5" markerEnd="url(#wg-arrow)" />
+                                    <line x1="350" y1="122" x2="350" y2="172" stroke="rgba(59,130,246,0.3)" strokeWidth="1.5" markerEnd="url(#wg-arrow)" />
+                                    {/* Cross-link */}
+                                    <line x1="220" y1="122" x2="350" y2="172" stroke="rgba(255,255,255,0.08)" strokeWidth="1" strokeDasharray="4" markerEnd="url(#wg-arrow)" />
+                                    {/* Edges — depth 2 to 3 */}
+                                    <line x1="90" y1="202" x2="155" y2="252" stroke="rgba(115,116,132,0.25)" strokeWidth="1.5" markerEnd="url(#wg-arrow)" />
+                                    <line x1="220" y1="202" x2="155" y2="252" stroke="rgba(115,116,132,0.25)" strokeWidth="1.5" markerEnd="url(#wg-arrow)" />
+                                    <line x1="220" y1="202" x2="285" y2="252" stroke="rgba(115,116,132,0.25)" strokeWidth="1.5" markerEnd="url(#wg-arrow)" />
+                                    <line x1="350" y1="202" x2="285" y2="252" stroke="rgba(115,116,132,0.25)" strokeWidth="1.5" markerEnd="url(#wg-arrow)" />
+
+                                    {/* Depth 0 — completed */}
+                                    <rect x="170" y="18" width="100" height="30" rx="6" fill="rgba(16,185,129,0.1)" stroke="#10b981" strokeWidth="1.5" />
+                                    <text x="220" y="38" textAnchor="middle" fill="#e0e0ff" fontSize="11" fontWeight="600">Intro</text>
+                                    {/* Depth 1 — all completed */}
+                                    <rect x="40" y="92" width="100" height="30" rx="6" fill="rgba(16,185,129,0.1)" stroke="#10b981" strokeWidth="1.5" />
+                                    <text x="90" y="112" textAnchor="middle" fill="#e0e0ff" fontSize="11">Topic A</text>
+                                    <rect x="170" y="92" width="100" height="30" rx="6" fill="rgba(16,185,129,0.1)" stroke="#10b981" strokeWidth="1.5" />
+                                    <text x="220" y="112" textAnchor="middle" fill="#e0e0ff" fontSize="11">Topic B</text>
+                                    <rect x="300" y="92" width="100" height="30" rx="6" fill="rgba(16,185,129,0.1)" stroke="#10b981" strokeWidth="1.5" />
+                                    <text x="350" y="112" textAnchor="middle" fill="#e0e0ff" fontSize="11">Topic C</text>
+                                    {/* Depth 2 — mixed states */}
+                                    <rect x="40" y="172" width="100" height="30" rx="6" fill="rgba(16,185,129,0.1)" stroke="#10b981" strokeWidth="1.5" />
+                                    <text x="90" y="192" textAnchor="middle" fill="#e0e0ff" fontSize="11">Topic D</text>
+                                    <rect x="170" y="172" width="100" height="30" rx="6" fill="rgba(251,191,36,0.1)" stroke="#fbbf24" strokeWidth="2" />
+                                    <text x="220" y="192" textAnchor="middle" fill="#fbbf24" fontSize="11" fontWeight="600">Topic E</text>
+                                    <rect x="300" y="172" width="100" height="30" rx="6" fill="rgba(59,130,246,0.08)" stroke="#3b82f6" strokeWidth="1.5" />
+                                    <text x="350" y="192" textAnchor="middle" fill="#e0e0ff" fontSize="11">Topic F</text>
+                                    {/* Depth 3 — locked */}
+                                    <rect x="105" y="252" width="100" height="30" rx="6" fill="rgba(115,116,132,0.06)" stroke="rgba(115,116,132,0.4)" strokeWidth="1.5" />
+                                    <text x="155" y="272" textAnchor="middle" fill="rgba(255,255,255,0.35)" fontSize="11">Topic G</text>
+                                    <rect x="235" y="252" width="100" height="30" rx="6" fill="rgba(115,116,132,0.06)" stroke="rgba(115,116,132,0.4)" strokeWidth="1.5" />
+                                    <text x="285" y="272" textAnchor="middle" fill="rgba(255,255,255,0.35)" fontSize="11">Topic H</text>
+                                </svg>
+                            </div>
+                        </div>
+                        <div className="welcome-showcase-text">
+                            <h2 className="welcome-section-title">Visual learning paths</h2>
+                            <p className="welcome-section-body">
+                                Knowledge graphs map out topics and their connections, showing you
+                                the best order to learn and how ideas relate to each other.
+                            </p>
+                            <ul className="welcome-feature-list">
+                                <li><FaRoute className="welcome-check" /> See how topics connect</li>
+                                <li><FaRoute className="welcome-check" /> Follow structured learning paths</li>
+                                <li><FaRoute className="welcome-check" /> Track your progress visually</li>
+                                <li><FaRoute className="welcome-check" /> Discover new topics to explore</li>
+                            </ul>
+                        </div>
+                    </div>
+                </section>
+                {/* Interactive quiz demo */}
+                <section className="welcome-demo">
+                    <h2 className="welcome-section-title">Try it yourself</h2>
+                    <p className="welcome-section-body">
+                        Every lesson includes interactive quizzes to test your understanding.
+                    </p>
+                    <div className="welcome-demo-card">
+                        <p className="welcome-demo-question">What is the approximate speed of light in a vacuum?</p>
+                        <div className="welcome-demo-options">
+                            {[
+                                { text: '3 \u00D7 10\u2076 m/s', correct: false },
+                                { text: '3 \u00D7 10\u2078 m/s', correct: true },
+                                { text: '3 \u00D7 10\u00B9\u2070 m/s', correct: false },
+                                { text: '3 \u00D7 10\u00B9\u00B2 m/s', correct: false },
+                            ].map((opt, i) => (
+                                <button
+                                    key={i}
+                                    className={`welcome-demo-option${
+                                        quizAnswer !== null
+                                            ? opt.correct
+                                                ? ' correct'
+                                                : quizAnswer === i
+                                                    ? ' incorrect'
+                                                    : ' faded'
+                                            : ''
+                                    }`}
+                                    onClick={() => handleQuizAnswer(i)}
+                                >
+                                    <span>{opt.text}</span>
+                                    {quizAnswer !== null && opt.correct && <FaCheck />}
+                                    {quizAnswer === i && !opt.correct && <FaTimes />}
+                                </button>
+                            ))}
+                        </div>
+                        {quizAnswer !== null && (
+                            <p className={`welcome-demo-explanation${quizAnswer === quizCorrectIndex ? ' correct' : ''}`}>
+                                {quizAnswer === quizCorrectIndex
+                                    ? 'Correct! Light travels at approximately 3 \u00D7 10\u2078 metres per second, or about 300,000 km/s.'
+                                    : 'Not quite. Light travels at approximately 3 \u00D7 10\u2078 metres per second, or about 300,000 km/s.'
+                                }
+                            </p>
+                        )}
+                    </div>
+                </section>
+                {/* Personal tutor */}
+                <section className="welcome-showcase">
+                    <div className="welcome-showcase-content">
+                        <div className="welcome-showcase-text">
+                            <h2 className="welcome-section-title">Your personal tutor</h2>
+                            <p className="welcome-section-body">
+                                Stuck on something? Ask questions while you learn. Get explanations
+                                tailored to the lesson you're studying, with support for images and
+                                voice input.
+                            </p>
+                            <ul className="welcome-feature-list">
+                                <li><FaComments className="welcome-check" /> Ask questions about any lesson</li>
+                                <li><FaComments className="welcome-check" /> Get contextual explanations</li>
+                                <li><FaComments className="welcome-check" /> Share images for help</li>
+                                <li><FaComments className="welcome-check" /> Use voice input</li>
+                            </ul>
+                        </div>
+                        <div className="welcome-showcase-visual">
+                            <div className="welcome-mock-chat">
+                                <div className="welcome-chat-msg user">How does photosynthesis work?</div>
+                                <div className="welcome-chat-msg assistant">
+                                    Plants convert sunlight, water, and CO&#8322; into glucose and oxygen.
+                                    The light reactions happen in the thylakoid membranes...
+                                </div>
+                                <div className="welcome-chat-msg user">What are thylakoid membranes?</div>
+                                <div className="welcome-chat-msg assistant">
+                                    They're internal membrane structures inside chloroplasts where
+                                    light energy is captured and converted into chemical energy.
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                {/* Upload materials */}
+                <section className="welcome-showcase reverse">
+                    <div className="welcome-showcase-content">
+                        <div className="welcome-showcase-visual">
+                            <div className="welcome-mock-upload">
+                                <div className="welcome-upload-zone">
+                                    <FaUpload className="welcome-upload-icon" />
+                                    <p>Upload your materials</p>
+                                </div>
+                                <div className="welcome-upload-files">
+                                    <div className="welcome-upload-file">
+                                        <FaFilePdf className="welcome-file-icon pdf" />
+                                        <div>
+                                            <p className="welcome-file-name">lecture_notes.pdf</p>
+                                            <p className="welcome-file-meta">24 pages</p>
+                                        </div>
+                                    </div>
+                                    <div className="welcome-upload-file">
+                                        <FaSlideshare className="welcome-file-icon slides" />
+                                        <div>
+                                            <p className="welcome-file-name">week3_slides.pptx</p>
+                                            <p className="welcome-file-meta">18 slides</p>
+                                        </div>
+                                    </div>
+                                    <div className="welcome-upload-file">
+                                        <FaFileAlt className="welcome-file-icon doc" />
+                                        <div>
+                                            <p className="welcome-file-name">study_guide.docx</p>
+                                            <p className="welcome-file-meta">12 pages</p>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        <div className="welcome-showcase-text">
+                            <h2 className="welcome-section-title">Learn from your own materials</h2>
+                            <p className="welcome-section-body">
+                                Upload lecture slides, notes, textbook chapters, or any document and
+                                turn them into structured, interactive lessons. Perfect for studying
+                                specific material or getting more from content you already have.
+                            </p>
+                            <ul className="welcome-feature-list">
+                                <li><FaUpload className="welcome-check" /> Upload PDFs, slides, and documents</li>
+                                <li><FaUpload className="welcome-check" /> Lessons created from your source material</li>
+                                <li><FaUpload className="welcome-check" /> Quizzes and practice tailored to the content</li>
+                                <li><FaUpload className="welcome-check" /> Works for any subject or resource</li>
+                            </ul>
+                        </div>
+                    </div>
+                </section>
+
+                {/* How it works */}
+                <section className="welcome-steps-section">
+                    <h2 className="welcome-section-title">How it works</h2>
+                    <div className="welcome-steps">
+                        <div className="welcome-step">
+                            <div className="welcome-step-number">1</div>
+                            <h3>Follow subjects</h3>
+                            <p>Choose the subjects and topics you want to learn about.</p>
+                        </div>
+                        <div className="welcome-step-connector" />
+                        <div className="welcome-step">
+                            <div className="welcome-step-number">2</div>
+                            <h3>Get lessons</h3>
+                            <p>Your feed fills with personalised lessons matched to your interests.</p>
+                        </div>
+                        <div className="welcome-step-connector" />
+                        <div className="welcome-step">
+                            <div className="welcome-step-number">3</div>
+                            <h3>Learn & practice</h3>
+                            <p>Work through interactive lessons, take quizzes, and track your progress.</p>
+                        </div>
+                    </div>
+                </section>
+
+                {/* Multi-part courses */}
+                <section className="welcome-showcase reverse">
+                    <div className="welcome-showcase-content">
+                        <div className="welcome-showcase-visual">
+                            <div className="welcome-mock-course">
+                                <div className="welcome-course-part completed">
+                                    <div className="welcome-course-check"><FaCheck /></div>
+                                    <div>
+                                        <p className="welcome-course-part-title">Part 1: Fundamentals</p>
+                                        <p className="welcome-course-part-score">Score: 4/5</p>
+                                    </div>
+                                </div>
+                                <div className="welcome-course-part completed">
+                                    <div className="welcome-course-check"><FaCheck /></div>
+                                    <div>
+                                        <p className="welcome-course-part-title">Part 2: Core Concepts</p>
+                                        <p className="welcome-course-part-score">Score: 5/5</p>
+                                    </div>
+                                </div>
+                                <div className="welcome-course-part active">
+                                    <div className="welcome-course-current">3</div>
+                                    <div>
+                                        <p className="welcome-course-part-title">Part 3: Applications</p>
+                                        <p className="welcome-course-part-score">In progress</p>
+                                    </div>
+                                </div>
+                                <div className="welcome-course-part locked">
+                                    <div className="welcome-course-current">4</div>
+                                    <div>
+                                        <p className="welcome-course-part-title">Final Test</p>
+                                        <p className="welcome-course-part-score">Locked</p>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        <div className="welcome-showcase-text">
+                            <h2 className="welcome-section-title">Multi-part courses</h2>
+                            <p className="welcome-section-body">
+                                Longer topics are broken into structured courses with multiple parts,
+                                each building on the last. Complete quizzes to unlock the next section
+                                and take a final test to prove your understanding.
+                            </p>
+                            <ul className="welcome-feature-list">
+                                <li><FaCheck className="welcome-check" /> Structured multi-part lessons</li>
+                                <li><FaCheck className="welcome-check" /> Progress tracking across parts</li>
+                                <li><FaCheck className="welcome-check" /> Final test to consolidate learning</li>
+                                <li><FaCheck className="welcome-check" /> Practice weak areas after completion</li>
+                            </ul>
+                        </div>
+                    </div>
+                </section>
+
+                {/* Final CTA */}
+                <section className="welcome-final-cta">
+                    <h2 className="welcome-cta-title">Start learning today</h2>
+                    <p className="welcome-section-body">
+                        Join Thoughtfeed and create your first lesson in seconds.
+                    </p>
+                    <div className="join-login">
+                        <Link to="/join">
+                            <button className="button join welcome">Join now</button>
+                        </Link>
+                    </div>
+                    <Link to="/explore" className="welcome-explore-link">
+                        <FaArrowRight />
+                        <span>Explore lessons</span>
                     </Link>
-                </div>
-                <Link to="/explore">
-                    <button className="large-icon" style={{ margin: 'clamp(24px, 5vw, 40px) 0', transition: 'all 0.3s ease' }}>
-                        <FaArrowRight/>
-                        <p className="icon-text">Explore lessons</p>
-                    </button>
-                </Link>
+                </section>
             </div>
             <footer className="footer">
                 <div className="footer-content">
@@ -73,33 +481,6 @@ const WelcomeHome = () => {
                             <Link to="/privacy">Privacy Policy</Link>
                         </div>
                     </div>
-                    {/*<div className="footer-section">
-                        <h3 style={{ marginLeft: 0 }}>Connect</h3>
-                        <div className="footer-links">
-                            <Link to="/welcome/contact">Contact</Link>
-                        </div>
-                        <div className="social-links">
-                            <a href="https://www.linkedin.com/company/107417499/" target="_blank" rel="noopener noreferrer" className="social-link" aria-label="LinkedIn">
-                                <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
-                                    <path d="M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433c-1.144 0-2.063-.926-2.063-2.065 0-1.138.92-2.063 2.063-2.063 1.14 0 2.064.925 2.064 2.063 0 1.139-.925 2.065-2.064 2.065zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z"/>
-                                </svg>
-                            </a>
-                            <a href="https://www.reddit.com/user/aether-social/" target="_blank" rel="noopener noreferrer" className="social-link" aria-label="Reddit">
-                                <SiReddit />
-                            </a>
-                            <a href="https://x.com/AetherSocialApp" target="_blank" rel="noopener noreferrer" className="social-link" aria-label="X (Twitter)">
-                                <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
-                                <   path d="M18.901 1.153h3.68l-8.04 9.19L24 22.846h-7.406l-5.8-7.584-6.638 7.584H.474l8.6-9.83L0 1.154h7.594l5.243 6.932ZM17.61 20.644h2.039L6.486 3.24H4.298Z"/>
-                                </svg>
-                            </a>
-                            <a href="https://mastodon.social/@aethersocial" target="_blank" rel="noopener noreferrer" className="social-link" aria-label="Mastodon">
-                                <SiMastodon />
-                            </a>
-                            <a href="https://bsky.app/profile/aethersocial.bsky.social" target="_blank" rel="noopener noreferrer" className="social-link" aria-label="Bluesky">
-                                <SiBluesky />
-                            </a>
-                        </div>
-                    </div>*/}
                 </div>
                 <div className="footer-bottom">
                     <p>&copy; 2026 Aether Social Limited. All rights reserved.</p>
