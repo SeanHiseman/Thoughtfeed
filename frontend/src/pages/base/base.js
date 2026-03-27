@@ -794,12 +794,27 @@ const BaseLayout = () => {
                                     </button>
                                 </div>
                                 <nav className="feed-list">
-                                    <p className="tiny-text faded-text">Drag and drop to combine subjects</p>
-                                    <ul className="feeds-list">
-                                        {feeds?.map(feed => (
-                                            <FeedItem key={feed?.feed_id} dragged={true} feed={feed} isChat={false} />
-                                        ))}
-                                    </ul>
+                                    {feeds?.some(f => f?.is_group || f?.link_type === 's') && (
+                                        <>
+                                            <p className="channel-header-text">Subjects</p>
+                                            <p className="tiny-text faded-text">Drag and drop to combine subjects</p>
+                                            <ul className="feeds-list">
+                                                {feeds?.filter(f => f?.is_group || f?.link_type === 's').map(feed => (
+                                                    <FeedItem key={feed?.feed_id} dragged={true} feed={feed} isChat={false} />
+                                                ))}
+                                            </ul>
+                                        </>
+                                    )}
+                                    {feeds?.some(f => !f?.is_group && f?.link_type !== 's') && (
+                                        <>
+                                            <p className="channel-header-text">Followed users</p>
+                                            <ul className="feeds-list">
+                                                {feeds?.filter(f => !f?.is_group && f?.link_type !== 's').map(feed => (
+                                                    <FeedItem key={feed?.feed_id} dragged={true} feed={feed} isChat={false} />
+                                                ))}
+                                            </ul>
+                                        </>
+                                    )}
                                 </nav>
                             </DndContext>
                         </>
