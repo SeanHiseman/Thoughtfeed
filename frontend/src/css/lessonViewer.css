@@ -1220,12 +1220,20 @@
 }
 
 /* ============================================================
+   LESSON BOTTOM ROW (question button + sources toggle)
+   ============================================================ */
+.lesson-bottom-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: var(--medium-margin);
+    border-top: 1px solid var(--border);
+    padding-top: var(--medium-margin);
+}
+
+/* ============================================================
    LESSON SOURCES
    ============================================================ */
-.lesson-sources {
-    margin: var(--medium-margin) 0 0 0;
-    border-top: 1px solid var(--border);
-}
 .lesson-sources-toggle {
     display: flex;
     align-items: center;
@@ -1244,7 +1252,7 @@
     font-size: 9px;
 }
 .lesson-sources-list {
-    margin: 0 0 10px 0;
+    margin: 8px 0 10px 0;
     padding-left: 20px;
     display: flex;
     flex-direction: column;

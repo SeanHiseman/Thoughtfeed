@@ -7,20 +7,16 @@
     align-items: center;
     gap: 6px;
     padding: 8px 16px;
-    background: rgba(255, 255, 255, 0.05);
-    border: 1px solid rgba(255, 255, 255, 0.1);
+    background: var(--dark);
+    border: 1px solid var(--lightest);
     border-radius: 8px;
     color: var(--lightest);
     font-size: var(--small-text);
     font-weight: 600;
     cursor: pointer;
-    margin-top: var(--medium-margin);
-    transition: all 0.2s ease;
 }
 .lesson-chat-toggle:hover {
-    background: rgba(255, 255, 255, 0.1);
-    transform: translateY(-1px);
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+    background: var(--light);
 }
 .lesson-chat-toggle.active {
     background: var(--dark);

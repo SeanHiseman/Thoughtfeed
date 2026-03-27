@@ -127,25 +127,26 @@ const DiagramIframe = ({ html, title }) => (
     />
 );
 
-const SourcesList = ({ sources }) => {
-    const [open, setOpen] = useState(false);
+const SourcesToggle = ({ sources, open, onToggle }) => {
     if (!sources?.length) return null;
     return (
-        <div className="lesson-sources">
-            <button className="lesson-sources-toggle" onClick={() => setOpen(o => !o)}>
-                <span>Sources</span>
-                <span className="lesson-sources-chevron">{open ? '▲' : '▼'}</span>
-            </button>
-            {open && (
-                <ol className="lesson-sources-list">
-                    {sources.map((src, i) => (
-                        <li key={i}>
-                            <a href={src.url} target="_blank" rel="noopener noreferrer">{src.title}</a>
-                        </li>
-                    ))}
-                </ol>
-            )}
-        </div>
+        <button className="lesson-sources-toggle" onClick={onToggle}>
+            <span>Sources</span>
+            <span className="lesson-sources-chevron">{open ? '▲' : '▼'}</span>
+        </button>
+    );
+};
+
+const SourcesPanel = ({ sources, open }) => {
+    if (!sources?.length || !open) return null;
+    return (
+        <ol className="lesson-sources-list">
+            {sources.map((src, i) => (
+                <li key={i}>
+                    <a href={src.url} target="_blank" rel="noopener noreferrer">{src.title}</a>
+                </li>
+            ))}
+        </ol>
     );
 };
 
@@ -961,6 +962,7 @@ const LessonContent = ({ lessonContent, postId, channelId, feedId, initialChatMe
     };
     const [showAudio, setShowAudio] = useState(false);
     const [showFlashcards, setShowFlashcards] = useState(false);
+    const [sourcesOpen, setSourcesOpen] = useState(false);
     const [practiceLoading, setPracticeLoading] = useState(false);
     const [practiceError, setPracticeError] = useState('');
 
@@ -1296,7 +1298,6 @@ const LessonContent = ({ lessonContent, postId, channelId, feedId, initialChatMe
                     user={user}
                     displaySectionsRef={displaySectionsRef}
                 />
-                <SourcesList sources={lessonContent?.sources} />
                 {allAnswered && (
                     <div className="lesson-complete">
                         <div className="lesson-complete-card">
@@ -1368,8 +1369,8 @@ const LessonContent = ({ lessonContent, postId, channelId, feedId, initialChatMe
                     </div>
                 )}
 
-                {user && (
-                    <>
+                <div className="lesson-bottom-row">
+                    {user && (
                         <button
                             ref={chatToggleRef}
                             className={`lesson-chat-toggle${showChat ? ' active' : ''}`}
@@ -1378,24 +1379,26 @@ const LessonContent = ({ lessonContent, postId, channelId, feedId, initialChatMe
                             <FaComments />
                             <span>{showChat ? 'Close tutor' : 'Ask tutor'}</span>
                         </button>
-                        {showChat && (
-                            user.has_membership
-                                ? <LessonChat
-                                    messages={chatMessages}
-                                    setMessages={setChatMessages}
-                                    lessonTitle={lessonContent?.title}
-                                    sectionTitle={null}
-                                    sectionContent={sections.filter(s => s.type === 'content').map(s => s.text).join('\n').slice(0, 2000)}
-                                    postId={postId}
-                                    channelId={channelId}
-                                    feedId={feedId}
-                                />
-                                : <div className="lesson-feature-gate">
-                                    <FaLock className="lesson-gate-lock-icon" />
-                                    <span>Get <Link to={`/settings/${viewer?.feed_name}/membership`}>membership</Link> to use the AI tutor</span>
-                                  </div>
-                        )}
-                    </>
+                    )}
+                    <SourcesToggle sources={lessonContent?.sources} open={sourcesOpen} onToggle={() => setSourcesOpen(o => !o)} />
+                </div>
+                <SourcesPanel sources={lessonContent?.sources} open={sourcesOpen} />
+                {user && showChat && (
+                    user.has_membership
+                        ? <LessonChat
+                            messages={chatMessages}
+                            setMessages={setChatMessages}
+                            lessonTitle={lessonContent?.title}
+                            sectionTitle={null}
+                            sectionContent={sections.filter(s => s.type === 'content').map(s => s.text).join('\n').slice(0, 2000)}
+                            postId={postId}
+                            channelId={channelId}
+                            feedId={feedId}
+                        />
+                        : <div className="lesson-feature-gate">
+                            <FaLock className="lesson-gate-lock-icon" />
+                            <span>Get <Link to={`/settings/${viewer?.feed_name}/membership`}>membership</Link> to use the tutor</span>
+                          </div>
                 )}
             </div>
         );
@@ -1611,7 +1614,6 @@ const LessonContent = ({ lessonContent, postId, channelId, feedId, initialChatMe
                     )}
                 </>
             )}
-
             {!loadingPart && !viewingFinalTest && currentPartData && !(isCompleted) && (
                 <>
                     <div className="course-part-header">
@@ -1629,7 +1631,6 @@ const LessonContent = ({ lessonContent, postId, channelId, feedId, initialChatMe
                         user={user}
                         displaySectionsRef={displaySectionsRef}
                     />
-                    <SourcesList sources={currentPartData?.sources} />
                     {currentAllAnswered && currentRequiredQuizzes > 0 && (
                         <div className="lesson-complete">
                             <div className="lesson-complete-card">
@@ -1709,35 +1710,35 @@ const LessonContent = ({ lessonContent, postId, channelId, feedId, initialChatMe
                     )}
                 </>
             )}
-
-
-            {user && (
-                <>
+            <div className="lesson-bottom-row">
+                {user && (
                     <button
                         className={`lesson-chat-toggle${showChat ? ' active' : ''}`}
                         onClick={() => handleChatToggle()}
                     >
                         <FaComments />
-                        <span>{showChat ? 'Close tutor' : 'Ask tutor'}</span>
+                        <span>{showChat ? 'Close' : 'Ask question'}</span>
                     </button>
-                    {showChat && (
-                        user.has_membership
-                            ? <LessonChat
-                                messages={chatMessages}
-                                setMessages={setChatMessages}
-                                lessonTitle={lessonContent?.title}
-                                sectionTitle={currentPartData?.title || null}
-                                sectionContent={currentSections?.filter(s => s.type === 'content').map(s => s.text).join('\n').slice(0, 2000)}
-                                postId={postId}
-                                channelId={channelId}
-                                feedId={feedId}
-                            />
-                            : <div className="lesson-feature-gate">
-                                <FaLock className="lesson-gate-lock-icon" />
-                                <span>Get <Link to={`/settings/${viewer?.feed_name}/membership`}>membership</Link> to use the personal tutor</span>
-                              </div>
-                    )}
-                </>
+                )}
+                {!viewingFinalTest && currentPartData && <SourcesToggle sources={currentPartData?.sources} open={sourcesOpen} onToggle={() => setSourcesOpen(o => !o)} />}
+            </div>
+            {!viewingFinalTest && currentPartData && <SourcesPanel sources={currentPartData?.sources} open={sourcesOpen} />}
+            {user && showChat && (
+                user.has_membership
+                    ? <LessonChat
+                        messages={chatMessages}
+                        setMessages={setChatMessages}
+                        lessonTitle={lessonContent?.title}
+                        sectionTitle={currentPartData?.title || null}
+                        sectionContent={currentSections?.filter(s => s.type === 'content').map(s => s.text).join('\n').slice(0, 2000)}
+                        postId={postId}
+                        channelId={channelId}
+                        feedId={feedId}
+                    />
+                    : <div className="lesson-feature-gate">
+                        <FaLock className="lesson-gate-lock-icon" />
+                        <span>Get <Link to={`/settings/${viewer?.feed_name}/membership`}>membership</Link> to use the personal tutor</span>
+                      </div>
             )}
         </div>
     );
