@@ -33,7 +33,7 @@ const FeedSettings = () => {
                 const response = await api.get(`/feed/${feed_name}`);
                 const feedData = response.data?.feedResult;
                 setFeed(feedData);
-                if (feedData?.isOwner || feedData?.isAdmin || feedData?.isMod) {
+                if (feedData?.isOwner || ((feedData?.isAdmin || feedData?.isMod) && feedData?.is_group)) {
                     setIsAuthorised(true);
                 } else {
                     setIsAuthorised(false);
@@ -106,7 +106,7 @@ const FeedSettings = () => {
                                 </button>
                             </form>
                         )}
-                        {feed?.isAdmin && (
+                        {feed?.isAdmin && feed?.is_group && (
                             <li className="channel-link">
                                 <Link to={`/settings/${feed_name}/info`}>Feed info</Link>
                             </li>

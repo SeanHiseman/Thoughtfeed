@@ -840,7 +840,7 @@ const FeedHome = () => {
                             <p className="small-text faded-text">{feed?.is_group ? 'Group' : 'User'}</p>
                         </div>
                     </Link>
-                    {feed && user?.user_id !== feed?.feed_owner && isAuthenticated && viewer ? (
+                    {feed && !isViewingSelf && isAuthenticated && viewer ? (
                         <FollowerChangeButton
                             feed={feed}
                             showFollowers={false}
@@ -884,7 +884,7 @@ const FeedHome = () => {
                         </div>
                         <p className="small-text faded-text">{feed?.is_group ? 'Subject' : 'User'} | {FormatNumber(feed?.post_count)} {(feed?.post_count) === 1 ? 'lesson' : 'lessons'}</p>
                         <p className="description">{feed?.description}</p>
-                        {feed && user?.user_id !== feed?.feed_owner && isAuthenticated && viewer ? (
+                        {feed && !isViewingSelf && isAuthenticated && viewer ? (
                             <FollowerChangeButton feed={feed} showName={false} showVertical={true} updateFeeds={updateFeeds} viewerId={viewer?.feed_id} />
                         ) : (
                             <p className="icon-text">{FormatNumber(feed?.follower_count)} {(feed?.follower_count) === 1 ? 'follower' : 'followers'}</p>

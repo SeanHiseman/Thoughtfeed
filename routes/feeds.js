@@ -207,7 +207,7 @@ router.post('/change_description', standardLimiter, authenticateCheck, async (re
         const feed = await Feeds.findOne({ where: { feed_id: feedId } });
         if (!feed) return res.status(404).json({ success: false, message: 'Feed not found' });
         const siteRole = await getSiteRole(req.session.user_id);
-        if (req.session.user_id !== feed.feed_owner && !isSiteAdmin(siteRole)) {
+        if (req.session.user_id !== feed.feed_owner && !(isSiteAdmin(siteRole) && feed.is_group)) {
             return res.status(403).json({ success: false, message: 'Not authorized' });
         }
         feed.description = description;
@@ -229,7 +229,7 @@ router.post('/change_feed_name', standardLimiter, authenticateCheck, async (req,
         const feed = await Feeds.findOne({ where: { feed_id } });
         if (!feed) return res.status(404).json({ success: false, message: 'Feed not found' });
         const siteRole = await getSiteRole(req.session.user_id);
-        if (req.session.user_id !== feed.feed_owner && !isSiteAdmin(siteRole)) {
+        if (req.session.user_id !== feed.feed_owner && !(isSiteAdmin(siteRole) && feed.is_group)) {
             return res.status(403).json({ success: false, message: 'Not authorized' });
         }
         if (feed.feed_name === newName) {
@@ -1509,7 +1509,7 @@ router.post('/toggle_lock', standardLimiter, authenticateCheck, async (req, res)
             return res.status(404).json({ error: 'Feed not found' });
         }
         const siteRole = await getSiteRole(req.session.user_id);
-        if (req.session.user_id !== feed.feed_owner && !isSiteAdmin(siteRole)) {
+        if (req.session.user_id !== feed.feed_owner && !(isSiteAdmin(siteRole) && feed.is_group)) {
             return res.status(403).json({ success: false, message: 'Not authorized' });
         }
         feed.is_locked = !feed.is_locked;
@@ -1534,7 +1534,7 @@ router.post('/toggle_private', standardLimiter, authenticateCheck, async (req, r
 			return res.status(404).json({ success: false, message: 'Feed not found' });
 		}
 		const siteRole = await getSiteRole(req.session.user_id);
-		if (req.session.user_id !== feed.feed_owner && !isSiteAdmin(siteRole)) {
+		if (req.session.user_id !== feed.feed_owner && !(isSiteAdmin(siteRole) && feed.is_group)) {
 			await transaction.rollback();
 			return res.status(403).json({ success: false, message: 'Not authorized' });
 		}
