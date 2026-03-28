@@ -109,7 +109,7 @@ const FeedHome = () => {
     const queryClient = useQueryClient();
     const showDrafts = location.pathname.endsWith('/drafts');
     const isViewingSelf = viewer?.feed_name === feed_name;
-    const canManageFeed = feed?.is_group ? (isAdmin || isModerator || isViewingSelf) : isViewingSelf;
+    const canManageFeed = feed?.is_group ? (isAdmin || isModerator || feed?.isOwner) : isViewingSelf;
     const urlPrefix = feed?.is_group ? 's' : 'u';
 
     const [channelViewTrigger, setChannelViewTrigger] = useState(0);
@@ -769,7 +769,7 @@ const FeedHome = () => {
     };
 
     //Checks following if feed is private
-    const privateNoView = feed?.type === 'private' && !feed?.isFollower && !feed?.isConnected;
+    const privateNoView = feed?.type === 'private' && !feed?.isFollower && !feed?.isConnected && !feed?.isOwner;
     document.title = feed?.feed_name || 'Feed not found';
 
     if (feedNotFound) {

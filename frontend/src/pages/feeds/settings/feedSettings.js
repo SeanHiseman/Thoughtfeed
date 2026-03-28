@@ -106,7 +106,7 @@ const FeedSettings = () => {
                                 </button>
                             </form>
                         )}
-                        {feed?.isAdmin && feed?.is_group && (
+                        {(feed?.isAdmin || feed?.isOwner) && feed?.is_group && (
                             <li className="channel-link">
                                 <Link to={`/settings/${feed_name}/info`}>Feed info</Link>
                             </li>
