@@ -9,7 +9,7 @@ export const SocketProvider = ({ children }) => {
 
     useEffect(() => {
         const socketInstance = io(process.env.REACT_APP_SOCKET_URL, {
-            transports: ['websocket', 'polling'],
+            transports: ['polling', 'websocket'],
         });
         socketInstance.on('connect', () => {
             console.log('Socket connected:', socketInstance.id);
