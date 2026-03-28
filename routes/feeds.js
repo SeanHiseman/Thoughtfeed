@@ -334,7 +334,6 @@ router.post('/create_feed', standardLimiter, authenticateCheck, checkProfileStor
                 follower_id: viewerFeedId,
                 feed_id: feed.feed_id,
             });
-
             // Create topic channels + trigger knowledge graph generation in background
             const topicChannels = [];
             if (isGroup === 'true' || isGroup === true) {
@@ -342,11 +341,11 @@ router.post('/create_feed', standardLimiter, authenticateCheck, checkProfileStor
                 if (autoGenerateTopics === 'true' && (feedName || description)) {
                     try {
                         const { parsed } = await callGrok(
-                            'You are an expert curriculum designer. Given a subject name and description, generate a list of 5-8 core academic topics ordered by expected learning progression, starting with foundational topics first.',
+                            'You are an expert curriculum designer. Given a subject name and description, generate a list of at least 10 core academic topics ordered by expected learning progression, starting with foundational topics first.',
                             `Subject: "${feedName}"\nDescription: "${description || feedName}"\n\nReturn JSON: {"topics": ["Topic 1", "Topic 2", ...]} where topics are ordered from first to last in a typical learning sequence.`,
                             req.currentUser?.has_membership || false, null, 1024
                         );
-                        topicNames = Array.isArray(parsed?.topics) ? parsed.topics.slice(0, 8) : [];
+                        topicNames = Array.isArray(parsed?.topics) ? parsed.topics.slice(0, 10) : [];
                     } catch (err) {
                         console.error('[create_feed] Auto topic generation failed:', err.message);
                     }

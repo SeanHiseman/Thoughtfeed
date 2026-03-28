@@ -31,7 +31,6 @@
     cursor: pointer;
     font-size: var(--small-text);
     font-weight: 600;
-    transition: all 0.2s ease;
     backdrop-filter: blur(8px);
 }
 .lesson-collapse-btn:hover {
@@ -74,7 +73,6 @@
     cursor: pointer;
     padding: 6px 10px;
     font-size: var(--small-text);
-    transition: color 0.15s;
 }
 .lesson-show-more-btn:hover {
     color: var(--lightest);
@@ -100,7 +98,6 @@
     color: var(--light);
     cursor: pointer;
     border-radius: 50%;
-    transition: color 0.15s, background 0.15s;
     font-size: 20px;
 }
 .lesson-vote-btn:hover {
@@ -130,7 +127,6 @@
     color: var(--light);
     cursor: pointer;
     border-radius: 50%;
-    transition: color 0.15s, background 0.15s;
     font-size: 16px;
 }
 .lesson-info-btn:hover {
@@ -183,7 +179,6 @@
     border-radius: 10px;
     background: rgba(255, 255, 255, 0.02);
     border: 1px solid rgba(255, 255, 255, 0.04);
-    transition: border-color 0.2s;
 }
 .lesson-section:hover {
     border-color: rgba(255, 255, 255, 0.08);
@@ -270,7 +265,6 @@
     cursor: pointer;
     text-align: left;
     font-size: var(--small-text);
-    transition: all 0.2s ease;
 }
 .lesson-option:hover:not(:disabled) {
     border-color: rgba(255, 255, 255, 0.2);
@@ -288,7 +282,6 @@
     font-size: 12px;
     font-weight: 700;
     flex-shrink: 0;
-    transition: all 0.2s ease;
 }
 .lesson-option:hover:not(:disabled) .lesson-option-letter {
     border-color: rgba(255, 255, 255, 0.3);
@@ -389,7 +382,6 @@
     line-height: 1.5;
     resize: vertical;
     box-sizing: border-box;
-    transition: border-color 0.2s, box-shadow 0.2s;
 }
 .lesson-written-textarea:focus {
     outline: none;
@@ -413,12 +405,7 @@
     cursor: pointer;
     font-size: var(--small-text);
     font-weight: 600;
-    transition: all 0.2s ease;
     box-shadow: 0 2px 8px rgba(232, 155, 62, 0.2);
-}
-.lesson-submit-button:hover:not(:disabled) {
-    transform: translateY(-1px);
-    box-shadow: 0 4px 12px rgba(232, 155, 62, 0.3);
 }
 .lesson-submit-button:disabled {
     opacity: 0.4;
@@ -433,7 +420,6 @@
     cursor: pointer;
     font-size: var(--small-text);
     font-weight: 600;
-    transition: all 0.2s ease;
 }
 .lesson-skip-button:hover:not(:disabled) {
     color: var(--lightest);
@@ -467,7 +453,6 @@
     cursor: pointer;
     font-size: var(--small-text);
     font-weight: 600;
-    transition: all 0.2s ease;
 }
 .lesson-undo-button:hover {
     color: var(--lightest);
@@ -584,7 +569,6 @@
     cursor: pointer;
     font-size: var(--small-text);
     font-weight: 600;
-    transition: all 0.2s ease;
 }
 .lesson-action-button.review {
     background: rgba(255, 255, 255, 0.05);
@@ -592,7 +576,6 @@
 }
 .lesson-action-button.review:hover {
     background: rgba(255, 255, 255, 0.1);
-    transform: translateY(-1px);
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
 }
 .lesson-action-button.practice {
@@ -602,7 +585,6 @@
 }
 .lesson-action-button.practice:hover {
     background: rgba(59, 130, 246, 0.25);
-    transform: translateY(-1px);
     box-shadow: 0 4px 12px rgba(59, 130, 246, 0.15);
 }
 .lesson-action-button.practice:disabled {
@@ -641,13 +623,11 @@
     cursor: pointer;
     text-align: left;
     color: var(--lightest);
-    transition: all 0.2s ease;
     min-width: 0;
 }
 .lesson-next-item:hover:not(:disabled) {
     background: rgba(255, 255, 255, 0.07);
     border-color: var(--color-accent-purple);
-    transform: translateY(-1px);
 }
 .lesson-next-item:disabled {
     opacity: 0.6;
@@ -755,14 +735,12 @@
     font-size: var(--small-text);
     font-weight: 600;
     white-space: nowrap;
-    transition: all 0.2s ease;
     flex-shrink: 0;
 }
 .course-part-btn:hover:not(:disabled) {
     border-color: rgba(255, 255, 255, 0.2);
     color: var(--lightest);
     background: rgba(255, 255, 255, 0.05);
-    transform: translateY(-1px);
 }
 .course-part-btn.current {
     border-color: rgba(255, 255, 255, 0.25);
@@ -930,7 +908,6 @@
     align-items: center;
     padding: 10px 12px;
     border-radius: 8px;
-    transition: background 0.15s;
 }
 .course-score-row:hover {
     background: rgba(255, 255, 255, 0.02);
@@ -1119,7 +1096,6 @@
     text-transform: uppercase;
     letter-spacing: 0.05em;
     cursor: pointer;
-    transition: color 0.15s;
 }
 .diagram-notes-toggle:hover {
     color: var(--light);
@@ -1292,7 +1268,6 @@
     font-size: var(--small-text);
     font-weight: 500;
     cursor: pointer;
-    transition: all 0.15s ease;
 }
 .lesson-toolbar-btn:hover {
     background: rgba(255, 255, 255, 0.1);
@@ -1324,7 +1299,6 @@
     font-size: var(--regular-text);
     cursor: pointer;
     padding: 0;
-    transition: color 0.15s;
 }
 .lesson-audio-generate-btn:hover { color: var(--lightest); }
 .lesson-audio-loading {
@@ -1375,7 +1349,6 @@
     border-radius: 50%;
     color: #fff;
     cursor: pointer;
-    transition: opacity 0.15s;
 }
 .lesson-audio-play-btn:hover { opacity: 0.85; }
 .lesson-audio-scrub-area {
@@ -1439,7 +1412,6 @@
     font-size: 11px;
     cursor: pointer;
     text-decoration: none;
-    transition: color 0.15s, border-color 0.15s;
 }
 
 .lesson-audio-download-btn:hover {
@@ -1535,7 +1507,6 @@
     cursor: pointer;
     padding: 4px;
     font-size: 16px;
-    transition: color 0.15s;
 }
 .lesson-flashcards-export:hover,
 .lesson-flashcards-close:hover { color: var(--lightest); }
@@ -1628,7 +1599,6 @@
     padding: 6px 14px;
     font-size: 18px;
     line-height: 1;
-    transition: all 0.15s;
 }
 .lesson-flashcard-nav-btn:hover:not(:disabled) {
     background: rgba(255,255,255,0.08);

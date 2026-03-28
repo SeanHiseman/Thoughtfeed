@@ -333,6 +333,12 @@
   .med-mar-top {
     margin-top: var(--medium-margin);
   }
+  .small-mar-bottom {
+    margin-bottom: var(--small-margin);
+  }
+  .small-mar-top {
+    margin-top: var(--small-margin);
+  }
   .flex-1 {
     flex: 1;
   }

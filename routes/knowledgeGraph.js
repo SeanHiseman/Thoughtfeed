@@ -20,7 +20,6 @@ router.post('/knowledge/create', authenticateCheck, standardLimiter, async (req,
         const userId = req.session.user_id;
         if (!userId) return res.status(401).json({ success: false, error: 'Not authenticated' });
         if (!feed_id) return res.status(400).json({ success: false, error: 'feed_id is required' });
-
         // Return existing graph if one already exists for this subject
         const existingGraph = await KnowledgeGraphs.findOne({ where: { feed_id } });
         if (existingGraph) {
@@ -33,7 +32,6 @@ router.post('/knowledge/create', authenticateCheck, standardLimiter, async (req,
                 already_existed: true
             });
         }
-
         // Look up subject feed and its topics
         const feed = await Feeds.findByPk(feed_id, { attributes: ['feed_name'] });
         if (!feed) return res.status(404).json({ success: false, error: 'Subject not found' });
@@ -42,10 +40,8 @@ router.post('/knowledge/create', authenticateCheck, standardLimiter, async (req,
             attributes: ['channel_id', 'channel_name'],
             order: [['display_order', 'ASC']]
         });
-
         const hasMembership = req.session.has_membership || false;
         const result = await createGraphForFeed(feed_id, feed.feed_name, topics, hasMembership);
-
         res.status(201).json({
             success: true,
             graph_id: result.graph_id,
@@ -66,10 +62,8 @@ router.post('/knowledge/create', authenticateCheck, standardLimiter, async (req,
 export async function createGraphForFeed(feedId, feedName, topics, hasMembership = false) {
     const existing = await KnowledgeGraphs.findOne({ where: { feed_id: feedId } });
     if (existing) return existing;
-
     const topicList = topics.map(t => t.channel_name || t).filter(Boolean);
     const topicNames = topicList.join(', ');
-
     const systemPrompt = `You are an expert curriculum designer. Given a subject and its topics, generate a knowledge graph — a structured learning map that spans the entire subject.
 
 Return JSON with this exact structure:
@@ -83,7 +77,7 @@ Return JSON with this exact structure:
 }
 
 Rules:
-- Generate 15-25 nodes spread across all topics
+- Generate 12-40 nodes spread across all topics
 - Each node's "topic" field MUST exactly match one of the provided topic names
 - Distribute nodes roughly evenly across topics, with more for broader topics
 - Cross-topic prerequisites are encouraged — learning in one topic can unlock nodes in another
@@ -96,28 +90,23 @@ Rules:
 - Title should be clear and descriptive (max 200 chars)`;
 
     const { parsed } = await callGrok(systemPrompt, `Create a knowledge graph for the subject "${feedName}" with these topics: ${topicNames}`, hasMembership, null, 8192);
-
     if (!parsed.nodes || !Array.isArray(parsed.nodes) || parsed.nodes.length === 0) {
         throw new Error('AI returned invalid graph structure');
     }
-
     // Build a lookup from topic name → channel_id
     const topicNameToId = {};
     for (const t of topics) {
         const name = t.channel_name || t;
         topicNameToId[name.toLowerCase()] = t.channel_id || null;
     }
-
     const idMap = {};
     for (const node of parsed.nodes) { idMap[node.id] = v4(); }
-
     const depthGroups = {};
     for (const node of parsed.nodes) {
         const d = node.depth || 0;
         if (!depthGroups[d]) depthGroups[d] = [];
         depthGroups[d].push(node);
     }
-
     const graphId = v4();
     const nodeRecords = parsed.nodes.map(node => {
         const d = node.depth || 0;
@@ -139,7 +128,6 @@ Rules:
             is_generating: false
         };
     });
-
     await KnowledgeGraphs.create({
         graph_id: graphId,
         title: (parsed.title || feedName).slice(0, 200),
@@ -170,7 +158,6 @@ router.get('/knowledge/list', authenticateCheck, async (req, res) => {
             include: [{ model: Users, as: 'creator', attributes: ['username'] }],
             order: [['created_at', 'DESC']]
         });
-
         res.json({
             success: true,
             graphs: graphs.map(g => ({
@@ -200,7 +187,6 @@ router.get('/knowledge/lessons_queue', authenticateCheck, async (req, res) => {
         const viewerId = req.session.viewer_id;
         console.log('[lessons_queue] userId:', userId, 'viewerId:', viewerId);
         if (!userId) return res.status(401).json({ success: false, error: 'Not authenticated' });
-
         // 1. Get followed subjects
         const followedRows = await Followers.findAll({
             where: { follower_id: viewerId },
@@ -215,7 +201,6 @@ router.get('/knowledge/lessons_queue', authenticateCheck, async (req, res) => {
         });
         console.log('[lessons_queue] followed feeds:', followedFeedIds.length, 'subjects:', subjects.length);
         if (!subjects.length) return res.json({ success: true, posts: [], generated_at: Date.now() });
-
         // 2. Get all graphs for followed subjects
         const subjectFeedIds = subjects.map(s => s.feed_id);
         const graphs = await KnowledgeGraphs.findAll({
@@ -224,7 +209,6 @@ router.get('/knowledge/lessons_queue', authenticateCheck, async (req, res) => {
         });
         console.log('[lessons_queue] graphs:', graphs.length, 'total nodes:', graphs.reduce((sum, g) => sum + (g.nodes?.length || 0), 0));
         if (!graphs.length) return res.json({ success: true, posts: [], generated_at: Date.now() });
-
         // Exclude posts already in user's lesson history
         const historyRows = await UserLessonHistory.findAll({
             where: { user_id: userId },
@@ -232,19 +216,16 @@ router.get('/knowledge/lessons_queue', authenticateCheck, async (req, res) => {
             raw: true
         });
         const historyPostIds = new Set(historyRows.map(r => r.post_id));
-
         // 3. For each graph, get/initialize user progress and collect eligible nodes
         const eligibleNodes = [];
         for (const graph of graphs) {
             const graphId = graph.graph_id;
             const nodes = graph.nodes || [];
             if (!nodes.length) continue;
-
             let progressRecords = await UserNodeProgress.findAll({
                 where: { user_id: userId, graph_id: graphId },
                 raw: true
             });
-
             // Initialize progress if new user for this graph
             if (progressRecords.length === 0) {
                 const bulk = nodes.map(node => ({
@@ -257,10 +238,8 @@ router.get('/knowledge/lessons_queue', authenticateCheck, async (req, res) => {
                 await UserNodeProgress.bulkCreate(bulk);
                 progressRecords = bulk;
             }
-
             const progressByNode = {};
             for (const p of progressRecords) progressByNode[p.node_id] = p.status;
-
             const subject = subjects.find(s => s.feed_id === graph.feed_id);
             for (const node of nodes) {
                 if (!node.post_id) continue;
@@ -280,17 +259,14 @@ router.get('/knowledge/lessons_queue', authenticateCheck, async (req, res) => {
                 });
             }
         }
-
         console.log('[lessons_queue] eligible nodes:', eligibleNodes.length, 'with post_id:', eligibleNodes.filter(n => n.post_id).length);
         if (!eligibleNodes.length) return res.json({ success: true, posts: [], generated_at: Date.now() });
-
         // 4. Sort: in_progress first, then by depth (prerequisites first), interleave subjects
         eligibleNodes.sort((a, b) => {
             if (a.status === 'in_progress' && b.status !== 'in_progress') return -1;
             if (b.status === 'in_progress' && a.status !== 'in_progress') return 1;
             return a.depth - b.depth;
         });
-
         // Interleave across subjects so feed isn't monotonic
         const bySubject = {};
         for (const n of eligibleNodes) {
@@ -305,7 +281,6 @@ router.get('/knowledge/lessons_queue', authenticateCheck, async (req, res) => {
                 if (interleaved.length >= 100) break;
             }
         }
-
         // 5. Fetch posts with standard includes
         const postIds = interleaved.map(n => n.post_id);
         const posts = await Posts.findAll({
@@ -318,7 +293,6 @@ router.get('/knowledge/lessons_queue', authenticateCheck, async (req, res) => {
         });
         const postMap = {};
         for (const p of posts) postMap[p.post_id] = p.toJSON();
-
         // 6. Fetch course progress for all posts
         const courseProgressRows = await CourseProgress.findAll({
             where: { post_id: { [Op.in]: postIds }, user_id: userId },
@@ -326,7 +300,6 @@ router.get('/knowledge/lessons_queue', authenticateCheck, async (req, res) => {
         });
         const cpMap = {};
         for (const cp of courseProgressRows) cpMap[cp.post_id] = cp;
-
         // 7. Build final queue, preserving interleaved order
         const queue = [];
         for (const node of interleaved) {
@@ -350,7 +323,6 @@ router.get('/knowledge/lessons_queue', authenticateCheck, async (req, res) => {
                 } : { current_part: 1, completed_parts: [], total_parts: partCount, is_completed: false }
             });
         }
-
         console.log('[lessons_queue] returning', queue.length, 'posts');
         res.json({ success: true, posts: queue, generated_at: Date.now() });
     } catch (error) {
@@ -367,14 +339,12 @@ router.post('/knowledge/dismiss_lessons', authenticateCheck, async (req, res) =>
         const { postIds } = req.body;
         const userId = req.session.user_id;
         if (!userId || !Array.isArray(postIds) || !postIds.length) return res.json({ success: true });
-
         const nodes = await KnowledgeNodes.findAll({
             where: { post_id: { [Op.in]: postIds } },
             attributes: ['node_id', 'post_id', 'graph_id']
         });
         const nodeByPost = {};
         for (const n of nodes) nodeByPost[n.post_id] = n;
-
         if (nodes.length) {
             const nodeIds = nodes.map(n => n.node_id);
             await UserNodeProgress.update(
@@ -382,7 +352,6 @@ router.post('/knowledge/dismiss_lessons', authenticateCheck, async (req, res) =>
                 { where: { user_id: userId, node_id: { [Op.in]: nodeIds } } }
             );
         }
-
         // Record in lesson history
         const historyRecords = postIds.map(postId => {
             const node = nodeByPost[postId];
@@ -396,7 +365,6 @@ router.post('/knowledge/dismiss_lessons', authenticateCheck, async (req, res) =>
             };
         });
         await UserLessonHistory.bulkCreate(historyRecords);
-
         res.json({ success: true });
     } catch (error) {
         console.error('/knowledge/dismiss_lessons error:', error);
@@ -411,7 +379,6 @@ router.get('/knowledge/:graphId', authenticateCheck, async (req, res) => {
     try {
         const { graphId } = req.params;
         const userId = req.session.user_id;
-
         const graph = await KnowledgeGraphs.findByPk(graphId, {
             include: [
                 { model: KnowledgeNodes, as: 'nodes' },
@@ -419,27 +386,23 @@ router.get('/knowledge/:graphId', authenticateCheck, async (req, res) => {
             ]
         });
         if (!graph) return res.status(404).json({ success: false, error: 'Graph not found' });
-
         // Get subject feed name for navigation
         let feed_name = null;
         if (graph.feed_id) {
             const subjectFeed = await Feeds.findByPk(graph.feed_id, { attributes: ['feed_name'] });
             feed_name = subjectFeed?.feed_name || null;
         }
-
         // Build topic name lookup from node topic_ids
         const topicIds = [...new Set(graph.nodes.map(n => n.topic_id).filter(Boolean))];
         const topics = topicIds.length ? await FeedChannels.findAll({ where: { channel_id: topicIds }, attributes: ['channel_id', 'channel_name'] }) : [];
         const topicNameMap = {};
         for (const t of topics) topicNameMap[t.channel_id] = t.channel_name;
-
         // Get or initialize progress for this user
         let progressMap = {};
         if (userId) {
             let existing = await UserNodeProgress.findAll({
                 where: { user_id: userId, graph_id: graphId }
             });
-
             if (existing.length === 0 && graph.nodes.length > 0) {
                 // Initialize progress for new user
                 const progressRecords = graph.nodes.map(node => ({
@@ -454,7 +417,6 @@ router.get('/knowledge/:graphId', authenticateCheck, async (req, res) => {
                     where: { user_id: userId, graph_id: graphId }
                 });
             }
-
             for (const p of existing) {
                 progressMap[p.node_id] = {
                     status: p.status,
@@ -462,7 +424,6 @@ router.get('/knowledge/:graphId', authenticateCheck, async (req, res) => {
                     completed_at: p.completed_at
                 };
             }
-
             // Fetch course progress for nodes that have lessons
             const postIds = graph.nodes.filter(n => n.post_id).map(n => n.post_id);
             if (postIds.length > 0) {
@@ -472,7 +433,6 @@ router.get('/knowledge/:graphId', authenticateCheck, async (req, res) => {
                 });
                 const cpByPostId = {};
                 for (const cp of courseProgressRecords) cpByPostId[cp.post_id] = cp;
-
                 for (const node of graph.nodes) {
                     if (node.post_id && cpByPostId[node.post_id] && progressMap[node.node_id]) {
                         const cp = cpByPostId[node.post_id];
@@ -489,7 +449,6 @@ router.get('/knowledge/:graphId', authenticateCheck, async (req, res) => {
                 }
             }
         }
-
         res.json({
             success: true,
             graph: {
@@ -535,22 +494,18 @@ router.post('/knowledge/:nodeId/complete', authenticateCheck, async (req, res) =
         const { nodeId } = req.params;
         const userId = req.session.user_id;
         if (!userId) return res.status(401).json({ success: false, error: 'Not authenticated' });
-
         const node = await KnowledgeNodes.findByPk(nodeId);
         if (!node) return res.status(404).json({ success: false, error: 'Node not found' });
-
         // Mark as completed
         await UserNodeProgress.update(
             { status: 'completed', completed_at: new Date(), score: req.body.score || null },
             { where: { user_id: userId, node_id: nodeId } }
         );
-
         // Find dependent nodes (those that list this node in prerequisites)
         const allNodes = await KnowledgeNodes.findAll({ where: { graph_id: node.graph_id } });
         const dependents = allNodes.filter(n =>
             Array.isArray(n.prerequisites) && n.prerequisites.includes(nodeId)
         );
-
         // Get all user progress for this graph
         const allProgress = await UserNodeProgress.findAll({
             where: { user_id: userId, graph_id: node.graph_id }
@@ -560,7 +515,6 @@ router.post('/knowledge/:nodeId/complete', authenticateCheck, async (req, res) =
             progressByNode[p.node_id] = p.status;
         }
         progressByNode[nodeId] = 'completed'; // Include current update
-
         // Unlock dependents where all prerequisites are completed
         const unlockedNodeIds = [];
         for (const dep of dependents) {
@@ -575,7 +529,6 @@ router.post('/knowledge/:nodeId/complete', authenticateCheck, async (req, res) =
                 unlockedNodeIds.push(dep.node_id);
             }
         }
-
         res.json({
             success: true,
             completed_node_id: nodeId,
@@ -618,7 +571,6 @@ router.get('/knowledge/topic/:channelId', async (req, res) => {
         // Look up the channel's feed_id, then find the subject-level graph
         const channel = await FeedChannels.findByPk(channelId, { attributes: ['feed_id'] });
         if (!channel) return res.json({ success: true, graph: null });
-
         const graph = await KnowledgeGraphs.findOne({ where: { feed_id: channel.feed_id } });
         if (!graph) return res.json({ success: true, graph: null });
         res.json({
@@ -646,21 +598,18 @@ router.get('/knowledge/next_lessons/:postId', async (req, res) => {
         const { postId } = req.params;
         const currentNode = await KnowledgeNodes.findOne({ where: { post_id: postId } });
         if (!currentNode) return res.json({ success: true, next_lessons: [] });
-
         const allNodes = await KnowledgeNodes.findAll({
             where: { graph_id: currentNode.graph_id, node_id: { [Op.ne]: currentNode.node_id } },
             attributes: ['node_id', 'graph_id', 'title', 'description', 'topic_id', 'post_id', 'depth', 'prerequisites', 'is_generating']
         });
         const successors = allNodes.filter(n => Array.isArray(n.prerequisites) && n.prerequisites.includes(currentNode.node_id));
         if (!successors.length) return res.json({ success: true, next_lessons: [] });
-
         const graph = await KnowledgeGraphs.findByPk(currentNode.graph_id, { attributes: ['feed_id'] });
         let feedInfo = null;
         if (graph?.feed_id) {
             const feed = await Feeds.findByPk(graph.feed_id, { attributes: ['feed_name', 'is_group'] });
             if (feed) feedInfo = { feed_name: feed.feed_name, urlLetter: feed.is_group ? 'g' : 'u' };
         }
-
         // Build URLs using each successor node's topic_id
         const topicIds = [...new Set(successors.map(n => n.topic_id).filter(Boolean))];
         const topicChannels = topicIds.length > 0
@@ -668,7 +617,6 @@ router.get('/knowledge/next_lessons/:postId', async (req, res) => {
             : [];
         const topicNameMap = {};
         for (const tc of topicChannels) topicNameMap[tc.channel_id] = tc.channel_name;
-
         const next_lessons = successors.sort((a, b) => a.depth - b.depth).map(n => {
             const channelName = n.topic_id ? topicNameMap[n.topic_id] : null;
             const channelUrl = feedInfo && channelName ? `/${feedInfo.urlLetter}/${feedInfo.feed_name}/${channelName}` : null;
@@ -683,7 +631,6 @@ router.get('/knowledge/next_lessons/:postId', async (req, res) => {
                 url: n.post_id && channelUrl ? `${channelUrl}/${n.post_id}` : null
             };
         });
-
         res.json({ success: true, next_lessons });
     } catch (err) {
         console.error('/knowledge/next_lessons error:', err);

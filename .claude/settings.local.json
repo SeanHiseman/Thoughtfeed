@@ -24,7 +24,10 @@
       "Bash(npm ls:*)",
       "Bash(curl -s \"https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=Architecture&srlimit=5&format=json&origin=*\")",
       "Bash(python -m json.tool)",
-      "Bash(curl:*)"
+      "Bash(curl:*)",
+      "WebFetch(domain:x.ai)",
+      "WebFetch(domain:pricepertoken.com)",
+      "WebFetch(domain:api.x.ai)"
     ]
   }
 }
