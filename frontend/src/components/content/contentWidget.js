@@ -3,6 +3,7 @@ import { AuthContext } from '../authContext';
 import ContentDisplay from './contentDisplay';
 import ConfirmModal from '../modals/confirmModal';
 import LessonContent from '../lessons/lessonViewer';
+import LessonEditor from '../lessons/lessonEditor';
 import { FaArrowDown, FaArrowUp, FaBookmark, FaChevronDown, FaChevronUp, FaComments, FaCommentSlash, FaEdit, FaEllipsisV, FaCompress, FaExpand, FaGlobe, FaLock, FaQuoteRight, FaRegBookmark, FaReply, FaRetweet, FaShare, FaTrash } from 'react-icons/fa';
 import { FormatNumber } from '../../functions/formatNumber';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
@@ -59,7 +60,10 @@ const ContentWidget = ({ canRemove = false, collapsed = false, display = false, 
 			}).catch(() => {});
 		}
 	}, [post?.is_lesson, post?.lesson_content, post?.post_id, lazyLessonContent]);
-	const effectiveLessonContent = post?.lesson_content || lazyLessonContent;
+	const [editingLesson, setEditingLesson] = useState(false);
+	const [editableLessonContent, setEditableLessonContent] = useState(null);
+	const rawLessonContent = editableLessonContent || post?.lesson_content || lazyLessonContent;
+	const effectiveLessonContent = typeof rawLessonContent === 'string' ? (() => { try { return JSON.parse(rawLessonContent); } catch { return null; } })() : rawLessonContent;
 	const dropdownRef = useRef(null);
 	const [upvotes, setUpvotes] = useState(post?.upvotes);
 	const [views, setViews] = useState(post?.views);
@@ -73,6 +77,7 @@ const ContentWidget = ({ canRemove = false, collapsed = false, display = false, 
 			return followedFeeds.some(f => f.feed_id === parentFeed.feed_id);
 		} catch { return false; }
 	});
+	const canEditLesson = post?.is_lesson && (user?.site_role === 'admin' || user?.site_role === 'mod');
 	const isReply = showAsParent ? false : post?.parent_id !== null; //Read only means not displaying widget as a reply
 	const isViewingOwnPost = post?.poster_id === viewer?.feed_id;
 	const timeAgo = useTimeAgo(post?.created_at);
@@ -464,6 +469,14 @@ const ContentWidget = ({ canRemove = false, collapsed = false, display = false, 
 			{post?.is_lesson && !effectiveLessonContent ? (
 				<p className="small-text faded-text">Loading lesson...</p>
 			) : isLesson ? (
+				editingLesson ? (
+					<LessonEditor
+						lessonContent={effectiveLessonContent}
+						postId={post.post_id}
+						onClose={() => setEditingLesson(false)}
+						onSaved={(updated) => setEditableLessonContent(updated)}
+					/>
+				) : (
 				<div className="lesson-clip-wrapper">
 					<button
 						className="lesson-collapse-btn"
@@ -478,6 +491,7 @@ const ContentWidget = ({ canRemove = false, collapsed = false, display = false, 
 						{!showFullLesson && <div className="lesson-clip-fade" />}
 					</div>
 				</div>
+				)
 			) : (
 			<div ref={fullscreenRef}
 				onClick={() => incrementViews(post?.post_id)}
@@ -602,7 +616,7 @@ const ContentWidget = ({ canRemove = false, collapsed = false, display = false, 
 						)}
 					</div>
 				)}
-				{!sharedPost && isAuthenticated && (post?.poster_id === viewer?.feed_id || canRemoveState) && !showAsParent && (
+				{!sharedPost && isAuthenticated && (post?.poster_id === viewer?.feed_id || canRemoveState || canEditLesson) && !showAsParent && (
 					<div className="post-button-group options-buttons" style={{ position: 'relative', zIndex: showOptionsDropdown ? 1001 : 'auto' }} ref={dropdownRef}>
 						<button className="large-icon" onClick={() => setShowOptionsDropdown(!showOptionsDropdown)} title="Options">
 							<FaEllipsisV />
@@ -637,6 +651,32 @@ const ContentWidget = ({ canRemove = false, collapsed = false, display = false, 
 										onMouseLeave={(e) => e.currentTarget.style.backgroundColor = 'transparent'}
 									>
 										<FaEdit /> {isReply ? "Edit Reply" : isDraft ? "Edit draft" : "Edit lesson"}
+									</button>
+								)}
+								{canEditLesson && effectiveLessonContent && (
+									<button
+										style={{
+											display: 'flex',
+											alignItems: 'center',
+											gap: '8px',
+											width: '100%',
+											padding: '12px 16px',
+											border: 'none',
+											background: 'none',
+											color: 'var(--lightest)',
+											cursor: 'pointer',
+											fontSize: '14px',
+											textAlign: 'left'
+										}}
+										onClick={() => {
+											setShowOptionsDropdown(false);
+											setEditingLesson(true);
+											setShowFullLesson(true);
+										}}
+										onMouseEnter={(e) => e.currentTarget.style.backgroundColor = 'var(--bg-hover)'}
+										onMouseLeave={(e) => e.currentTarget.style.backgroundColor = 'transparent'}
+									>
+										<FaEdit /> Edit lesson
 									</button>
 								)}
 								{canRemoveState && (

@@ -13,6 +13,7 @@ const safeJsonRepair = (text, label = '') => {
 };
 import { Op } from 'sequelize';
 import authenticateCheck from '../functions/checks/authenticateCheck.js';
+import { getSiteRole, isSiteMod } from '../functions/checks/permissionCheck.js';
 import { ContentAnalyser } from '../functions/contentAnalyser.js';
 import dotenv from 'dotenv';
 import { fileURLToPath } from 'url';
@@ -2826,6 +2827,24 @@ router.post('/publish_lesson', authenticateCheck, async (req, res) => {
         res.json({ success: true, is_private: post.is_private });
     } catch (error) {
         console.error(new Date().toISOString(), '/publish_lesson error:', error);
+        res.status(500).json({ success: false, error: error.message });
+    }
+});
+
+router.put('/update_lesson_content', authenticateCheck, async (req, res) => {
+    try {
+        const { post_id, lesson_content } = req.body;
+        if (!post_id || !lesson_content) return res.status(400).json({ success: false, error: 'post_id and lesson_content are required' });
+        const userId = req.session.user_id;
+        if (!userId) return res.status(401).json({ success: false, error: 'Not authenticated' });
+        const siteRole = await getSiteRole(userId);
+        if (!isSiteMod(siteRole)) return res.status(403).json({ success: false, error: 'Not authorized' });
+        const post = await Posts.findByPk(post_id);
+        if (!post || !post.is_lesson) return res.status(404).json({ success: false, error: 'Lesson not found' });
+        await post.update({ lesson_content });
+        res.json({ success: true });
+    } catch (error) {
+        console.error(new Date().toISOString(), '/update_lesson_content error:', error);
         res.status(500).json({ success: false, error: error.message });
     }
 });

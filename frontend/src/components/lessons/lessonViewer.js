@@ -197,7 +197,7 @@ const SectionRenderer = ({ sections, lessonTitle, answers, setAnswers, writtenAn
             if (s.type === 'image' && !s.url) return false;
             if (s.type === 'video' && !s.videoId) return false;
             if ((s.type === 'diagram' || s.type === 'interactive') && !s.html && !s.url) return false;
-            if (s.type === 'takeaways' && !s.points?.length && !s.body) return false;
+            if (s.type === 'takeaways' && !s.items?.length && !s.body) return false;
             return true;
         }).map((s, idx) => {
             if (s.type !== 'quiz') return s;
@@ -495,7 +495,7 @@ const SectionRenderer = ({ sections, lessonTitle, answers, setAnswers, writtenAn
                         <div className="lesson-content-section">
                             <h2 className="lesson-section-title">{section.title}</h2>
                             <div className="lesson-image-wrapper">
-                                <img src={section.url} alt={section.alt || section.title} className="lesson-image" />
+                                <img src={section.url} alt={section.alt || section.title} className="lesson-image" onError={e => { e.target.closest('.lesson-content-section').style.display = 'none'; }} />
                             </div>
                             {(section.caption || section.source) && (
                                 <p className="lesson-image-credit">
