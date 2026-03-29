@@ -754,6 +754,7 @@ main {
 }
 .small-feed-photo {
   aspect-ratio: 1 / 1;
+  background-color: white;
   border-radius: clamp(3px, 0.8vw, 8px);
   width: clamp(22px, 4vw, 36px);
 }
