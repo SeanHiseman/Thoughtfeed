@@ -10,7 +10,8 @@ export async function fetchSearchPosts({ keyword, offset, limit, includeOptions 
 	const rows = await Posts.findAll({
 		attributes: ['post_id'],
 		where: {
-			[Op.and]: Sequelize.literal(`MATCH (title, text_body) AGAINST (${escapedKeyword} IN BOOLEAN MODE)`)
+			[Op.and]: Sequelize.literal(`MATCH (title, text_body) AGAINST (${escapedKeyword} IN BOOLEAN MODE)`),
+			is_private: false
 		},
 		order: [['created_at', 'DESC']],
 		limit,
