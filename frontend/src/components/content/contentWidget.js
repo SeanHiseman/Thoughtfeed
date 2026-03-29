@@ -79,7 +79,7 @@ const ContentWidget = ({ canRemove = false, collapsed = false, display = false, 
 	});
 	const canEditLesson = post?.is_lesson && (user?.site_role === 'admin' || user?.site_role === 'mod');
 	const isReply = showAsParent ? false : post?.parent_id !== null; //Read only means not displaying widget as a reply
-	const isViewingOwnPost = post?.poster_id === viewer?.feed_id;
+	const isViewingOwnPost = post?.poster_id === viewer?.feed_id || (!post?.poster_id && post?.is_lesson && parentFeed?.feed_id === viewer?.feed_id);
 	const timeAgo = useTimeAgo(post?.created_at);
 	const urlPrefix = (post?.parentChannel?.feed?.is_group) ? 's' : 'u';
 	const contentContainerRef = useRef(null);
@@ -452,7 +452,7 @@ const ContentWidget = ({ canRemove = false, collapsed = false, display = false, 
 	const isLesson = post?.is_lesson && effectiveLessonContent;
 
 	return (
-		<><div className={`content-item ${isReply ? 'reply' : ''} ${isLesson ? 'lesson' : ''}`} style={{
+		<><div className={`content-item ${isReply ? 'reply' : ''} ${isLesson ? 'lesson' : ''} ${isLesson && isLessonPrivate ? 'private-post' : ''}`} style={{
 			...(showAsParent ? { borderBottomRightRadius: 0 } : {}),
 			...(isQuoted ? { borderTopRightRadius: 0, borderBottomRightRadius: 0 } : {})
 		}}>
@@ -557,213 +557,228 @@ const ContentWidget = ({ canRemove = false, collapsed = false, display = false, 
 			)}
 			<div className={`content-metadata${!post?.poster_id ? ' no-poster' : ''}`}>
 				{!isDraft && isReply && !!post?.poster_id && (
-					<div className="feed-info">
-						<Link className="feed-link" onClick={() => incrementViews(post?.post_id)} to={display ? '/welcome' : `/u/${post?.poster?.feed_name}`}>
-							<img className="medium-feed-photo" src={`${post?.poster?.feed_photo}`} onError={(e) => e.currentTarget.src = '/media/site_images/blank-profile.png'} loading="lazy" />
-							<p className="feed-list-text">{post?.poster?.feed_name ?? 'Anonymous'}</p>
-						</Link>
+					<div className="metadata-top-row">
+						<div className="feed-info">
+							<Link className="feed-link" onClick={() => incrementViews(post?.post_id)} to={display ? '/welcome' : `/u/${post?.poster?.feed_name}`}>
+								<img className="medium-feed-photo" src={`${post?.poster?.feed_photo}`} onError={(e) => e.currentTarget.src = '/media/site_images/blank-profile.png'} loading="lazy" />
+								<p className="feed-list-text" title={post?.poster?.feed_name}>{post?.poster?.feed_name ?? 'Anonymous'}</p>
+							</Link>
+						</div>
 					</div>
 				)}
 				{!isDraft && !isReply && !!parentFeed?.feed_id && (
-					<div className="feed-info">
-						<Link className="feed-link" onClick={() => incrementViews(post?.post_id)} to={display ? '/welcome' : `/${urlPrefix}/${parentFeed?.feed_name}`}>
-							<img className="medium-feed-photo" src={`${parentFeed?.feed_photo}`} onError={(e) => e.currentTarget.src = '/media/site_images/blank-profile.png'} loading="lazy" />
-							<p className="feed-list-text">{parentFeed?.feed_name}</p>
-						</Link>
-						{channelName && !display && (
-							<Link className="small-text faded-text" to={`/${urlPrefix}/${feedName}/${channelName}`} style={{ margin: 0, textDecoration: 'none' }}>
-								{channelName}
+					<div className="metadata-top-row">
+						<div className="feed-info">
+							<Link className="feed-link" onClick={() => incrementViews(post?.post_id)} to={display ? '/welcome' : `/${urlPrefix}/${parentFeed?.feed_name}`}>
+								<img className="medium-feed-photo" src={`${parentFeed?.feed_photo}`} onError={(e) => e.currentTarget.src = '/media/site_images/blank-profile.png'} loading="lazy" />
+								<p className="feed-list-text" title={parentFeed?.feed_name}>{parentFeed?.feed_name}</p>
 							</Link>
+							{channelName && !display && (
+								<Link className="small-text faded-text" to={`/${urlPrefix}/${feedName}/${channelName}`} style={{ margin: 0, textDecoration: 'none' }}>
+									{channelName}
+								</Link>
+							)}
+						</div>
+						{!!post?.poster_id && !isViewingOwnPost && (
+							<p className="small-text faded-text metadata-posted-by">posted by {post?.poster?.feed_name}</p>
 						)}
+					</div>
+				)}
+				{!isDraft && !isReply && !!parentFeed?.feed_id && (!display && isAuthenticated && viewer?.feed_id !== parentFeed?.feed_id || (!!post?.poster_id && !isViewingOwnPost)) && (
+					<div className="metadata-mid-row">
 						{!display && isAuthenticated && viewer?.feed_id !== parentFeed?.feed_id && (
 							<button className="follow-button" onClick={toggleFeedFollow}>
 								{isFollowingFeed ? 'Unfollow' : 'Follow'}
 							</button>
 						)}
 						{!!post?.poster_id && !isViewingOwnPost && (
-							<p className="small-text faded-text" style={{ margin: 0 }}>posted by {post?.poster?.feed_name}</p>
+							<p className="small-text faded-text metadata-posted-by">posted by {post?.poster?.feed_name}</p>
 						)}
 					</div>
 				)}
-				{!isDraft && (
-					<div className="vote-container" style={{ marginRight: `${display && 0}` }}>
-						{sharedPost ? (
-							<p className="small-text">{FormatNumber(upvotes - downvotes)} {Math.abs(upvotes - downvotes) === 1 ? 'vote' : 'votes'}</p>
-						) : (isAuthenticated || display) ? (
-							!isViewingOwnPost ? (
+				<div className="metadata-bottom-row">
+					{!isDraft && (
+						<div className="vote-container">
+							{sharedPost ? (
+								<p className="small-text">{FormatNumber(upvotes - downvotes)} {Math.abs(upvotes - downvotes) === 1 ? 'vote' : 'votes'}</p>
+							) : (isAuthenticated || display) ? (
+								!isViewingOwnPost ? (
+									<div className="post-button-group">
+										<button className={`large-icon ${hasUpvoted ? 'vote-disabled' : 'vote-enabled'}`} onClick={() => postVote(post?.post_id, 'upvote')} title={hasUpvoted ? 'Remove upvote' : 'Upvote'}>
+											<FaArrowUp />
+										</button>
+										<p className="small-text">{FormatNumber(upvotes - downvotes)}</p>
+										<button className={`large-icon ${hasDownvoted ? 'vote-disabled' : 'vote-enabled'}`} onClick={() => postVote(post?.post_id, 'downvote')} title={hasDownvoted ? 'Remove downvote' : 'Downvote'}>
+											<FaArrowDown />
+										</button>
+									</div>
+								) : (
+									!post?.is_private && <p className="small-text">{FormatNumber(upvotes - downvotes)} {Math.abs(upvotes - downvotes) === 1 ? 'vote' : 'votes'}</p>
+								)
+							) : (
 								<div className="post-button-group">
-									<button className={`large-icon ${hasUpvoted ? 'vote-disabled' : 'vote-enabled'}`} onClick={() => postVote(post?.post_id, 'upvote')} title={hasUpvoted ? 'Remove upvote' : 'Upvote'}>
+									<button className="large-icon" onClick={handleLoginRedirect} style={{ padding: 0 }} title="Login to vote">
 										<FaArrowUp />
 									</button>
-									<p className="small-text">{FormatNumber(upvotes - downvotes)}</p>
-									<button className={`large-icon ${hasDownvoted ? 'vote-disabled' : 'vote-enabled'}`} onClick={() => postVote(post?.post_id, 'downvote')} title={hasDownvoted ? 'Remove downvote' : 'Downvote'}>
+									<p className="small-text" style={{ margin: 0 }}>{FormatNumber(upvotes - downvotes)}</p>
+									<button className="large-icon" onClick={handleLoginRedirect} style={{ padding: 0 }} title="Login to vote">
 										<FaArrowDown />
 									</button>
 								</div>
-							) : (
-								!post?.is_private && <p className="small-text">{FormatNumber(upvotes - downvotes)} {Math.abs(upvotes - downvotes) === 1 ? 'vote' : 'votes'}</p>
-							)
-						) : (
-							<div className="post-button-group">
-								<button className="large-icon" onClick={handleLoginRedirect} style={{ padding: 0 }} title="Login to vote">
-									<FaArrowUp />
+							)}
+						</div>
+					)}
+					{!isDraft && !display && !sharedPost && !(post?.is_private && isViewingOwnPost) && (
+						<div className="post-button-group reply-buttons">
+							<button className="large-icon" data-content-id={post?.post_id} onClick={() => {
+								if (showAsParent) {
+									navigate(`/${urlPrefix}/${post?.parentChannel?.feed?.feed_name}/${post?.parentChannel?.channel_name}/${post?.post_id}`);
+								} else {
+									toggleReplies();
+								}
+							}} title={showAsParent ? "View Replies" : showReplies ? "Close Replies" : "Show Replies"}>
+								{showReplies && !showAsParent ? <FaCommentSlash /> : <FaComments />}
+								<p className="small-text" id={`reply-count-${post?.post_id}`}>{post?.replies}</p>
+							</button>
+						</div>
+					)}
+					<div className="metadata-right-group">
+						{!sharedPost && isAuthenticated && (post?.poster_id === viewer?.feed_id || canRemoveState || canEditLesson) && !showAsParent && (
+							<div className="post-button-group options-buttons" style={{ position: 'relative', zIndex: showOptionsDropdown ? 1001 : 'auto' }} ref={dropdownRef}>
+								<button className="large-icon" onClick={() => setShowOptionsDropdown(!showOptionsDropdown)} title="Options">
+									<FaEllipsisV />
 								</button>
-								<p className="small-text" style={{ margin: 0 }}>{FormatNumber(upvotes - downvotes)}</p>
-								<button className="large-icon" onClick={handleLoginRedirect} style={{ padding: 0 }} title="Login to vote">
-									<FaArrowDown />
+								{showOptionsDropdown && (
+									<div className="dropdown-menu dropdown-above">
+										{post?.poster_id === viewer?.feed_id && (isReply || isDraft) && (
+											<button
+												style={{
+													display: 'flex',
+													alignItems: 'center',
+													gap: '8px',
+													width: '100%',
+													padding: '12px 16px',
+													border: 'none',
+													background: 'none',
+													color: 'var(--lightest)',
+													cursor: 'pointer',
+													fontSize: '14px',
+													textAlign: 'left'
+												}}
+												onClick={() => {
+													setShowOptionsDropdown(false);
+													navigate(
+														isDraft
+															? `/${urlPrefix}/${feed_name}/${channel_name}/${post?.draft_id}/edit`
+															: `/${urlPrefix}/${post?.parentChannel?.feed?.feed_name}/${post?.parentChannel?.channel_name}/${post?.post_id}/edit`,
+														{ state: { editData: post, isDraft: isDraft, parentPost: parent } }
+													);
+												}}
+												onMouseEnter={(e) => e.currentTarget.style.backgroundColor = 'var(--bg-hover)'}
+												onMouseLeave={(e) => e.currentTarget.style.backgroundColor = 'transparent'}
+											>
+												<FaEdit /> {isReply ? "Edit Reply" : isDraft ? "Edit draft" : "Edit lesson"}
+											</button>
+										)}
+										{canEditLesson && effectiveLessonContent && (
+											<button
+												style={{
+													display: 'flex',
+													alignItems: 'center',
+													gap: '8px',
+													width: '100%',
+													padding: '12px 16px',
+													border: 'none',
+													background: 'none',
+													color: 'var(--lightest)',
+													cursor: 'pointer',
+													fontSize: '14px',
+													textAlign: 'left'
+												}}
+												onClick={() => {
+													setShowOptionsDropdown(false);
+													setEditingLesson(true);
+													setShowFullLesson(true);
+												}}
+												onMouseEnter={(e) => e.currentTarget.style.backgroundColor = 'var(--bg-hover)'}
+												onMouseLeave={(e) => e.currentTarget.style.backgroundColor = 'transparent'}
+											>
+												<FaEdit /> Edit lesson
+											</button>
+										)}
+										{canRemoveState && (
+											<button
+												style={{
+													display: 'flex',
+													alignItems: 'center',
+													gap: '8px',
+													width: '100%',
+													padding: '12px 16px',
+													border: 'none',
+													background: 'none',
+													color: '#ff4444',
+													cursor: 'pointer',
+													fontSize: '14px',
+													textAlign: 'left',
+													borderTop: post?.poster_id === viewer?.feed_id ? '1px solid var(--border)' : 'none'
+												}}
+												onClick={() => {
+													setShowOptionsDropdown(false);
+													deleteClick();
+												}}
+												onMouseEnter={(e) => e.currentTarget.style.backgroundColor = 'var(--bg-hover)'}
+												onMouseLeave={(e) => e.currentTarget.style.backgroundColor = 'transparent'}
+											>
+												<FaTrash /> {isReply ? "Delete Reply" : isDraft ? "Delete draft" : "Delete lesson"}
+											</button>
+										)}
+									</div>
+								)}
+							</div>
+						)}
+						{!sharedPost && !isDraft && isAuthenticated && (
+							<div className="post-button-group save-share-buttons">
+								<button className="large-icon" title={isSaved ? 'Unsave post' : 'Save post'} onClick={handleBookmarkClick}>
+									{isSaved ? <FaBookmark /> : <FaRegBookmark />}
 								</button>
+								{!isLessonPrivate && (
+									<button
+										className="large-icon"
+										style={{
+											color: hasReposted ? '#17bf63' : undefined
+										}}
+										title={hasReposted ? 'Remove repost' : 'Repost'}
+										onClick={toggleRepost}
+									>
+										<FaRetweet />
+									</button>
+								)}
+								{!isLessonPrivate && (
+									<button className="large-icon" title="Quote post" onClick={async () => { await incrementViews(post?.post_id); setShowQuoteModal(true); }}>
+										<FaQuoteRight />
+									</button>
+								)}
+								{!isLessonPrivate && (
+									<button className="large-icon" title="Share post" onClick={async () => { await incrementViews(post?.post_id); setShowShareModal(true); }}>
+										<FaShare />
+									</button>
+								)}
+								{post?.is_lesson && isViewingOwnPost && (
+									<button className="large-icon visibility-toggle" title={isLessonPrivate ? 'Make public' : 'Make private'} onClick={toggleLessonVisibility}>
+										{isLessonPrivate ? <><FaGlobe /> <span className="visibility-label">Make public</span></> : <><FaLock /> <span className="visibility-label">Make private</span></>}
+									</button>
+								)}
+							</div>
+						)}
+						{!display && (
+							<div className="date-container">
+								<p className="small-text faded-text" style={{ margin: '0px', textAlign: 'right' }}>
+									{post_id ? new Date(post?.created_at).toLocaleDateString() : timeAgo}
+								</p>
 							</div>
 						)}
 					</div>
-				)}
-				{!sharedPost && isAuthenticated && (post?.poster_id === viewer?.feed_id || canRemoveState || canEditLesson) && !showAsParent && (
-					<div className="post-button-group options-buttons" style={{ position: 'relative', zIndex: showOptionsDropdown ? 1001 : 'auto' }} ref={dropdownRef}>
-						<button className="large-icon" onClick={() => setShowOptionsDropdown(!showOptionsDropdown)} title="Options">
-							<FaEllipsisV />
-						</button>
-						{showOptionsDropdown && (
-							<div className="dropdown-menu dropdown-above">
-								{post?.poster_id === viewer?.feed_id && (isReply || isDraft) && (
-									<button
-										style={{
-											display: 'flex',
-											alignItems: 'center',
-											gap: '8px',
-											width: '100%',
-											padding: '12px 16px',
-											border: 'none',
-											background: 'none',
-											color: 'var(--lightest)',
-											cursor: 'pointer',
-											fontSize: '14px',
-											textAlign: 'left'
-										}}
-										onClick={() => {
-											setShowOptionsDropdown(false);
-											navigate(
-												isDraft
-													? `/${urlPrefix}/${feed_name}/${channel_name}/${post?.draft_id}/edit`
-													: `/${urlPrefix}/${post?.parentChannel?.feed?.feed_name}/${post?.parentChannel?.channel_name}/${post?.post_id}/edit`,
-												{ state: { editData: post, isDraft: isDraft, parentPost: parent } }
-											);
-										}}
-										onMouseEnter={(e) => e.currentTarget.style.backgroundColor = 'var(--bg-hover)'}
-										onMouseLeave={(e) => e.currentTarget.style.backgroundColor = 'transparent'}
-									>
-										<FaEdit /> {isReply ? "Edit Reply" : isDraft ? "Edit draft" : "Edit lesson"}
-									</button>
-								)}
-								{canEditLesson && effectiveLessonContent && (
-									<button
-										style={{
-											display: 'flex',
-											alignItems: 'center',
-											gap: '8px',
-											width: '100%',
-											padding: '12px 16px',
-											border: 'none',
-											background: 'none',
-											color: 'var(--lightest)',
-											cursor: 'pointer',
-											fontSize: '14px',
-											textAlign: 'left'
-										}}
-										onClick={() => {
-											setShowOptionsDropdown(false);
-											setEditingLesson(true);
-											setShowFullLesson(true);
-										}}
-										onMouseEnter={(e) => e.currentTarget.style.backgroundColor = 'var(--bg-hover)'}
-										onMouseLeave={(e) => e.currentTarget.style.backgroundColor = 'transparent'}
-									>
-										<FaEdit /> Edit lesson
-									</button>
-								)}
-								{canRemoveState && (
-									<button
-										style={{
-											display: 'flex',
-											alignItems: 'center',
-											gap: '8px',
-											width: '100%',
-											padding: '12px 16px',
-											border: 'none',
-											background: 'none',
-											color: '#ff4444',
-											cursor: 'pointer',
-											fontSize: '14px',
-											textAlign: 'left',
-											borderTop: post?.poster_id === viewer?.feed_id ? '1px solid var(--border)' : 'none'
-										}}
-										onClick={() => {
-											setShowOptionsDropdown(false);
-											deleteClick();
-										}}
-										onMouseEnter={(e) => e.currentTarget.style.backgroundColor = 'var(--bg-hover)'}
-										onMouseLeave={(e) => e.currentTarget.style.backgroundColor = 'transparent'}
-									>
-										<FaTrash /> {isReply ? "Delete Reply" : isDraft ? "Delete draft" : "Delete lesson"}
-									</button>
-								)}
-							</div>
-						)}
-					</div>
-				)}
-				{!isDraft && !display && !sharedPost && !(post?.is_private && isViewingOwnPost) && (
-					<div className="post-button-group reply-buttons">
-						<button className="large-icon" data-content-id={post?.post_id} onClick={() => {
-							if (showAsParent) {
-								navigate(`/${urlPrefix}/${post?.parentChannel?.feed?.feed_name}/${post?.parentChannel?.channel_name}/${post?.post_id}`);
-							} else {
-								toggleReplies();
-							}
-						}} title={showAsParent ? "View Replies" : showReplies ? "Close Replies" : "Show Replies"}>
-							{showReplies && !showAsParent ? <FaCommentSlash /> : <FaComments />}
-							<p className="small-text" id={`reply-count-${post?.post_id}`}>{post?.replies}</p>
-						</button>
-					</div>
-				)}
-				{!sharedPost && !isDraft && isAuthenticated && (
-					<div className="post-button-group save-share-buttons">
-						<button className="large-icon" title={isSaved ? 'Unsave post' : 'Save post'} onClick={handleBookmarkClick}>
-							{isSaved ? <FaBookmark /> : <FaRegBookmark />}
-						</button>
-						{!isLessonPrivate && (
-							<button
-								className="large-icon"
-								style={{
-									color: hasReposted ? '#17bf63' : undefined
-								}}
-								title={hasReposted ? 'Remove repost' : 'Repost'}
-								onClick={toggleRepost}
-							>
-								<FaRetweet />
-							</button>
-						)}
-						{!isLessonPrivate && (
-							<button className="large-icon" title="Quote post" onClick={async () => { await incrementViews(post?.post_id); setShowQuoteModal(true); }}>
-								<FaQuoteRight />
-							</button>
-						)}
-						{!isLessonPrivate && (
-							<button className="large-icon" title="Share post" onClick={async () => { await incrementViews(post?.post_id); setShowShareModal(true); }}>
-								<FaShare />
-							</button>
-						)}
-						{post?.is_lesson && isViewingOwnPost && (
-							<button className="large-icon" title={isLessonPrivate ? 'Make public' : 'Make private'} onClick={toggleLessonVisibility}>
-								{isLessonPrivate ? <FaGlobe /> : <FaLock />}
-							</button>
-						)}
-					</div>
-				)}
-					{!display && (
-					<div className="date-container">
-						<p className="small-text faded-text" style={{ margin: '0px', textAlign: 'right' }}>
-							{post_id ? new Date(post?.created_at).toLocaleDateString() : timeAgo}
-						</p>
-					</div>
-				)}
+				</div>
 			</div>
 			{!isReplyMode && showReplies && (
 				<div className="reply-section">

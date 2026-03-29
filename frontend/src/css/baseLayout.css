@@ -712,6 +712,18 @@ main {
   cursor: pointer;
   transition: all 0.15s;
 }
+.learn-setting-divider {
+  border-top: 1px solid var(--border);
+  margin-top: 6px;
+  padding-top: 10px;
+}
+.learn-setting-info {
+  color: var(--light);
+  cursor: help;
+  font-size: 11px;
+  margin-left: 4px;
+  vertical-align: middle;
+}
 .learn-toggle.active {
   background: rgba(92, 184, 50, 0.15);
   border-color: rgba(92, 184, 50, 0.3);

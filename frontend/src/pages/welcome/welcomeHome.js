@@ -24,7 +24,7 @@ const WelcomeHome = () => {
                 {/* Hero */}
                 <section className="welcome-hero">
                     <h1 className="welcome-text">Welcome to Thoughtfeed</h1>
-                    <p className="welcome-tagline">Learn anything</p>
+                    <p className="welcome-tagline">Scroll smarter</p>
                     <p className="welcome-subtitle">
                         Create personalised lessons on any topic. Follow subjects you care about.
                         Track your progress through visual learning paths.

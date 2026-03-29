@@ -1928,6 +1928,7 @@ router.post('/generate_lesson', authenticateCheck, fileUpload.single('attachment
         const lessonLength = 'Long';
         const sectionLength = 'Long';
         const courseLength = 'Medium';
+        const addToSubject = raw.addToSubject === 'false' || raw.addToSubject === false ? false : true;
         const feed_id = raw.feed_id;
         const channel_id = raw.channel_id;
         graphNodeId = raw.graphNodeId || null;
@@ -1979,6 +1980,7 @@ router.post('/generate_lesson', authenticateCheck, fileUpload.single('attachment
         }
         // If coming from a knowledge graph node, resolve directly from the node
         let effectiveFeedId, effectiveChannelId, matchedNodeId, isSubject;
+        let isPrivateLesson = false;
         if (graphNodeId && graphId) {
             const node = await KnowledgeNodes.findOne({ where: { node_id: graphNodeId, graph_id: graphId } });
             if (!node) { clearTimeout(timeout); return res.status(404).json({ success: false, error: 'Node not found' }); }
@@ -1991,6 +1993,18 @@ router.post('/generate_lesson', authenticateCheck, fileUpload.single('attachment
             matchedNodeId = graphNodeId;
             isSubject = true;
             log(`Graph node: feed=${effectiveFeedId} channel=${effectiveChannelId} node=${matchedNodeId}`);
+        } else if (!addToSubject) {
+            // Post privately to user's own feed
+            effectiveFeedId = feed_id || viewerId;
+            effectiveChannelId = channel_id;
+            if (!effectiveChannelId) {
+                const mainChannel = await FeedChannels.findOne({ where: { feed_id: effectiveFeedId, channel_name: 'Main' }, attributes: ['channel_id'] });
+                effectiveChannelId = mainChannel?.channel_id || null;
+            }
+            matchedNodeId = null;
+            isSubject = false;
+            isPrivateLesson = true;
+            log(`Private lesson: feed=${effectiveFeedId} channel=${effectiveChannelId}`);
         } else {
             // Resolve the right subject/topic for this lesson
             const resolved = await resolveTopicForLesson(prompt, userId, viewerId, hasMembership, !!req.file);
@@ -2011,7 +2025,7 @@ router.post('/generate_lesson', authenticateCheck, fileUpload.single('attachment
                     channel_name: chanRec?.channel_name,
                     is_subject: feedRec?.is_group || false,
                     title: postRec?.title || '',
-                    poster_id: postRec?.poster_id || viewerId,
+                    poster_id: postRec?.poster_id || null,
                     existing: true
                 });
             }
@@ -2229,12 +2243,12 @@ You MUST follow the exact structure in the user message — do not add or remove
                         post_id: postId,
                         feed_id: effectiveFeedId,
                         channel_id: effectiveChannelId,
-                        poster_id: viewerId,
+                        poster_id: null,
                         title: title || 'Untitled Course',
                         content: contentUrl,
                         text_body: textBody,
                         is_lesson: true,
-                        is_private: false,
+                        is_private: isPrivateLesson,
                         lesson_content: partialLesson,
                         rank_hotness: 0.1,
                         boost_amount: 1.0
@@ -2255,7 +2269,8 @@ You MUST follow the exact structure in the user message — do not add or remove
                     feed_name: feedRecord?.feed_name,
                     feed_photo: feedRecord?.feed_photo || null,
                     channel_name: channelRecord?.channel_name,
-                    is_subject: feedRecord?.is_group || false
+                    is_subject: feedRecord?.is_group || false,
+                    is_private: isPrivateLesson
                 });
                 // Update graph node progress if from knowledge graph
                 if (graphNodeId) {
@@ -2485,12 +2500,12 @@ further_learning: include 3-5 topics the learner could explore next to deepen or
                 post_id: postId,
                 feed_id: effectiveFeedId,
                 channel_id: effectiveChannelId,
-                poster_id: viewerId,
+                poster_id: null,
                 title: lesson.title || (isCourse ? 'Untitled Course' : 'Untitled Lesson'),
                 content: contentUrl,
                 text_body: textBody,
                 is_lesson: true,
-                is_private: false,
+                is_private: isPrivateLesson,
                 lesson_content: lesson,
                 rank_hotness: 0.1,
                 boost_amount: 1.0
@@ -2498,7 +2513,7 @@ further_learning: include 3-5 topics the learner could explore next to deepen or
             Promise.all([
                 Feeds.increment('post_count', { by: 1, where: { feed_id: effectiveFeedId } }),
                 FeedChannels.increment('post_count', { by: 1, where: { channel_id: effectiveChannelId } }),
-                viewerId !== effectiveFeedId ? Feeds.increment('post_count', { by: 1, where: { feed_id: viewerId } }) : null,
+                !isPrivateLesson && viewerId !== effectiveFeedId ? Feeds.increment('post_count', { by: 1, where: { feed_id: viewerId } }) : null,
                 trackUsage(completion, req.session)
             ]),
             Feeds.findByPk(effectiveFeedId, { attributes: ['feed_name', 'feed_photo', 'is_group'] }),
@@ -2514,8 +2529,9 @@ further_learning: include 3-5 topics the learner could explore next to deepen or
             channel_id: effectiveChannelId,
             channel_name: channelRecord?.channel_name,
             is_subject: feedRecord?.is_group || false,
+            is_private: isPrivateLesson,
             title: lesson.title || (isCourse ? 'Untitled Course' : 'Untitled Lesson'),
-            poster_id: viewerId
+            poster_id: null
         });
         // Update graph node progress if from knowledge graph
         if (graphNodeId) {
@@ -2822,7 +2838,7 @@ router.post('/publish_lesson', authenticateCheck, async (req, res) => {
         if (!viewerId) return res.status(401).json({ success: false, error: 'Not authenticated' });
         const post = await Posts.findByPk(post_id);
         if (!post) return res.status(404).json({ success: false, error: 'Post not found' });
-        if (post.poster_id !== viewerId) return res.status(403).json({ success: false, error: 'Not authorized' });
+        if (post.poster_id !== viewerId && post.feed_id !== viewerId) return res.status(403).json({ success: false, error: 'Not authorized' });
         await post.update({ is_private: !post.is_private });
         res.json({ success: true, is_private: post.is_private });
     } catch (error) {
@@ -3276,7 +3292,7 @@ Generate ${questionCount} ${questionType} questions targeting the weak concepts.
                 post_id: postId,
                 feed_id: effectiveFeedId,
                 channel_id: effectiveChannelId,
-                poster_id: viewerId,
+                poster_id: null,
                 title: lesson.title,
                 content: contentUrl,
                 text_body: textBody,

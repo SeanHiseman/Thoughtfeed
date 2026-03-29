@@ -4,7 +4,7 @@ import Cropper from "react-easy-crop";
 import { Crown } from 'lucide-react';
 import DeepFeedItem from "../../components/channels/deepFeedItem";
 import { DndContext, PointerSensor, pointerWithin, rectIntersection, TouchSensor, useSensor, useSensors } from "@dnd-kit/core";
-import { FaArrowRight, FaCog, FaFileUpload, FaMicrophone, FaMinus, FaPaperclip, FaPlus, FaPlusCircle, FaSignInAlt, FaStop, FaTimes } from "react-icons/fa";
+import { FaArrowRight, FaCog, FaFileUpload, FaInfoCircle, FaMicrophone, FaMinus, FaPaperclip, FaPlus, FaPlusCircle, FaSignInAlt, FaStop, FaTimes } from "react-icons/fa";
 import { FcGoogle } from 'react-icons/fc';
 import FeedItem from "../../components/channels/feedItem";
 import GetCroppedImg from "../../functions/getCroppedImg";
@@ -28,7 +28,7 @@ import "../../css/membership.css";
 import "../../css/messages.css";
 import "../../css/output.css";
 
-const DEFAULT_LESSON_SETTINGS = { includeQuiz: true, includeWritten: true, includeImages: true, includeCharts: true, includeVideo: true, includeInteractive: true };
+const DEFAULT_LESSON_SETTINGS = { addToSubject: true, includeCharts: true, includeImages: true, includeInteractive: true, includeQuiz: true, includeVideo: true, includeWritten: true };
 
 const getLessonSettings = () => {
 	try {
@@ -181,11 +181,13 @@ const BaseLayout = () => {
 
 			let data;
 			const reqTimeout = 310000;
+			const addToSubject = learnFile ? false : (lessonSettings.addToSubject ?? true);
 			if (learnFile) {
 				const form = new FormData();
 				form.append('prompt', learnPrompt.trim());
 				form.append('feed_id', feedId);
 				form.append('channel_id', channelId);
+				form.append('addToSubject', 'false');
 				form.append('attachment', learnFile);
 				({ data } = await api.post('/generate_lesson', form, {
 					headers: { 'Content-Type': 'multipart/form-data' },
@@ -195,7 +197,8 @@ const BaseLayout = () => {
 				({ data } = await api.post('/generate_lesson', {
 					prompt: learnPrompt.trim(),
 					feed_id: feedId,
-					channel_id: channelId
+					channel_id: channelId,
+					addToSubject
 				}, { timeout: reqTimeout }));
 			}
 
@@ -222,9 +225,9 @@ const BaseLayout = () => {
 						post_id: data.post_id,
 						title: data.title || learnPrompt.trim(),
 						is_lesson: true,
-						is_private: false,
+						is_private: data.is_private || false,
 						parent_id: null,
-						poster_id: data.poster_id || viewer?.feed_id,
+						poster_id: data.poster_id || null,
 						created_at: new Date().toISOString(),
 						upvotes: 0,
 						downvotes: 0,
@@ -1051,6 +1054,21 @@ const BaseLayout = () => {
                                                     </button>
                                                 </div>
                                                 */}
+                                                <div className="learn-setting-row learn-setting-divider">
+                                                    <label>
+                                                        Add to subject
+                                                        <span className="learn-setting-info" title="When turned off, lessons are saved privately to your personal feed. Lessons created from attached materials are always private.">
+                                                            <FaInfoCircle />
+                                                        </span>
+                                                    </label>
+                                                    <button
+                                                        type="button"
+                                                        className={`learn-toggle ${(lessonSettings.addToSubject ?? true) ? 'active' : ''}`}
+                                                        onClick={() => updateLessonSetting('addToSubject', !(lessonSettings.addToSubject ?? true))}
+                                                    >
+                                                        {(lessonSettings.addToSubject ?? true) ? 'On' : 'Off'}
+                                                    </button>
+                                                </div>
                                                 </div>
                                             </div>
                                         )}
