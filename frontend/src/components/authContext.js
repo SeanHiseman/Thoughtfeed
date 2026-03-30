@@ -11,8 +11,8 @@ export const PublicAuthProvider = ({ children }) => {
     const [isLoading, setIsLoading] = useState(true);
 
     const contextValue = useMemo(() => {
-        return { isAuthenticated, user, viewer, isLoading };
-    }, [isAuthenticated, user, viewer, isLoading]);
+        return { isAuthenticated, isLoading, setUser, user, viewer };
+    }, [isAuthenticated, isLoading, user, viewer]);
 
     useEffect(() => {
         const checkAuthentication = async () => {

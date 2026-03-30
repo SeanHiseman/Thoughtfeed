@@ -27,6 +27,7 @@ import Login from './pages/site_entrance/login';
 import MembershipSettings from './pages/feeds/settings/membershipSettings';
 import NotificationsPage from './pages/messages/notificationsPage';
 import NotFound from './notFound';
+import Onboarding from './pages/onboarding';
 import Placeholder from './pages/welcome/placeholder';
 import Privacy from './pages/welcome/privacy';
 import ProfileSetup from './pages/site_entrance/profileSetup';
@@ -111,6 +112,7 @@ const App = () => {
 								<Route path="knowledge" element={<ProtectedRoute><KnowledgeGraphPage /></ProtectedRoute>} />
 								<Route path="knowledge/:graphId" element={<ProtectedRoute><KnowledgeGraphPage /></ProtectedRoute>} />
 								<Route path="lessons" element={<ProtectedRoute><LessonsFeed /></ProtectedRoute>} />
+								<Route path="onboarding" element={<ProtectedRoute><Onboarding /></ProtectedRoute>} />
 								<Route path="c/:deep_feed_id" element={<ProtectedRoute><DeepFeed/></ProtectedRoute>} />
 								<Route path="search" element={<SearchResults />} />
 								<Route path="u/:feed_name" element={<FeedWrapper />}>

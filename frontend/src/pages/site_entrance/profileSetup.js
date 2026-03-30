@@ -99,25 +99,31 @@ const ProfileSetup = () => {
                     return;
                 }
             }
-            //Navigate to stored redirect path or explore
-            const storedPath = localStorage.getItem('authRedirectPath');
-            localStorage.removeItem('authRedirectPath');
-            const excludedPaths = ['/login', '/join', '/register', '/welcome', '/auth', '/verify-email', '/forgot-password', '/reset-password', '/profile-setup'];
-            const isExcluded = excludedPaths.some(path => storedPath?.startsWith(path));
-            const redirectPath = (storedPath && !isExcluded) ? storedPath : '/lessons';
-            try {
-                const meta = JSON.parse(localStorage.getItem('lessonsFeedMeta') || 'null');
-                const cacheValid = meta?.generated_at && Date.now() - meta.generated_at < 24 * 60 * 60 * 1000;
-                if (!cacheValid) {
-                    const lq = await api.get('/knowledge/lessons_queue');
-                    const posts = Array.isArray(lq.data?.posts) ? lq.data.posts : [];
-                    if (posts.length) {
-                        localStorage.setItem('lessonsFeedPosts', JSON.stringify(posts));
-                        localStorage.setItem('lessonsFeedMeta', JSON.stringify({ generated_at: lq.data?.generated_at || Date.now() }));
+            //Navigate to onboarding for new users, or stored redirect path
+            const storedUser = JSON.parse(localStorage.getItem('user') || '{}');
+            const isNewUser = !storedUser?.has_onboarded;
+            if (isNewUser) {
+                navigate('/onboarding');
+            } else {
+                const storedPath = localStorage.getItem('authRedirectPath');
+                localStorage.removeItem('authRedirectPath');
+                const excludedPaths = ['/login', '/join', '/register', '/welcome', '/auth', '/verify-email', '/forgot-password', '/reset-password', '/profile-setup', '/onboarding'];
+                const isExcluded = excludedPaths.some(path => storedPath?.startsWith(path));
+                const redirectPath = (storedPath && !isExcluded) ? storedPath : '/lessons';
+                try {
+                    const meta = JSON.parse(localStorage.getItem('lessonsFeedMeta') || 'null');
+                    const cacheValid = meta?.generated_at && Date.now() - meta.generated_at < 24 * 60 * 60 * 1000;
+                    if (!cacheValid) {
+                        const lq = await api.get('/knowledge/lessons_queue');
+                        const posts = Array.isArray(lq.data?.posts) ? lq.data.posts : [];
+                        if (posts.length) {
+                            localStorage.setItem('lessonsFeedPosts', JSON.stringify(posts));
+                            localStorage.setItem('lessonsFeedMeta', JSON.stringify({ generated_at: lq.data?.generated_at || Date.now() }));
+                        }
                     }
-                }
-            } catch {}
-            navigate(redirectPath);
+                } catch {}
+                navigate(redirectPath);
+            }
         } catch (error) {
             if (error.response?.status === 413) {
                 setErrorMessage(error.response?.data?.message + (!user?.has_membership ? ". Get membership for more" : ""));
@@ -154,7 +160,7 @@ const ProfileSetup = () => {
     document.title = 'Set Up Profile';
     return (
         <div className="authentication-container">
-            <p className="welcome-text">Welcome to Aether Social</p>
+            <p className="welcome-text">Welcome to Thoughtfeed</p>
             <p className="large-text">Set up your profile</p>
             <div className="authentication-box">
                 <form onSubmit={handleSubmit}>
@@ -230,12 +236,18 @@ const ProfileSetup = () => {
                         className="small-text underline"
                         style={{ cursor: 'pointer' }}
                         onClick={() => {
-                            const storedPath = localStorage.getItem('authRedirectPath');
-                            localStorage.removeItem('authRedirectPath');
-                            const excludedPaths = ['/login', '/join', '/register', '/welcome', '/auth', '/verify-email', '/forgot-password', '/reset-password', '/profile-setup'];
-                            const isExcluded = excludedPaths.some(path => storedPath?.startsWith(path));
-                            const redirectPath = (storedPath && !isExcluded) ? storedPath : '/lessons';
-                            navigate(redirectPath);
+                            const storedUser = JSON.parse(localStorage.getItem('user') || '{}');
+                            const isNewUser = !storedUser?.has_onboarded;
+                            if (isNewUser) {
+                                navigate('/onboarding');
+                            } else {
+                                const storedPath = localStorage.getItem('authRedirectPath');
+                                localStorage.removeItem('authRedirectPath');
+                                const excludedPaths = ['/login', '/join', '/register', '/welcome', '/auth', '/verify-email', '/forgot-password', '/reset-password', '/profile-setup', '/onboarding'];
+                                const isExcluded = excludedPaths.some(path => storedPath?.startsWith(path));
+                                const redirectPath = (storedPath && !isExcluded) ? storedPath : '/lessons';
+                                navigate(redirectPath);
+                            }
                         }}
                     >
                         Skip for now

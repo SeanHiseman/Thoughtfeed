@@ -51,10 +51,11 @@ const GoogleAuthSuccess = () => {
                     await refreshTheme();
                     const storedPath = localStorage.getItem('authRedirectPath');
                     localStorage.removeItem('authRedirectPath');
-                    const excludedPaths = ['/login', '/join', '/register', '/welcome', '/auth', '/verify-email', '/forgot-password', '/reset-password'];
+                    const excludedPaths = ['/login', '/join', '/register', '/welcome', '/auth', '/verify-email', '/forgot-password', '/reset-password', '/onboarding'];
                     const isExcluded = excludedPaths.some(path => storedPath?.startsWith(path));
-                    let redirectPath = '/lessons';
-                    if (storedPath && !isExcluded) {
+                    const isNewUser = !response.data?.user?.has_onboarded;
+                    let redirectPath = isNewUser ? '/onboarding' : '/lessons';
+                    if (!isNewUser && storedPath && !isExcluded) {
                         redirectPath = storedPath;
                     }
                     try {

@@ -1,0 +1,179 @@
+@import url('variables.css');
+
+.onboarding-page {
+    display: flex;
+    flex-direction: column;
+    gap: var(--large-margin);
+    margin: 0 auto;
+    max-width: 720px;
+    padding: var(--large-margin);
+}
+.onboarding-header {
+    text-align: center;
+}
+.onboarding-title {
+    color: var(--lightest);
+    font-size: var(--xl-text);
+    margin: 0 0 var(--small-margin);
+}
+.onboarding-subtitle {
+    color: var(--light);
+    font-size: var(--small-text);
+    margin: 0;
+}
+
+/* Subject cards */
+.onboarding-subjects-grid {
+    display: grid;
+    gap: var(--medium-margin);
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+}
+.onboarding-subject-card {
+    align-items: center;
+    background: var(--dark);
+    border: 1px solid var(--border);
+    border-radius: var(--medium-margin);
+    cursor: pointer;
+    display: flex;
+    gap: var(--medium-margin);
+    padding: var(--medium-margin);
+    position: relative;
+    text-align: left;
+}
+.onboarding-subject-card:hover {
+    border-color: var(--light);
+}
+.onboarding-subject-card.selected {
+    border-color: var(--color-accent-purple);
+}
+.onboarding-subject-photo {
+    border-radius: 50%;
+    flex-shrink: 0;
+    height: 44px;
+    object-fit: cover;
+    width: 44px;
+}
+.onboarding-subject-info {
+    min-width: 0;
+    overflow: hidden;
+}
+.onboarding-subject-name {
+    color: var(--lightest);
+    font-size: var(--small-text);
+    font-weight: 600;
+    margin: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.onboarding-subject-desc {
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    color: var(--light);
+    display: -webkit-box;
+    font-size: var(--tiny-text);
+    margin: 2px 0 0;
+    overflow: hidden;
+}
+.onboarding-subject-followers {
+    color: var(--light);
+    font-size: var(--tiny-text);
+    margin: 2px 0 0;
+}
+.onboarding-check {
+    color: var(--color-accent-purple);
+    flex-shrink: 0;
+    font-size: 16px;
+    margin-left: auto;
+}
+
+/* Tutorial steps */
+.onboarding-tutorial-steps {
+    display: flex;
+    flex-direction: column;
+    gap: var(--large-margin);
+}
+.onboarding-tutorial-step {
+    align-items: flex-start;
+    background: var(--dark);
+    border: 1px solid var(--border);
+    border-radius: var(--medium-margin);
+    display: flex;
+    gap: var(--large-margin);
+    padding: var(--large-margin);
+}
+.onboarding-step-icon {
+    align-items: center;
+    background: rgba(168, 85, 247, 0.15);
+    border-radius: 50%;
+    color: var(--color-accent-purple);
+    display: flex;
+    flex-shrink: 0;
+    font-size: 20px;
+    height: 44px;
+    justify-content: center;
+    width: 44px;
+}
+.onboarding-step-content {
+    min-width: 0;
+}
+.onboarding-step-title {
+    color: var(--lightest);
+    font-size: var(--small-text);
+    font-weight: 600;
+    margin: 0 0 var(--small-margin);
+}
+.onboarding-step-text {
+    color: var(--light);
+    font-size: var(--tiny-text);
+    line-height: 1.5;
+    margin: 0;
+}
+
+/* Actions */
+.onboarding-actions {
+    align-items: center;
+    display: flex;
+    gap: var(--medium-margin);
+    justify-content: center;
+    padding-top: var(--medium-margin);
+}
+.onboarding-next-btn {
+    align-items: center;
+    background: var(--color-accent-purple);
+    border: none;
+    border-radius: var(--medium-margin);
+    color: var(--color-white);
+    cursor: pointer;
+    display: flex;
+    font-size: var(--small-text);
+    font-weight: 600;
+    gap: var(--small-margin);
+    padding: var(--medium-margin) var(--large-margin);
+}
+.onboarding-next-btn:hover {
+    opacity: 0.9;
+}
+.onboarding-back-btn {
+    background: none;
+    border: 1px solid var(--border);
+    border-radius: var(--medium-margin);
+    color: var(--lightest);
+    cursor: pointer;
+    font-size: var(--small-text);
+    padding: var(--medium-margin) var(--large-margin);
+}
+.onboarding-back-btn:hover {
+    border-color: var(--light);
+}
+.onboarding-hint {
+    color: var(--light);
+    font-size: var(--tiny-text);
+    margin: 0;
+}
+
+@media (max-width: 768px) {
+    .onboarding-subjects-grid {
+        grid-template-columns: 1fr;
+    }
+}

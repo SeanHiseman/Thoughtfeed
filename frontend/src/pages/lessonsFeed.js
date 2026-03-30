@@ -6,10 +6,14 @@ import RepostIndicator from '../components/content/repostIndicator';
 import SwipeableAside from '../components/swipeableAside';
 import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useLocation, useOutletContext } from 'react-router-dom';
+import { useLocation, useNavigate, useOutletContext } from 'react-router-dom';
 
 const LessonsFeed = () => {
-    const { isAuthenticated } = useContext(AuthContext);
+    const { isAuthenticated, user } = useContext(AuthContext);
+    const navigate = useNavigate();
+    useEffect(() => {
+        if (user && !user.has_onboarded) navigate('/onboarding', { replace: true });
+    }, [user, navigate]);
     const location = useLocation();
     const queryClient = useQueryClient();
     const scrollRef = useRef(null);

@@ -237,6 +237,7 @@ router.get('/auth/google/callback', (req, res, next) => {
                 feed_name: user.username,
                 email: user.email,
                 has_membership: user.has_membership,
+                has_onboarded: user.has_onboarded || false,
                 theme: user.theme,
                 usage_count: user.usage_count,
                 storage_count: user.storage_count,
@@ -339,6 +340,16 @@ router.get('/check_authentication', async (req, res) => {
             user: null,
             currentFeed: null
         });
+    }
+});
+
+router.post('/complete_onboarding', authenticateCheck, async (req, res) => {
+    try {
+        await Users.update({ has_onboarded: true }, { where: { user_id: req.session.user_id } });
+        res.json({ success: true });
+    } catch (error) {
+        console.error(new Date().toISOString(), '/complete_onboarding error:', error);
+        res.status(500).json({ success: false, error: error.message });
     }
 });
 
@@ -632,6 +643,7 @@ router.post('/login', loginLimiter, async (req, res) => {
                     feed_name: user.username,
                     email: user.email,
                     has_membership: user.has_membership,
+                    has_onboarded: user.has_onboarded || false,
                     theme: user.theme,
                     usage_count: user.usage_count,
                     storage_count: user.storage_count,
