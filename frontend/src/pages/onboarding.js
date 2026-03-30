@@ -122,7 +122,7 @@ const Onboarding = () => {
                                                 onClick={() => toggleFollow(feed)}
                                             >
                                                 <img
-                                                    className="onboarding-subject-photo"
+                                                    className="small-feed-photo"
                                                     src={feed.feed_photo}
                                                     onError={(e) => e.currentTarget.src = '/media/site_images/blank-profile.png'}
                                                     loading="lazy"

@@ -46,13 +46,6 @@
 .onboarding-subject-card.selected {
     border-color: var(--color-accent-purple);
 }
-.onboarding-subject-photo {
-    border-radius: 50%;
-    flex-shrink: 0;
-    height: 44px;
-    object-fit: cover;
-    width: 44px;
-}
 .onboarding-subject-info {
     min-width: 0;
     overflow: hidden;
