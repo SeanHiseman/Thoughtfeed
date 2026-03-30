@@ -167,6 +167,7 @@ const Onboarding = () => {
                     )}
                 </div>
             </div>
+            <div className="right-aside" />
         </div>
     );
 };

@@ -5,7 +5,7 @@
     flex-direction: column;
     gap: var(--large-margin);
     margin: 0 auto;
-    max-width: 720px;
+    max-width: 900px;
     padding: var(--large-margin);
 }
 .onboarding-header {
@@ -27,6 +27,7 @@
     display: grid;
     gap: var(--medium-margin);
     grid-template-columns: repeat(3, 1fr);
+    width: 100%;
 }
 .onboarding-subject-card {
     align-items: center;
@@ -174,6 +175,8 @@
 
 @media (max-width: 768px) {
     .onboarding-subjects-grid {
-        grid-template-columns: repeat(2, 1fr);
+        grid-template-columns: 1fr;
+        max-width: 300px;
+        margin: 0 auto;
     }
 }
