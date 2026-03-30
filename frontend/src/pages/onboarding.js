@@ -2,33 +2,62 @@ import api from '../api';
 import { AuthContext } from '../components/authContext';
 import { FaArrowRight, FaBookOpen, FaCheck, FaGraduationCap, FaRoute } from 'react-icons/fa';
 import { FormatNumber } from '../functions/formatNumber';
-import { useContext, useEffect, useState } from 'react';
+import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { useNavigate, useOutletContext } from 'react-router-dom';
 import '../css/onboarding.css';
+
+const BATCH_SIZE = 60;
 
 const Onboarding = () => {
     const { setUser, user, viewer } = useContext(AuthContext);
     const { updateFeeds } = useOutletContext();
     const navigate = useNavigate();
     const [followedIds, setFollowedIds] = useState(new Set());
+    const [hasMore, setHasMore] = useState(true);
     const [loading, setLoading] = useState(true);
+    const [loadingMore, setLoadingMore] = useState(false);
     const [subjects, setSubjects] = useState([]);
     const [step, setStep] = useState('subjects');
+    const sentinelRef = useRef(null);
+
+    const fetchSubjects = useCallback(async (offset = 0) => {
+        try {
+            const { data } = await api.post('/explore_feeds', { subjectsOnly: true, limit: BATCH_SIZE, offset });
+            if (data.success) {
+                const feeds = data.feeds || [];
+                setSubjects(prev => offset === 0 ? feeds : [...prev, ...feeds]);
+                setHasMore(data.hasMore);
+                if (offset === 0) {
+                    const alreadyFollowed = new Set(feeds.filter(f => f.isFollower).map(f => f.feed_id));
+                    setFollowedIds(alreadyFollowed);
+                } else {
+                    setFollowedIds(prev => {
+                        const next = new Set(prev);
+                        feeds.filter(f => f.isFollower).forEach(f => next.add(f.feed_id));
+                        return next;
+                    });
+                }
+            }
+        } catch {}
+    }, []);
 
     useEffect(() => {
-        const fetchSubjects = async () => {
-            try {
-                const { data } = await api.post('/explore_feeds', { subjectsOnly: true, limit: 30 });
-                if (data.success) {
-                    setSubjects(data.feeds || []);
-                    const alreadyFollowed = new Set((data.feeds || []).filter(f => f.isFollower).map(f => f.feed_id));
-                    setFollowedIds(alreadyFollowed);
-                }
-            } catch {}
-            setLoading(false);
-        };
-        fetchSubjects();
-    }, []);
+        fetchSubjects(0).then(() => setLoading(false));
+    }, [fetchSubjects]);
+
+    // Infinite scroll via IntersectionObserver
+    useEffect(() => {
+        if (!sentinelRef.current || !hasMore || step !== 'subjects') return;
+        const observer = new IntersectionObserver(async ([entry]) => {
+            if (entry.isIntersecting && !loadingMore && hasMore) {
+                setLoadingMore(true);
+                await fetchSubjects(subjects.length);
+                setLoadingMore(false);
+            }
+        }, { threshold: 0.1 });
+        observer.observe(sentinelRef.current);
+        return () => observer.disconnect();
+    }, [fetchSubjects, hasMore, loadingMore, step, subjects.length]);
 
     const toggleFollow = async (feed) => {
         const isFollowing = followedIds.has(feed.feed_id);
@@ -84,30 +113,34 @@ const Onboarding = () => {
                             {loading ? (
                                 <p className="faded-text">Loading subjects...</p>
                             ) : (
-                                <div className="onboarding-subjects-grid">
-                                    {subjects.map(feed => (
-                                        <button
-                                            key={feed.feed_id}
-                                            className={`onboarding-subject-card ${followedIds.has(feed.feed_id) ? 'selected' : ''}`}
-                                            onClick={() => toggleFollow(feed)}
-                                        >
-                                            <img
-                                                className="onboarding-subject-photo"
-                                                src={feed.feed_photo}
-                                                onError={(e) => e.currentTarget.src = '/media/site_images/blank-profile.png'}
-                                                loading="lazy"
-                                            />
-                                            <div className="onboarding-subject-info">
-                                                <p className="onboarding-subject-name">{feed.feed_name}</p>
-                                                {feed.description && <p className="onboarding-subject-desc">{feed.description}</p>}
-                                                <p className="onboarding-subject-followers">{FormatNumber(feed.follower_count)} {feed.follower_count === 1 ? 'follower' : 'followers'}</p>
-                                            </div>
-                                            {followedIds.has(feed.feed_id) && (
-                                                <span className="onboarding-check"><FaCheck /></span>
-                                            )}
-                                        </button>
-                                    ))}
-                                </div>
+                                <>
+                                    <div className="onboarding-subjects-grid">
+                                        {subjects.map(feed => (
+                                            <button
+                                                key={feed.feed_id}
+                                                className={`onboarding-subject-card ${followedIds.has(feed.feed_id) ? 'selected' : ''}`}
+                                                onClick={() => toggleFollow(feed)}
+                                            >
+                                                <img
+                                                    className="onboarding-subject-photo"
+                                                    src={feed.feed_photo}
+                                                    onError={(e) => e.currentTarget.src = '/media/site_images/blank-profile.png'}
+                                                    loading="lazy"
+                                                />
+                                                <div className="onboarding-subject-info">
+                                                    <p className="onboarding-subject-name">{feed.feed_name}</p>
+                                                    {feed.description && <p className="onboarding-subject-desc">{feed.description}</p>}
+                                                    <p className="onboarding-subject-followers">{FormatNumber(feed.follower_count)} {feed.follower_count === 1 ? 'follower' : 'followers'}</p>
+                                                </div>
+                                                {followedIds.has(feed.feed_id) && (
+                                                    <span className="onboarding-check"><FaCheck /></span>
+                                                )}
+                                            </button>
+                                        ))}
+                                    </div>
+                                    {hasMore && <div ref={sentinelRef} style={{ height: 1 }} />}
+                                    {loadingMore && <p className="faded-text">Loading more...</p>}
+                                </>
                             )}
                             <div className="onboarding-actions">
                                 <button className="onboarding-next-btn" onClick={() => setStep('tutorial')}>

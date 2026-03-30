@@ -270,7 +270,7 @@ const LessonsFeed = () => {
                         })}
                     </div>
                 ) : (
-                    <p className="large-text faded-text">No lessons yet. Follow some subjects to get started.</p>
+                    <p className="large-text faded-text">No lessons yet. Find subjects in the explore feed.</p>
                 )}
             </div>
             <SwipeableAside className={computedRightClasses} position="right" isOpen={mobileOpen === "right"} onClose={closeDrawers}>
