@@ -73,6 +73,11 @@ const Onboarding = () => {
                 }
                 return next;
             });
+            setSubjects(prev => prev.map(f =>
+                f.feed_id === feed.feed_id
+                    ? { ...f, follower_count: (f.follower_count || 0) + (isFollowing ? -1 : 1) }
+                    : f
+            ));
             // Update localStorage
             const cached = JSON.parse(localStorage.getItem('followedFeeds') || '[]');
             if (isFollowing) {
