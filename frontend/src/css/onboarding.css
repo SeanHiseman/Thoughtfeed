@@ -3,9 +3,19 @@
 .onboarding-page {
     display: flex;
     flex-direction: column;
-    gap: var(--large-margin);
+    height: 100%;
     margin: 0 auto;
     padding: var(--large-margin);
+    width: 100%;
+}
+.onboarding-scrollable {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: var(--large-margin);
+    min-height: 0;
+    overflow-y: auto;
+    padding-bottom: var(--large-margin);
 }
 .onboarding-header {
     text-align: center;
@@ -126,7 +136,9 @@
 /* Actions */
 .onboarding-actions {
     align-items: center;
+    border-top: 1px solid var(--border);
     display: flex;
+    flex-shrink: 0;
     gap: var(--medium-margin);
     justify-content: center;
     padding-top: var(--medium-margin);

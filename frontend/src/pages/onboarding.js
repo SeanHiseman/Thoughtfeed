@@ -111,42 +111,44 @@ const Onboarding = () => {
                 <div className="onboarding-page">
                     {step === 'subjects' && (
                         <>
-                            <div className="onboarding-header">
-                                <h1 className="onboarding-title">What do you want to learn?</h1>
-                                <p className="onboarding-subtitle">Follow subjects you're interested in. You can always change these later.</p>
+                            <div className="onboarding-scrollable">
+                                <div className="onboarding-header">
+                                    <h1 className="onboarding-title">What do you want to learn?</h1>
+                                    <p className="onboarding-subtitle">Follow subjects you're interested in. You can always change these later.</p>
+                                </div>
+                                {loading ? (
+                                    <p className="faded-text">Loading subjects...</p>
+                                ) : (
+                                    <>
+                                        <div className="onboarding-subjects-grid">
+                                            {subjects.map(feed => (
+                                                <button
+                                                    key={feed.feed_id}
+                                                    className={`onboarding-subject-card ${followedIds.has(feed.feed_id) ? 'selected' : ''}`}
+                                                    onClick={() => toggleFollow(feed)}
+                                                >
+                                                    <img
+                                                        className="small-feed-photo"
+                                                        src={feed.feed_photo}
+                                                        onError={(e) => e.currentTarget.src = '/media/site_images/blank-profile.png'}
+                                                        loading="lazy"
+                                                    />
+                                                    <div className="onboarding-subject-info">
+                                                        <p className="onboarding-subject-name">{feed.feed_name}</p>
+                                                        {feed.description && <p className="onboarding-subject-desc">{feed.description}</p>}
+                                                        <p className="onboarding-subject-followers">{FormatNumber(feed.follower_count)} {feed.follower_count === 1 ? 'follower' : 'followers'}</p>
+                                                    </div>
+                                                    {followedIds.has(feed.feed_id) && (
+                                                        <span className="onboarding-check"><FaCheck /></span>
+                                                    )}
+                                                </button>
+                                            ))}
+                                        </div>
+                                        {hasMore && <div ref={sentinelRef} style={{ height: 1 }} />}
+                                        {loadingMore && <p className="faded-text">Loading more...</p>}
+                                    </>
+                                )}
                             </div>
-                            {loading ? (
-                                <p className="faded-text">Loading subjects...</p>
-                            ) : (
-                                <>
-                                    <div className="onboarding-subjects-grid">
-                                        {subjects.map(feed => (
-                                            <button
-                                                key={feed.feed_id}
-                                                className={`onboarding-subject-card ${followedIds.has(feed.feed_id) ? 'selected' : ''}`}
-                                                onClick={() => toggleFollow(feed)}
-                                            >
-                                                <img
-                                                    className="small-feed-photo"
-                                                    src={feed.feed_photo}
-                                                    onError={(e) => e.currentTarget.src = '/media/site_images/blank-profile.png'}
-                                                    loading="lazy"
-                                                />
-                                                <div className="onboarding-subject-info">
-                                                    <p className="onboarding-subject-name">{feed.feed_name}</p>
-                                                    {feed.description && <p className="onboarding-subject-desc">{feed.description}</p>}
-                                                    <p className="onboarding-subject-followers">{FormatNumber(feed.follower_count)} {feed.follower_count === 1 ? 'follower' : 'followers'}</p>
-                                                </div>
-                                                {followedIds.has(feed.feed_id) && (
-                                                    <span className="onboarding-check"><FaCheck /></span>
-                                                )}
-                                            </button>
-                                        ))}
-                                    </div>
-                                    {hasMore && <div ref={sentinelRef} style={{ height: 1 }} />}
-                                    {loadingMore && <p className="faded-text">Loading more...</p>}
-                                </>
-                            )}
                             <div className="onboarding-actions">
                                 <button className="onboarding-next-btn" onClick={() => setStep('tutorial')}>
                                     Next <FaArrowRight />
