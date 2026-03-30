@@ -1,6 +1,6 @@
 {
   "files": {
-    "main.css": "/static/css/main.1b7c791c.css",
+    "main.css": "/static/css/main.97d62645.css",
     "main.js": "/static/js/main.359ac42c.js",
     "static/media/KaTeX_AMS-Regular.ttf": "/static/media/KaTeX_AMS-Regular.853be92419a6c3766b9a.ttf",
     "static/media/KaTeX_Main-Regular.ttf": "/static/media/KaTeX_Main-Regular.9eba1d77abcf2aa6e94e.ttf",
@@ -63,11 +63,11 @@
     "static/media/KaTeX_Size3-Regular.woff": "/static/media/KaTeX_Size3-Regular.7947224e8a9914fa332b.woff",
     "static/media/KaTeX_Size3-Regular.woff2": "/static/media/KaTeX_Size3-Regular.e1951519f6f0596f7356.woff2",
     "index.html": "/index.html",
-    "main.1b7c791c.css.map": "/static/css/main.1b7c791c.css.map",
+    "main.97d62645.css.map": "/static/css/main.97d62645.css.map",
     "main.359ac42c.js.map": "/static/js/main.359ac42c.js.map"
   },
   "entrypoints": [
-    "static/css/main.1b7c791c.css",
+    "static/css/main.97d62645.css",
     "static/js/main.359ac42c.js"
   ]
 }

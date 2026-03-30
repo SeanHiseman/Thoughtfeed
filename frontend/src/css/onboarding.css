@@ -5,7 +5,6 @@
     flex-direction: column;
     gap: var(--large-margin);
     margin: 0 auto;
-    max-width: 900px;
     padding: var(--large-margin);
 }
 .onboarding-header {
