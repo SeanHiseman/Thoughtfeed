@@ -541,6 +541,7 @@ main {
   display: none !important;
 }
 .learn-settings-wrapper {
+  margin-left: auto;
   position: relative;
 }
 .learn-settings-btn {
