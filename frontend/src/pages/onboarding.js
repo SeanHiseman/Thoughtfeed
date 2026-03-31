@@ -188,6 +188,13 @@ const Onboarding = () => {
                                 ) : (
                                     <>
                                         <div className="onboarding-subjects-grid">
+                                            <button className="onboarding-subject-card onboarding-create-card" onClick={() => setShowCreateModal(true)}>
+                                                <div className="onboarding-create-icon"><FaPlus /></div>
+                                                <div className="onboarding-subject-info">
+                                                    <p className="onboarding-subject-name">Create a subject</p>
+                                                    <p className="onboarding-subject-desc">Can't find what you're looking for?</p>
+                                                </div>
+                                            </button>
                                             {filteredSubjects.map(feed => (
                                                 <button
                                                     key={feed.feed_id}
@@ -210,13 +217,6 @@ const Onboarding = () => {
                                                     )}
                                                 </button>
                                             ))}
-                                            <button className="onboarding-subject-card onboarding-create-card" onClick={() => setShowCreateModal(true)}>
-                                                <div className="onboarding-create-icon"><FaPlus /></div>
-                                                <div className="onboarding-subject-info">
-                                                    <p className="onboarding-subject-name">Create a subject</p>
-                                                    <p className="onboarding-subject-desc">Can't find what you're looking for?</p>
-                                                </div>
-                                            </button>
                                         </div>
                                         {!searchQuery && hasMore && <div ref={sentinelRef} style={{ height: 1 }} />}
                                         {loadingMore && <p className="faded-text">Loading more...</p>}
