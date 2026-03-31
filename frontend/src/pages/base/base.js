@@ -1,13 +1,11 @@
 import api from "../../api";
 import { AuthContext } from "../../components/authContext";
-import Cropper from "react-easy-crop";
 import { Crown } from 'lucide-react';
 import DeepFeedItem from "../../components/channels/deepFeedItem";
 import { DndContext, PointerSensor, pointerWithin, rectIntersection, TouchSensor, useSensor, useSensors } from "@dnd-kit/core";
-import { FaArrowRight, FaCog, FaFileUpload, FaInfoCircle, FaMicrophone, FaMinus, FaPaperclip, FaPlus, FaPlusCircle, FaSignInAlt, FaStop, FaTimes } from "react-icons/fa";
+import { FaArrowRight, FaCog, FaInfoCircle, FaMicrophone, FaMinus, FaPaperclip, FaPlus, FaPlusCircle, FaSignInAlt, FaStop, FaTimes } from "react-icons/fa";
 import { FcGoogle } from 'react-icons/fc';
 import FeedItem from "../../components/channels/feedItem";
-import GetCroppedImg from "../../functions/getCroppedImg";
 import InputModal from "../../components/modals/inputModal";
 import CreateSubjectModal from "../../components/modals/createSubjectModal";
 import MembershipModal from "../../components/modals/membershipModal";
@@ -41,8 +39,6 @@ const BaseLayout = () => {
 	const [activeDragItem, setActiveDragItem] = useState(null);
 	const [activeId, setActiveId] = useState(null);
 	const [asideErrorMessage, setAsideErrorMessage] = useState("");
-	const [crop, setCrop] = useState({ x: 0, y: 0 });
-	const [croppedAreaPixels, setCroppedAreaPixels] = useState(null);
 	const [currentQuery, setCurrentQuery] = useState("");
 	const [deepFeedCallbacks, setDeepFeedCallbacks] = useState({});
 	const [deepFeeds, setDeepFeeds] = useState([]);
@@ -52,24 +48,18 @@ const BaseLayout = () => {
 	const [feed, setFeed] = useState([]);
 	const feedContainerRef = useRef(null);
     const [feedLimitReached, setFeedLimitReached] = useState(false);
-	const [feedName, setFeedName] = useState("");
-	const [feedPhotoFile, setFeedPhotoFile] = useState(null);
-	const [feedType, setFeedType] = useState("public");
 	const [feeds, setFeeds] = useState([]);
 	const [headerErrorMessage, setHeaderErrorMessage] = useState("");
-	const [imageSrc, setImageSrc] = useState(null);
     const [isLinkedInInApp, setIsLinkedInInApp] = useState(false);
     const location = useLocation();
 	const [mobileOpen, setMobileOpen] = useState(null);
     const [nameModalOpen, setNameModalOpen] = useState(false);
     const navigate = useNavigate();
     const [pendingDeepFeed, setPendingDeepFeed] = useState(null);
-	const [showForm, setShowForm] = useState(false);
-	const [zoom, setZoom] = useState(1);
 	const { isAuthenticated, user, viewer } = useContext(AuthContext);
 	const { state } = useContext(UnreadContext);
 	const hasMembership = user?.has_membership;
-	const MAX_FILE_SIZE = hasMembership ? 500 * 1024 * 1024 : 5 * 1024 * 1024;
+
     const sensors = useSensors(
         useSensor(PointerSensor, {
             activationConstraint: { distance: 8 }
@@ -98,14 +88,6 @@ const BaseLayout = () => {
 	const [showAttachMembershipModal, setShowAttachMembershipModal] = useState(false);
 	const [membershipModalMessage, setMembershipModalMessage] = useState('');
 	const showMembershipModal = (message) => { setMembershipModalMessage(message); setShowAttachMembershipModal(true); };
-	const [subjectDesc, setSubjectDesc] = useState('');
-	const [topicMode, setTopicMode] = useState('auto');
-	const [manualTopics, setManualTopics] = useState(['']);
-	const [subjectAttachment, setSubjectAttachment] = useState(null);
-	const subjectAttachRef = useRef(null);
-	const [createSubjectLoading, setCreateSubjectLoading] = useState(false);
-	const [createSubjectError, setCreateSubjectError] = useState('');
-
 	// Lesson settings state
 	const [lessonSettings, setLessonSettings] = useState(getLessonSettings);
 	const [showSettings, setShowSettings] = useState(false);
@@ -574,35 +556,6 @@ const BaseLayout = () => {
         setDeepFeedCallbacks(prev => ({ ...prev, [deepFeedId]: callback }));
     }, []);
 
-    const handleFileChange = event => {
-        const file = event.target.files[0];
-        if (file) {
-            const allowedTypes = ['image/jpeg','image/png','image/webp','image/heic','image/heif'];
-            if (!allowedTypes.includes(file.type)) {
-                setAsideErrorMessage('Please upload a valid image file (JPEG, PNG, GIF, WebP, or BMP)');
-                event.target.value = '';
-                return;
-            }
-            if (file.size > MAX_FILE_SIZE) {
-                setAsideErrorMessage(
-                    hasMembership
-                        ? `File exceeds your max size limit of 100MB.`
-                        : `File exceeds your max size limit of 1MB. Get membership for more.`
-                );
-                return;
-            }
-            setFeedPhotoFile(file);
-            const reader = new FileReader();
-            reader.onload = () => setImageSrc(reader.result);
-            reader.readAsDataURL(file);
-            setAsideErrorMessage("");
-        }
-    };
-
-    const onCropComplete = useCallback((_, croppedPixels) => {
-        setCroppedAreaPixels(croppedPixels);
-    }, []);
-
     const searchClick = e => {
         e.preventDefault();
         if (currentQuery.trim().length !== 0) {
@@ -612,81 +565,14 @@ const BaseLayout = () => {
         }
     };
 
-	const closeCreateModal = () => {
+	const handleSubjectCreated = (created) => {
+		const newFeed = { feed_id: created?.feed_id, feed_name: created?.feed_name, feed_photo: created?.feed_photo, link_type: 's' };
+		const followedFeeds = JSON.parse(localStorage.getItem('followedFeeds') || '[]');
+		localStorage.setItem('followedFeeds', JSON.stringify([...followedFeeds, newFeed]));
+		updateFeeds();
 		setShowCreateSubjectModal(false);
-		setFeedName('');
-		setFeedPhotoFile(null);
-		setImageSrc(null);
-		setCrop({ x: 0, y: 0 });
-		setZoom(1);
-		setCroppedAreaPixels(null);
-		setSubjectDesc('');
-		setTopicMode('auto');
-		setManualTopics(['']);
-		setSubjectAttachment(null);
-		setCreateSubjectError('');
+		navigate(`/s/${created?.feed_name}/graphs`);
 	};
-
-	const createSubject = async () => {
-		if (!feedName.trim()) { setCreateSubjectError('Subject needs a name'); return; }
-		setCreateSubjectLoading(true);
-		setCreateSubjectError('');
-		try {
-			const form = new FormData();
-			form.append('feedName', feedName);
-			form.append('type', feedType);
-			form.append('isGroup', 'true');
-			form.append('feedOwner', user?.user_id);
-			form.append('viewerFeedId', viewer?.feed_id);
-			form.append('description', subjectDesc);
-			if (topicMode === 'auto') {
-				form.append('autoGenerateTopics', 'true');
-			} else {
-				const validTopics = manualTopics.map(t => t.trim()).filter(Boolean);
-				form.append('topics', JSON.stringify(validTopics));
-			}
-			if (subjectAttachment) form.append('attachment', subjectAttachment);
-			if (imageSrc && croppedAreaPixels) {
-				try {
-					const blob = await GetCroppedImg(imageSrc, croppedAreaPixels);
-					form.append('new_feed_photo', blob, 'cropped.jpg');
-				} catch { setCreateSubjectError('Failed to crop image'); setCreateSubjectLoading(false); return; }
-			} else if (feedPhotoFile) {
-				form.append('new_feed_photo', feedPhotoFile);
-			}
-			const response = await api.post('/create_feed', form, { headers: { 'Content-Type': 'multipart/form-data' } });
-			if (response.data?.success) {
-				const created = response.data?.feed;
-				const newFeed = { feed_id: created?.feed_id, feed_name: created?.feed_name, feed_photo: created?.feed_photo, link_type: 's' };
-				const followedFeeds = JSON.parse(localStorage.getItem('followedFeeds') || '[]');
-				localStorage.setItem('followedFeeds', JSON.stringify([...followedFeeds, newFeed]));
-				updateFeeds();
-				closeCreateModal();
-				navigate(`/s/${created?.feed_name}/graphs`);
-			}
-		} catch (error) {
-			setCreateSubjectError(
-				error.response?.status === 413
-					? (error.response?.data?.message || 'File too large') + (!hasMembership ? '. Get membership for more' : '')
-					: error.response?.data?.message || 'Error creating subject'
-			);
-		} finally {
-			setCreateSubjectLoading(false);
-		}
-	};
-
-    const toggleForm = () => {
-        if (showForm) {
-            setFeedName("");
-            setFeedPhotoFile(null);
-            setImageSrc(null);
-            setCrop({ x: 0, y: 0 });
-            setZoom(1);
-            setCroppedAreaPixels(null);
-        }
-        setShowForm(!showForm);
-        setAsideErrorMessage("");
-    };
 
     const updateFeeds = useCallback(() => {
         try {
@@ -1143,21 +1029,12 @@ const BaseLayout = () => {
             )}
             <CreateSubjectModal
                 isOpen={showCreateSubjectModal}
-                onClose={closeCreateModal}
-                onSubmit={createSubject}
-                feedName={feedName} setFeedName={setFeedName}
-                subjectDesc={subjectDesc} setSubjectDesc={setSubjectDesc}
-                feedPhotoFile={feedPhotoFile} imageSrc={imageSrc}
-                crop={crop} setCrop={setCrop} zoom={zoom} setZoom={setZoom}
-                onCropComplete={onCropComplete} handleFileChange={handleFileChange}
-                subjectAttachment={subjectAttachment} setSubjectAttachment={setSubjectAttachment}
+                onClose={() => setShowCreateSubjectModal(false)}
+                onCreated={handleSubjectCreated}
                 hasMembership={hasMembership}
                 onMembershipRequired={() => { setShowCreateSubjectModal(false); showMembershipModal('Get membership to attach materials for context when creating a subject.'); }}
-                feedType={feedType} setFeedType={setFeedType}
-                topicMode={topicMode} setTopicMode={setTopicMode}
-                manualTopics={manualTopics} setManualTopics={setManualTopics}
-                loading={createSubjectLoading}
-                error={createSubjectError}
+                user={user}
+                viewer={viewer}
             />
             <MembershipModal
                 isOpen={showAttachMembershipModal}

@@ -31,6 +31,33 @@
     margin: 0;
 }
 
+/* Search */
+.onboarding-search {
+    align-items: center;
+    background: var(--dark);
+    border: 1px solid var(--border);
+    border-radius: var(--medium-margin);
+    display: flex;
+    gap: var(--small-margin);
+    padding: var(--small-margin) var(--medium-margin);
+}
+.onboarding-search-icon {
+    color: var(--light);
+    flex-shrink: 0;
+    font-size: var(--small-text);
+}
+.onboarding-search-input {
+    background: none;
+    border: none;
+    color: var(--lightest);
+    font-size: var(--small-text);
+    outline: none;
+    width: 100%;
+}
+.onboarding-search-input::placeholder {
+    color: var(--light);
+}
+
 /* Subject cards */
 .onboarding-subjects-grid {
     display: grid;
@@ -82,6 +109,15 @@
     color: var(--light);
     font-size: var(--tiny-text);
     margin: 2px 0 0;
+}
+.onboarding-create-card {
+    border-style: dashed;
+}
+.onboarding-create-icon {
+    align-items: center;
+    color: var(--light);
+    display: flex;
+    font-size: var(--small-text);
 }
 .onboarding-check {
     color: var(--color-accent-purple);

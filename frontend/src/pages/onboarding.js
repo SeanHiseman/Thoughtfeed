@@ -1,6 +1,7 @@
 import api from '../api';
 import { AuthContext } from '../components/authContext';
-import { FaArrowRight, FaBookOpen, FaCheck, FaGraduationCap, FaRoute } from 'react-icons/fa';
+import CreateSubjectModal from '../components/modals/createSubjectModal';
+import { FaArrowRight, FaBookOpen, FaCheck, FaGraduationCap, FaPlus, FaRoute, FaSearch } from 'react-icons/fa';
 import { FormatNumber } from '../functions/formatNumber';
 import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { useNavigate, useOutletContext } from 'react-router-dom';
@@ -16,9 +17,15 @@ const Onboarding = () => {
     const [hasMore, setHasMore] = useState(true);
     const [loading, setLoading] = useState(true);
     const [loadingMore, setLoadingMore] = useState(false);
+    const [searchQuery, setSearchQuery] = useState('');
+    const [searchResults, setSearchResults] = useState([]);
+    const [showCreateModal, setShowCreateModal] = useState(false);
     const [subjects, setSubjects] = useState([]);
     const [step, setStep] = useState('subjects');
+    const searchTimerRef = useRef(null);
     const sentinelRef = useRef(null);
+
+    const hasMembership = user?.has_membership;
 
     const fetchSubjects = useCallback(async (offset = 0) => {
         try {
@@ -47,7 +54,7 @@ const Onboarding = () => {
 
     // Infinite scroll via IntersectionObserver
     useEffect(() => {
-        if (!sentinelRef.current || !hasMore || step !== 'subjects') return;
+        if (!sentinelRef.current || !hasMore || step !== 'subjects' || searchQuery) return;
         const observer = new IntersectionObserver(async ([entry]) => {
             if (entry.isIntersecting && !loadingMore && hasMore) {
                 setLoadingMore(true);
@@ -57,7 +64,7 @@ const Onboarding = () => {
         }, { threshold: 0.1 });
         observer.observe(sentinelRef.current);
         return () => observer.disconnect();
-    }, [fetchSubjects, hasMore, loadingMore, step, subjects.length]);
+    }, [fetchSubjects, hasMore, loadingMore, searchQuery, step, subjects.length]);
 
     const toggleFollow = async (feed) => {
         const isFollowing = followedIds.has(feed.feed_id);
@@ -93,6 +100,24 @@ const Onboarding = () => {
         } catch {}
     };
 
+    const handleSubjectCreated = (created, description) => {
+        const newSubject = {
+            feed_id: created?.feed_id,
+            feed_name: created?.feed_name,
+            feed_photo: created?.feed_photo,
+            description,
+            follower_count: 1,
+            isFollower: true,
+        };
+        setSubjects(prev => [newSubject, ...prev]);
+        setFollowedIds(prev => new Set(prev).add(created?.feed_id));
+        const followedFeeds = JSON.parse(localStorage.getItem('followedFeeds') || '[]');
+        localStorage.setItem('followedFeeds', JSON.stringify([...followedFeeds, { feed_id: created?.feed_id, feed_name: created?.feed_name, feed_photo: created?.feed_photo, is_group: true }]));
+        localStorage.removeItem('lessonsFeedMeta');
+        if (updateFeeds) updateFeeds();
+        setShowCreateModal(false);
+    };
+
     const completeOnboarding = async () => {
         try {
             await api.post('/complete_onboarding');
@@ -103,6 +128,39 @@ const Onboarding = () => {
         } catch {}
         navigate('/profile-setup', { replace: true });
     };
+
+    // Debounced backend search
+    const handleSearch = (query) => {
+        setSearchQuery(query);
+        if (searchTimerRef.current) clearTimeout(searchTimerRef.current);
+        if (!query.trim()) {
+            setSearchResults([]);
+            return;
+        }
+        searchTimerRef.current = setTimeout(async () => {
+            try {
+                const { data } = await api.post('/explore_feeds', { subjectsOnly: true, search: query.trim(), limit: BATCH_SIZE });
+                if (data.success) {
+                    setSearchResults(data.feeds || []);
+                    // Sync follow state for search results
+                    setFollowedIds(prev => {
+                        const next = new Set(prev);
+                        (data.feeds || []).filter(f => f.isFollower).forEach(f => next.add(f.feed_id));
+                        return next;
+                    });
+                }
+            } catch {}
+        }, 400);
+    };
+
+    // Merge local filter with backend search results (deduplicated)
+    const filteredSubjects = (() => {
+        if (!searchQuery) return subjects;
+        const localMatches = subjects.filter(f => f.feed_name?.toLowerCase().includes(searchQuery.toLowerCase()));
+        const localIds = new Set(localMatches.map(f => f.feed_id));
+        const remoteOnly = searchResults.filter(f => !localIds.has(f.feed_id));
+        return [...localMatches, ...remoteOnly];
+    })();
 
     document.title = 'Get started';
     return (
@@ -116,12 +174,21 @@ const Onboarding = () => {
                                     <h1 className="onboarding-title">What do you want to learn?</h1>
                                     <p className="onboarding-subtitle">Follow subjects you're interested in. You can always change these later.</p>
                                 </div>
+                                <div className="onboarding-search">
+                                    <FaSearch className="onboarding-search-icon" />
+                                    <input
+                                        className="onboarding-search-input"
+                                        placeholder="Search subjects..."
+                                        value={searchQuery}
+                                        onChange={e => handleSearch(e.target.value)}
+                                    />
+                                </div>
                                 {loading ? (
                                     <p className="faded-text">Loading subjects...</p>
                                 ) : (
                                     <>
                                         <div className="onboarding-subjects-grid">
-                                            {subjects.map(feed => (
+                                            {filteredSubjects.map(feed => (
                                                 <button
                                                     key={feed.feed_id}
                                                     className={`onboarding-subject-card ${followedIds.has(feed.feed_id) ? 'selected' : ''}`}
@@ -143,8 +210,15 @@ const Onboarding = () => {
                                                     )}
                                                 </button>
                                             ))}
+                                            <button className="onboarding-subject-card onboarding-create-card" onClick={() => setShowCreateModal(true)}>
+                                                <div className="onboarding-create-icon"><FaPlus /></div>
+                                                <div className="onboarding-subject-info">
+                                                    <p className="onboarding-subject-name">Create a subject</p>
+                                                    <p className="onboarding-subject-desc">Can't find what you're looking for?</p>
+                                                </div>
+                                            </button>
                                         </div>
-                                        {hasMore && <div ref={sentinelRef} style={{ height: 1 }} />}
+                                        {!searchQuery && hasMore && <div ref={sentinelRef} style={{ height: 1 }} />}
                                         {loadingMore && <p className="faded-text">Loading more...</p>}
                                     </>
                                 )}
@@ -208,6 +282,16 @@ const Onboarding = () => {
                 </div>
             </div>
             <div className="right-aside" />
+            <CreateSubjectModal
+                isOpen={showCreateModal}
+                onClose={() => setShowCreateModal(false)}
+                onCreated={handleSubjectCreated}
+                initialName={searchQuery}
+                hasMembership={hasMembership}
+                onMembershipRequired={() => {}}
+                user={user}
+                viewer={viewer}
+            />
         </div>
     );
 };
