@@ -1,14 +1,15 @@
+import api from '../../api';
+import '../../css/modal.css';
+import { FaTimes } from 'react-icons/fa';
+import ReactDOM from 'react-dom';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import api from '../../api';
-import ReactDOM from 'react-dom';
-import '../../css/modal.css';
 
 const LessonCreationModal = ({ isOpen, onClose, feedId, channelId, feedName, channelName, urlPrefix }) => {
-    const [prompt, setPrompt] = useState('');
-    const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
+    const [loading, setLoading] = useState(false);
+    const [prompt, setPrompt] = useState('');
     const navigate = useNavigate();
     const queryClient = useQueryClient();
 
@@ -42,31 +43,35 @@ const LessonCreationModal = ({ isOpen, onClose, feedId, channelId, feedName, cha
     };
 
     return ReactDOM.createPortal(
-        <div className="confirm-modal-overlay" onClick={onClose}>
-            <div className="confirm-modal-content" onClick={(e) => e.stopPropagation()}>
-                <h3 className="confirm-modal-title">Create a lesson</h3>
+        <div className="modal-backdrop" onClick={onClose}>
+            <div className="modal-panel" onClick={e => e.stopPropagation()}>
+                <div className="modal-head">
+                    <h3 className="modal-title">Create a lesson</h3>
+                    <button className="modal-x" onClick={onClose}><FaTimes /></button>
+                </div>
                 <form onSubmit={handleSubmit}>
-                    <textarea
-                        className="name-modal-input"
-                        placeholder="What do you want to learn?"
-                        value={prompt}
-                        onChange={(e) => {
-                            if (e.target.value.length <= 500) {
-                                setPrompt(e.target.value);
-                                setError('');
-                            }
-                        }}
-                        rows={3}
-                        disabled={loading}
-                        autoFocus
-                        style={{ resize: 'vertical', fontFamily: 'inherit' }}
-                    />
-                    {error && <p className="name-modal-error">{error}</p>}
-                    <div className="confirm-modal-buttons">
-                        <button type="button" className="confirm-modal-cancel" onClick={onClose} disabled={loading}>
+                    <div className="modal-body">
+                        <textarea
+                            autoFocus
+                            className="modal-input"
+                            disabled={loading}
+                            onChange={e => {
+                                if (e.target.value.length <= 500) {
+                                    setPrompt(e.target.value);
+                                    setError('');
+                                }
+                            }}
+                            placeholder="What do you want to learn?"
+                            rows={3}
+                            value={prompt}
+                        />
+                        {error && <p className="modal-error">{error}</p>}
+                    </div>
+                    <div className="modal-foot">
+                        <button className="modal-btn modal-btn-ghost" disabled={loading} onClick={onClose} type="button">
                             Cancel
                         </button>
-                        <button type="submit" className="confirm-modal-confirm" disabled={loading || !prompt.trim()}>
+                        <button className="modal-btn modal-btn-primary" disabled={loading || !prompt.trim()} type="submit">
                             {loading ? 'Creating...' : 'Create lesson'}
                         </button>
                     </div>

@@ -19,8 +19,8 @@ No need to run react builds, I can do that myself
 
 Do not describe things in the frontend as 'generating', but rather as 'creating'. Do not describe anything as being 'AI'
 
-When styling css, try to use variables in variables.css. 
+When styling css, try to use variables in variables.css. Add your own if needed.
 
-Do not use timed transitions, they should be instant
+Do not use timed transitions, they should be instant. Do not use colour gradients, especially purple.
 
-Use alphabetial order for code where possible
+Use alphabetial order for code where possible.

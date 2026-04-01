@@ -1,14 +1,16 @@
 import api from '../../api';
+import '../../css/modal.css';
 import { AuthContext } from '../authContext';
 import { FaTimes } from 'react-icons/fa';
+import ReactDOM from 'react-dom';
 import { useContext, useEffect, useState } from 'react';
 
 const SaveToChannelModal = ({ post, isExternal = false, onClose, onSaveComplete }) => {
     const [channels, setChannels] = useState([]);
     const [errorMessage, setErrorMessage] = useState('');
-    const [selectedChannels, setSelectedChannels] = useState([]);
-    const [saving, setSaving] = useState(false);
     const [loading, setLoading] = useState(true);
+    const [saving, setSaving] = useState(false);
+    const [selectedChannels, setSelectedChannels] = useState([]);
     const { viewer } = useContext(AuthContext);
 
     useEffect(() => {
@@ -18,44 +20,32 @@ const SaveToChannelModal = ({ post, isExternal = false, onClose, onSaveComplete 
     const fetchChannels = async () => {
         setLoading(true);
         try {
-            //Try to load from cache first
             const cached = localStorage.getItem('savedChannels');
             let fetchedChannels = [];
             if (cached) {
                 try {
                     fetchedChannels = JSON.parse(cached);
                     setChannels(fetchedChannels);
-                } catch (e) {
-                    //Invalid cache, will fetch from server
-                }
+                } catch (e) {}
             }
 
-            //Fetch from server in background to ensure fresh data
             const response = await api.get('/get_feed_channels/saved');
             fetchedChannels = response.data?.channels || [];
             setChannels(fetchedChannels);
             localStorage.setItem('savedChannels', JSON.stringify(fetchedChannels));
 
-            //Check which channels this post is already saved to
             const savedResponse = await api.get('/get_post_saved_channels', {
-                params: {
-                    postId: post.post_id,
-                    isExternal
-                }
+                params: { postId: post.post_id, isExternal }
             });
             const savedChannelIds = savedResponse.data?.channelIds || [];
 
-            //If post is not saved yet, default to Main channel
             if (savedChannelIds.length === 0) {
                 const mainChannel = fetchedChannels.find(c => c.channel_name === 'Main');
-                if (mainChannel) {
-                    setSelectedChannels([mainChannel.channel_id]);
-                }
+                if (mainChannel) setSelectedChannels([mainChannel.channel_id]);
             } else {
                 setSelectedChannels(savedChannelIds);
             }
         } catch (error) {
-            //If no channels exist yet, create Main channel
             if (error.response?.status === 404 || error.response?.data?.channels?.length === 0) {
                 try {
                     const createResponse = await api.post('/add_feed_channel', {
@@ -70,11 +60,9 @@ const SaveToChannelModal = ({ post, isExternal = false, onClose, onSaveComplete 
                     }
                 } catch (createError) {
                     setErrorMessage(createError.response?.data?.message || 'Error creating saved posts channel');
-                    setTimeout(() => setErrorMessage(''), 5000);
                 }
             } else {
                 setErrorMessage(error.response?.data?.message || 'Error fetching channels');
-                setTimeout(() => setErrorMessage(''), 5000);
             }
         } finally {
             setLoading(false);
@@ -88,14 +76,9 @@ const SaveToChannelModal = ({ post, isExternal = false, onClose, onSaveComplete 
 
         setSelectedChannels(prev => {
             if (prev.includes(channelId)) {
-                //If unselecting Main channel, unselect all channels
-                if (isMainChannel) {
-                    return [];
-                }
-                //Otherwise, just remove this channel
+                if (isMainChannel) return [];
                 return prev.filter(id => id !== channelId);
             } else {
-                //If selecting a non-Main channel, auto-select Main too
                 if (!isMainChannel && mainChannel && !prev.includes(mainChannel.channel_id)) {
                     return [...prev, mainChannel.channel_id, channelId];
                 }
@@ -114,67 +97,57 @@ const SaveToChannelModal = ({ post, isExternal = false, onClose, onSaveComplete 
                 feedId: viewer?.feed_id,
                 channelId: post.parentChannel?.channel_id || post.channel_id
             });
-
             if (response.data?.success) {
-                //Notify parent component
-                if (onSaveComplete) {
-                    onSaveComplete(selectedChannels.length > 0);
-                }
+                if (onSaveComplete) onSaveComplete(selectedChannels.length > 0);
                 onClose();
             } else {
                 setErrorMessage(response.data?.message || 'Error saving post');
-                setTimeout(() => setErrorMessage(''), 5000);
             }
         } catch (error) {
             setErrorMessage(error.response?.data?.message || 'Error saving post');
-            setTimeout(() => setErrorMessage(''), 5000);
         } finally {
             setSaving(false);
         }
     };
 
-    return (
-        <div className="modal-overlay" onClick={onClose}>
-            <div className="modal-content share-modal" onClick={e => e.stopPropagation()}>
-                <div className="modal-header">
-                    <h2 className="modal-title">Save Post</h2>
-                    <button className="modal-close" onClick={onClose}>
-                        <FaTimes />
-                    </button>
+    return ReactDOM.createPortal(
+        <div className="modal-backdrop" onClick={onClose}>
+            <div className="modal-panel" onClick={e => e.stopPropagation()}>
+                <div className="modal-head">
+                    <h3 className="modal-title">Save Post</h3>
+                    <button className="modal-x" onClick={onClose}><FaTimes /></button>
                 </div>
-                {errorMessage && <div className="error-message">{errorMessage}</div>}
                 <div className="modal-body">
+                    {errorMessage && <p className="modal-error">{errorMessage}</p>}
                     {loading ? (
-                        <p className="small-text faded-text">Loading channels...</p>
+                        <p className="modal-hint">Loading channels...</p>
                     ) : channels.length === 0 ? (
-                        <p className="small-text faded-text">No channels available</p>
+                        <p className="modal-hint">No channels available</p>
                     ) : (
-                        <div className="save-channels-list">
-                            <p className="small-text">Select channels to save this post to:</p>
-                            {channels.map(channel => (
-                                <label key={channel.channel_id} className="share-chat-checkbox">
-                                    <input
-                                        type="checkbox"
-                                        checked={selectedChannels.includes(channel.channel_id)}
-                                        onChange={() => toggleChannelSelection(channel.channel_id)}
-                                    />
-                                    <span className="small-text">{channel.channel_name}</span>
-                                </label>
-                            ))}
-                            <p className="tiny-text faded-text" style={{ marginTop: '12px' }}>
-                                Note: All saved posts are saved to Main by default. Unselecting Main will unsave the post entirely.
-                            </p>
-                        </div>
+                        <>
+                            <p className="modal-hint">Select channels to save this post to:</p>
+                            <div className="modal-list">
+                                {channels.map(channel => (
+                                    <label key={channel.channel_id} className="modal-list-item">
+                                        <input
+                                            type="checkbox"
+                                            checked={selectedChannels.includes(channel.channel_id)}
+                                            onChange={() => toggleChannelSelection(channel.channel_id)}
+                                        />
+                                        <span>{channel.channel_name}</span>
+                                    </label>
+                                ))}
+                            </div>
+                            <p className="modal-hint">Unselecting Main will unsave the post entirely.</p>
+                        </>
                     )}
                 </div>
-                <div className="modal-footer">
-                    <button className="secondary-button" onClick={onClose}>
-                        Cancel
-                    </button>
+                <div className="modal-foot">
+                    <button className="modal-btn modal-btn-ghost" onClick={onClose}>Cancel</button>
                     <button
-                        className="main-button"
-                        onClick={handleSave}
+                        className="modal-btn modal-btn-primary"
                         disabled={saving || loading}
+                        onClick={handleSave}
                     >
                         {saving
                             ? 'Saving...'
@@ -185,7 +158,8 @@ const SaveToChannelModal = ({ post, isExternal = false, onClose, onSaveComplete 
                     </button>
                 </div>
             </div>
-        </div>
+        </div>,
+        document.body
     );
 };
 

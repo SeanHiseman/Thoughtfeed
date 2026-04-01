@@ -33,7 +33,6 @@ const CreateSubjectModal = ({
     const [topicMode, setTopicMode] = useState('auto');
     const [zoom, setZoom] = useState(1);
 
-    // Sync initialName when modal opens with a new value
     const prevInitialName = useRef(initialName);
     if (initialName !== prevInitialName.current) {
         prevInitialName.current = initialName;
@@ -126,127 +125,115 @@ const CreateSubjectModal = ({
     if (!isOpen) return null;
 
     return ReactDOM.createPortal(
-        <div className="confirm-modal-overlay" onClick={handleClose}>
-            <div className="confirm-modal-content create-subject-modal-content" onClick={e => e.stopPropagation()}>
-                <div className="create-subject-modal-header">
-                    <h3 className="confirm-modal-title" style={{ margin: 0 }}>Create Subject</h3>
-                    <button className="small-icon" type="button" onClick={handleClose}><FaTimes /></button>
+        <div className="modal-backdrop" onClick={handleClose}>
+            <div className="modal-panel wide" onClick={e => e.stopPropagation()}>
+                <div className="modal-head">
+                    <h3 className="modal-title">Create Subject</h3>
+                    <button className="modal-x" onClick={handleClose}><FaTimes /></button>
                 </div>
-
-                <div className="create-subject-modal-body">
-                    {/* Name */}
-                    <label className="create-subject-label">Name</label>
+                <div className="modal-body">
+                    <label className="modal-label">Name</label>
                     <input
-                        className="name-modal-input"
-                        style={{ margin: 0 }}
-                        type="text"
-                        placeholder="Subject name..."
-                        value={feedName}
-                        maxLength={30}
                         autoFocus
+                        className="modal-input"
+                        maxLength={30}
                         onChange={e => setFeedName(e.target.value)}
+                        placeholder="Subject name..."
+                        type="text"
+                        value={feedName}
                     />
 
-                    {/* Description */}
-                    <label className="create-subject-label">Description</label>
+                    <label className="modal-label">Description</label>
                     <textarea
-                        className="create-subject-textarea"
-                        placeholder="Describe what this subject covers..."
-                        value={subjectDesc}
+                        className="modal-input"
                         maxLength={500}
-                        rows={2}
                         onChange={e => setSubjectDesc(e.target.value)}
+                        placeholder="Describe what this subject covers..."
+                        rows={2}
+                        value={subjectDesc}
                     />
 
-                    {/* Photo + Attachment side by side */}
-                    <div className="create-subject-upload-row">
-                        <div className="create-subject-upload-item">
-                            <label className="create-subject-label">Photo (optional)</label>
+                    <div className="modal-upload-row">
+                        <div className="modal-upload-item">
+                            <label className="modal-label">Photo (optional)</label>
                             <input ref={photoInputRef} type="file" accept="image/*" onChange={handleFileChange} hidden />
-                            <button type="button" className="small-icon" onClick={() => photoInputRef.current?.click()}>
-                                <FaFileUpload />
-                                <p className="icon-text">{feedPhotoFile ? feedPhotoFile.name.slice(0, 16) + (feedPhotoFile.name.length > 16 ? '…' : '') : 'Choose photo'}</p>
+                            <button className="modal-btn modal-btn-ghost" type="button" onClick={() => photoInputRef.current?.click()}>
+                                <FaFileUpload style={{ marginRight: 6 }} />
+                                {feedPhotoFile ? feedPhotoFile.name.slice(0, 16) + (feedPhotoFile.name.length > 16 ? '...' : '') : 'Choose photo'}
                             </button>
                         </div>
-                        <div className="create-subject-upload-item">
-                            <label className="create-subject-label">
-                                Extra materials
-                            </label>
+                        <div className="modal-upload-item">
+                            <label className="modal-label">Extra materials</label>
                             <input ref={attachInputRef} type="file" accept="application/pdf,image/png,image/jpeg,image/webp" hidden onChange={e => setSubjectAttachment(e.target.files[0] || null)} />
-                            <button type="button" className="small-icon" onClick={() => hasMembership ? attachInputRef.current?.click() : onMembershipRequired?.()}>
-                                <FaPaperclip />
-                                <p className="icon-text">{subjectAttachment ? subjectAttachment.name.slice(0, 16) + (subjectAttachment.name.length > 16 ? '…' : '') : 'Attach PDF/image'}</p>
+                            <button className="modal-btn modal-btn-ghost" type="button" onClick={() => hasMembership ? attachInputRef.current?.click() : onMembershipRequired?.()}>
+                                <FaPaperclip style={{ marginRight: 6 }} />
+                                {subjectAttachment ? subjectAttachment.name.slice(0, 16) + (subjectAttachment.name.length > 16 ? '...' : '') : 'Attach PDF/image'}
                             </button>
                         </div>
                     </div>
 
-                    {/* Cropper */}
                     {imageSrc && (
-                        <div className="crop-container" style={{ position: 'relative', width: '100%', height: 180 }}>
+                        <div style={{ position: 'relative', width: '100%', height: 180 }}>
                             <Cropper aspect={1} crop={crop} image={imageSrc} onCropChange={setCrop} onCropComplete={onCropComplete} onZoomChange={setZoom} zoom={zoom} />
                         </div>
                     )}
 
-                    {/* Visibility */}
-                    <label className="create-subject-label">Visibility</label>
+                    <label className="modal-label">Visibility</label>
                     <div className="option-toggle">
                         <button type="button" className={feedType === 'public' ? 'active-mode' : 'passive-mode'} onClick={() => setFeedType('public')}>Public</button>
                         <button type="button" className={feedType === 'private' ? 'active-mode' : 'passive-mode'} onClick={() => setFeedType('private')}>Private</button>
                     </div>
 
-                    {/* Topics mode */}
-                    <label className="create-subject-label">Topics</label>
+                    <label className="modal-label">Topics</label>
                     <div className="option-toggle">
                         <button type="button" className={topicMode === 'auto' ? 'active-mode' : 'passive-mode'} onClick={() => setTopicMode('auto')}>Auto-generate</button>
                         <button type="button" className={topicMode === 'manual' ? 'active-mode' : 'passive-mode'} onClick={() => setTopicMode('manual')}>Manual</button>
                     </div>
 
                     {topicMode === 'auto' ? (
-                        <p className="small-text faded-text">Topics and knowledge graphs will be generated automatically from the subject name and description.</p>
+                        <p className="modal-hint">Topics and knowledge graphs will be created automatically from the subject name and description.</p>
                     ) : (
-                        <div className="create-subject-topics">
+                        <div className="modal-topics">
                             {manualTopics.map((t, i) => (
-                                <div key={i} className="create-subject-topic-row">
+                                <div key={i} className="modal-topic-row">
                                     <input
-                                        className="name-modal-input"
-                                        style={{ margin: 0, flex: 1 }}
-                                        placeholder={`Topic ${i + 1}...`}
-                                        value={t}
+                                        className="modal-input"
                                         maxLength={50}
                                         onChange={e => {
                                             const updated = [...manualTopics];
                                             updated[i] = e.target.value;
                                             setManualTopics(updated);
                                         }}
+                                        placeholder={`Topic ${i + 1}...`}
+                                        value={t}
                                     />
                                     {manualTopics.length > 1 && (
-                                        <button type="button" className="small-icon" onClick={() => setManualTopics(manualTopics.filter((_, j) => j !== i))}>
+                                        <button className="modal-x" type="button" onClick={() => setManualTopics(manualTopics.filter((_, j) => j !== i))}>
                                             <FaTimes />
                                         </button>
                                     )}
                                 </div>
                             ))}
                             {manualTopics.length < 8 && (
-                                <button type="button" className="small-icon" onClick={() => setManualTopics([...manualTopics, ''])}>
-                                    <FaPlus /><p className="icon-text">Add topic</p>
+                                <button className="modal-btn modal-btn-ghost" type="button" onClick={() => setManualTopics([...manualTopics, ''])}>
+                                    <FaPlus style={{ marginRight: 6 }} /> Add topic
                                 </button>
                             )}
                         </div>
                     )}
 
-                    {error && <p className="name-modal-error">{error}</p>}
-
-                    <div className="confirm-modal-buttons">
-                        <button className="confirm-modal-cancel" type="button" onClick={handleClose}>Cancel</button>
-                        <button
-                            className="confirm-modal-confirm"
-                            type="button"
-                            disabled={loading || !feedName.trim()}
-                            onClick={handleSubmit}
-                        >
-                            {loading ? 'Creating...' : 'Create Subject'}
-                        </button>
-                    </div>
+                    {error && <p className="modal-error">{error}</p>}
+                </div>
+                <div className="modal-foot">
+                    <button className="modal-btn modal-btn-ghost" type="button" onClick={handleClose}>Cancel</button>
+                    <button
+                        className="modal-btn modal-btn-primary"
+                        disabled={loading || !feedName.trim()}
+                        onClick={handleSubmit}
+                        type="button"
+                    >
+                        {loading ? 'Creating...' : 'Create Subject'}
+                    </button>
                 </div>
             </div>
         </div>,

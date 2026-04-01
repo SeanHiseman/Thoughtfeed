@@ -1,10 +1,11 @@
 import '../../css/modal.css';
+import { FaTimes } from 'react-icons/fa';
 import ReactDOM from 'react-dom';
-import { useNavigate, useLocation } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 
 const LoginModal = ({ isOpen, onClose, message, title = 'Login Required' }) => {
-    const navigate = useNavigate();
     const location = useLocation();
+    const navigate = useNavigate();
 
     if (!isOpen) return null;
 
@@ -14,17 +15,18 @@ const LoginModal = ({ isOpen, onClose, message, title = 'Login Required' }) => {
     };
 
     return ReactDOM.createPortal(
-        <div className="confirm-modal-overlay" onClick={onClose}>
-            <div className="confirm-modal-content" onClick={(e) => e.stopPropagation()}>
-                <h3 className="confirm-modal-title">{title}</h3>
-                <p className="confirm-modal-message">{message}</p>
-                <div className="confirm-modal-buttons">
-                    <button className="confirm-modal-cancel" onClick={onClose}>
-                        Close
-                    </button>
-                    <button className="confirm-modal-confirm" onClick={handleGoToLogin}>
-                        Go to login
-                    </button>
+        <div className="modal-backdrop" onClick={onClose}>
+            <div className="modal-panel" onClick={e => e.stopPropagation()}>
+                <div className="modal-head">
+                    <h3 className="modal-title">{title}</h3>
+                    <button className="modal-x" onClick={onClose}><FaTimes /></button>
+                </div>
+                <div className="modal-body">
+                    <p className="modal-text">{message}</p>
+                </div>
+                <div className="modal-foot">
+                    <button className="modal-btn modal-btn-ghost" onClick={onClose}>Close</button>
+                    <button className="modal-btn modal-btn-primary" onClick={handleGoToLogin}>Go to login</button>
                 </div>
             </div>
         </div>,

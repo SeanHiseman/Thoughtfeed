@@ -1,5 +1,6 @@
 import api from '../../../api';
 import { AuthContext } from '../../../components/authContext';
+import ConfirmModal from '../../../components/modals/confirmModal';
 import { useContext, useEffect, useState } from 'react';
 import { ArrowUp, Check, Crown, Ellipsis, ListFilter, Shield, Star, Zap } from 'lucide-react';
 import { useOutletContext } from 'react-router-dom';
@@ -159,30 +160,13 @@ const MembershipSettings = () => {
                         </div>
                     )}
                 </div>
-                {showConfirm && (
-                    <div className="modal-overlay">
-                        <div className="modal-content">
-                            <h2 className="modal-title">Cancel Membership?</h2>
-                            <p className="modal-text">Are you sure you want to cancel your membership?</p>
-                            <div className="modal-buttons">
-                                <button
-                                    onClick={proceedCancel}
-                                    className="modal-button confirm-button"
-                                    disabled={loading}
-                                >
-                                    {loading ? 'Processing...' : 'Yes, Cancel'}
-                                </button>
-                                <button
-                                    onClick={() => setShowConfirm(false)}
-                                    className="modal-button cancel-button-modal"
-                                    disabled={loading}
-                                >
-                                    Go Back
-                                </button>
-                            </div>
-                        </div>
-                    </div>
-                )}
+                <ConfirmModal
+                    isOpen={showConfirm}
+                    onConfirm={proceedCancel}
+                    onCancel={() => setShowConfirm(false)}
+                    title="Cancel Membership?"
+                    message="Are you sure you want to cancel your membership?"
+                />
             </div>
         );
     }

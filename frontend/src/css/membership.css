@@ -147,56 +147,6 @@
     height: 100%;
     width: 100%;
 }
-.modal-button {
-    flex: 1;
-    padding: var(--medium-margin) var(--medium-margin);
-    border-radius: var(--small-margin);
-    font-weight: 500;
-    cursor: pointer;
-    transition: all 0.2s ease;
-    border: none;
-}
-.modal-button:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-}
-.modal-buttons {
-    display: flex;
-    justify-content: space-between;
-    gap: var(--medium-margin);
-}
-.modal-content {
-    background-color: var(--dark);
-    padding: var(--large-margin);
-    border-radius: var(--medium-margin);
-    box-shadow: var(--shadow-xl);
-    max-width: clamp(300px, 30vw, 400px);
-    width: 100%;
-    text-align: center;
-}
-.modal-overlay {
-    position: fixed;
-    top: 0;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    z-index: 9999;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background-color: rgba(0, 0, 0, 0.7);
-    padding: var(--large-margin);
-}
-.modal-text {
-    margin-bottom: var(--large-margin);
-    color: #374151;
-}
-.modal-title {
-    font-size: var(--text24);
-    font-weight: 600;
-    margin-bottom: var(--medium-margin);
-    color: #111827;
-}
 .monthly-button {
     background: var(--color-accent-purple);
     color: var(--color-white);
@@ -388,9 +338,6 @@
     }
     .membership-container {
         padding: var(--medium-margin);
-    }
-    .modal-buttons {
-        flex-direction: column;
     }
     .plans-container {
         grid-template-columns: 1fr;

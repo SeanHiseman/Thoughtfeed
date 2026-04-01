@@ -1,12 +1,12 @@
 import '../../css/modal.css';
+import { FaTimes } from 'react-icons/fa';
 import ReactDOM from 'react-dom';
-import { useState, useEffect } from 'react';
+import { useEffect, useState } from 'react';
 
 const InputModal = ({ isOpen, maxLength = 999999, onConfirm, onCancel, inputText = '', title = '', placeholder = '' }) => {
-    const [text, setText] = useState(inputText);
     const [error, setError] = useState('');
+    const [text, setText] = useState(inputText);
 
-    //Reset state when modal opens/closes
     useEffect(() => {
         if (isOpen) {
             setText(inputText);
@@ -28,37 +28,33 @@ const InputModal = ({ isOpen, maxLength = 999999, onConfirm, onCancel, inputText
     };
 
     const handleKeyPress = (e) => {
-        if (e.key === 'Enter') {
-            handleConfirm();
-        }
+        if (e.key === 'Enter') handleConfirm();
     };
 
     if (!isOpen) return null;
 
     return ReactDOM.createPortal(
-        <div className="confirm-modal-overlay" onClick={onCancel}>
-            <div className="confirm-modal-content" onClick={(e) => e.stopPropagation()}>
-                <h3 className="confirm-modal-title">{title}</h3>
-                <input
-                    className="name-modal-input"
-                    type="text"
-                    placeholder={placeholder}
-                    value={text}
-                    onChange={(e) => {
-                        setText(e.target.value);
-                        setError(''); 
-                    }}
-                    onKeyPress={handleKeyPress}
-                    autoFocus
-                />
-                {error && <p className="name-modal-error">{error}</p>}
-                <div className="confirm-modal-buttons">
-                    <button className="confirm-modal-cancel" onClick={onCancel}>
-                        Cancel
-                    </button>
-                    <button className="confirm-modal-confirm" onClick={handleConfirm}>
-                        Create
-                    </button>
+        <div className="modal-backdrop" onClick={onCancel}>
+            <div className="modal-panel" onClick={e => e.stopPropagation()}>
+                <div className="modal-head">
+                    <h3 className="modal-title">{title}</h3>
+                    <button className="modal-x" onClick={onCancel}><FaTimes /></button>
+                </div>
+                <div className="modal-body">
+                    <input
+                        autoFocus
+                        className="modal-input"
+                        onChange={e => { setText(e.target.value); setError(''); }}
+                        onKeyPress={handleKeyPress}
+                        placeholder={placeholder}
+                        type="text"
+                        value={text}
+                    />
+                    {error && <p className="modal-error">{error}</p>}
+                </div>
+                <div className="modal-foot">
+                    <button className="modal-btn modal-btn-ghost" onClick={onCancel}>Cancel</button>
+                    <button className="modal-btn modal-btn-primary" onClick={handleConfirm}>Create</button>
                 </div>
             </div>
         </div>,
