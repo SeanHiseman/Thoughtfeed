@@ -4,6 +4,7 @@ import { DeepFeeds, DeepFeedContent, Feeds, FeedChannels, FeedChannelMessages, F
 import { KnowledgeGraphs, KnowledgeNodes, UserNodeProgress, UserLessonHistory } from "./knowledgeGraph.js";
 import { Chats, ConnectRequests, Connections, FeedChats, Messages } from "./messages.js";
 import { Feedback, Users } from "./users.js";
+import { FeedWidgets, WidgetResults } from "./feedWidgets.js";
 import { LearningInsights, LessonConversations } from "./lessons.js";
 
 Users.hasMany(Feeds, { foreignKey: 'feed_owner' });
@@ -160,6 +161,19 @@ LearningInsights.belongsTo(Users, { foreignKey: 'user_id' });
 LearningInsights.belongsTo(FeedChannels, { foreignKey: 'channel_id', as: 'topic' });
 LearningInsights.belongsTo(Posts, { foreignKey: 'post_id', as: 'post' });
 
+// Feed widget associations
+FeedWidgets.belongsTo(Users, { foreignKey: 'user_id' });
+Users.hasMany(FeedWidgets, { foreignKey: 'user_id', as: 'feedWidgets', onDelete: 'CASCADE' });
+FeedWidgets.belongsTo(Posts, { foreignKey: 'source_post_id', as: 'sourcePost' });
+FeedWidgets.belongsTo(Concepts, { foreignKey: 'concept_id', as: 'concept' });
+FeedWidgets.belongsTo(FeedChannels, { foreignKey: 'channel_id', as: 'channel' });
+FeedWidgets.belongsTo(Feeds, { foreignKey: 'feed_id', as: 'subject' });
+
+WidgetResults.belongsTo(FeedWidgets, { foreignKey: 'widget_id', as: 'widget' });
+FeedWidgets.hasMany(WidgetResults, { foreignKey: 'widget_id', as: 'results', onDelete: 'CASCADE' });
+WidgetResults.belongsTo(Users, { foreignKey: 'user_id' });
+WidgetResults.belongsTo(Concepts, { foreignKey: 'concept_id', as: 'concept' });
+
 export {
     Chats,
     Concepts,
@@ -171,6 +185,7 @@ export {
     Feedback,
     FeedChats,
     Feeds,
+    FeedWidgets,
     FeedChannels,
     FeedChannelMessages,
     FeedChannelViews,
@@ -195,5 +210,6 @@ export {
     UserLessonHistory,
     UserNodeProgress,
     Users,
-    ViewedPosts
+    ViewedPosts,
+    WidgetResults
 }

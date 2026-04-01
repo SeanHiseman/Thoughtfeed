@@ -16,6 +16,7 @@ const DeepFeedContent = sequelize.define('deep_feed_content', {
 }, { tableName: 'deep_feed_content', timestamps: false });
 
 const Feeds = sequelize.define('feeds', {
+    category: { type: STRING(20), allowNull: true },
     feed_id: { type: STRING(36), primaryKey: true },
     feed_name: { type: STRING(100), allowNull: false },
     description: { type: STRING(1000), allowNull: true },

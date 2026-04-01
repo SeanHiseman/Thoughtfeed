@@ -1,7 +1,7 @@
 import authenticateCheck from '../functions/checks/authenticateCheck.js';
 import { getSiteRole, isSiteMod } from '../functions/checks/permissionCheck.js';
 import { standardLimiter } from '../functions/checks/limiters.js';
-import { CourseProgress, Feeds, FeedChannels, Followers, KnowledgeGraphs, KnowledgeNodes, Posts, PostVotes, UserLessonHistory, UserNodeProgress, Users } from '../models/relationships.js';
+import { Concepts, CourseProgress, Feeds, FeedChannels, FeedWidgets, Followers, KnowledgeGraphs, KnowledgeNodes, LessonScores, Posts, PostVotes, UserConceptMastery, UserLessonHistory, UserNodeProgress, Users, WidgetResults } from '../models/relationships.js';
 import { callGrok } from './lessons.js';
 import { Router } from 'express';
 import { v4 } from 'uuid';
@@ -185,8 +185,8 @@ router.get('/knowledge/lessons_queue', authenticateCheck, async (req, res) => {
     try {
         const userId = req.session.user_id;
         const viewerId = req.session.viewer_id;
-        console.log('[lessons_queue] userId:', userId, 'viewerId:', viewerId);
         if (!userId) return res.status(401).json({ success: false, error: 'Not authenticated' });
+
         // 1. Get followed subjects
         const followedRows = await Followers.findAll({
             where: { follower_id: viewerId },
@@ -196,19 +196,21 @@ router.get('/knowledge/lessons_queue', authenticateCheck, async (req, res) => {
         const followedFeedIds = followedRows.map(r => r.feed_id);
         const subjects = await Feeds.findAll({
             where: { feed_id: { [Op.in]: followedFeedIds }, is_group: true },
-            attributes: ['feed_id', 'feed_name', 'feed_photo'],
+            attributes: ['feed_id', 'feed_name', 'feed_photo', 'category'],
             raw: true
         });
-        console.log('[lessons_queue] followed feeds:', followedFeedIds.length, 'subjects:', subjects.length);
-        if (!subjects.length) return res.json({ success: true, posts: [], generated_at: Date.now() });
+        if (!subjects.length) return res.json({ success: true, feed_items: [], posts: [], generated_at: Date.now() });
+        const subjectMap = {};
+        for (const s of subjects) subjectMap[s.feed_id] = s;
+
         // 2. Get all graphs for followed subjects
         const subjectFeedIds = subjects.map(s => s.feed_id);
         const graphs = await KnowledgeGraphs.findAll({
             where: { feed_id: { [Op.in]: subjectFeedIds } },
             include: [{ model: KnowledgeNodes, as: 'nodes' }]
         });
-        console.log('[lessons_queue] graphs:', graphs.length, 'total nodes:', graphs.reduce((sum, g) => sum + (g.nodes?.length || 0), 0));
-        if (!graphs.length) return res.json({ success: true, posts: [], generated_at: Date.now() });
+        if (!graphs.length) return res.json({ success: true, feed_items: [], posts: [], generated_at: Date.now() });
+
         // Exclude posts already in user's lesson history
         const historyRows = await UserLessonHistory.findAll({
             where: { user_id: userId },
@@ -216,7 +218,8 @@ router.get('/knowledge/lessons_queue', authenticateCheck, async (req, res) => {
             raw: true
         });
         const historyPostIds = new Set(historyRows.map(r => r.post_id));
-        // 3. For each graph, get/initialize user progress and collect eligible nodes
+
+        // 3. Collect eligible lesson nodes (same as before)
         const eligibleNodes = [];
         for (const graph of graphs) {
             const graphId = graph.graph_id;
@@ -226,7 +229,6 @@ router.get('/knowledge/lessons_queue', authenticateCheck, async (req, res) => {
                 where: { user_id: userId, graph_id: graphId },
                 raw: true
             });
-            // Initialize progress if new user for this graph
             if (progressRecords.length === 0) {
                 const bulk = nodes.map(node => ({
                     progress_id: v4(),
@@ -240,7 +242,7 @@ router.get('/knowledge/lessons_queue', authenticateCheck, async (req, res) => {
             }
             const progressByNode = {};
             for (const p of progressRecords) progressByNode[p.node_id] = p.status;
-            const subject = subjects.find(s => s.feed_id === graph.feed_id);
+            const subject = subjectMap[graph.feed_id];
             for (const node of nodes) {
                 if (!node.post_id) continue;
                 if (historyPostIds.has(node.post_id)) continue;
@@ -250,7 +252,6 @@ router.get('/knowledge/lessons_queue', authenticateCheck, async (req, res) => {
                     node_id: node.node_id,
                     graph_id: graphId,
                     post_id: node.post_id,
-                    title: node.title,
                     depth: node.depth || 0,
                     status: status || 'available',
                     feed_id: graph.feed_id,
@@ -259,55 +260,57 @@ router.get('/knowledge/lessons_queue', authenticateCheck, async (req, res) => {
                 });
             }
         }
-        console.log('[lessons_queue] eligible nodes:', eligibleNodes.length, 'with post_id:', eligibleNodes.filter(n => n.post_id).length);
-        if (!eligibleNodes.length) return res.json({ success: true, posts: [], generated_at: Date.now() });
-        // 4. Sort: in_progress first, then by depth (prerequisites first), interleave subjects
+
+        // 4. Sort and interleave lessons across subjects
         eligibleNodes.sort((a, b) => {
             if (a.status === 'in_progress' && b.status !== 'in_progress') return -1;
             if (b.status === 'in_progress' && a.status !== 'in_progress') return 1;
             return a.depth - b.depth;
         });
-        // Interleave across subjects so feed isn't monotonic
         const bySubject = {};
         for (const n of eligibleNodes) {
             (bySubject[n.feed_id] = bySubject[n.feed_id] || []).push(n);
         }
         const subjectQueues = Object.values(bySubject);
         const interleaved = [];
-        let maxLen = Math.max(...subjectQueues.map(q => q.length));
+        const maxLen = Math.max(0, ...subjectQueues.map(q => q.length));
         for (let i = 0; i < maxLen && interleaved.length < 100; i++) {
             for (const q of subjectQueues) {
                 if (q[i]) interleaved.push(q[i]);
                 if (interleaved.length >= 100) break;
             }
         }
-        // 5. Fetch posts with standard includes
+
+        // 5. Fetch posts
         const postIds = interleaved.map(n => n.post_id);
-        const posts = await Posts.findAll({
+        const posts = postIds.length ? await Posts.findAll({
             where: { post_id: { [Op.in]: postIds } },
             include: [
                 { model: Feeds, as: 'poster' },
                 { model: FeedChannels, as: 'parentChannel', include: [{ model: Feeds }] },
                 { model: PostVotes, as: 'votes', required: false, where: { voter_id: viewerId } }
             ]
-        });
+        }) : [];
         const postMap = {};
         for (const p of posts) postMap[p.post_id] = p.toJSON();
-        // 6. Fetch course progress for all posts
-        const courseProgressRows = await CourseProgress.findAll({
+
+        // 6. Fetch course progress
+        const courseProgressRows = postIds.length ? await CourseProgress.findAll({
             where: { post_id: { [Op.in]: postIds }, user_id: userId },
             raw: true
-        });
+        }) : [];
         const cpMap = {};
         for (const cp of courseProgressRows) cpMap[cp.post_id] = cp;
-        // 7. Build final queue, preserving interleaved order
-        const queue = [];
+
+        // 7. Build lesson feed items
+        const lessonItems = [];
         for (const node of interleaved) {
             const post = postMap[node.post_id];
             if (!post) continue;
             const cp = cpMap[node.post_id];
             const partCount = post.lesson_content?.part_count || 0;
-            queue.push({
+            lessonItems.push({
+                feed_item_type: 'lesson',
                 ...post,
                 lesson_content: undefined,
                 node_id: node.node_id,
@@ -323,8 +326,158 @@ router.get('/knowledge/lessons_queue', authenticateCheck, async (req, res) => {
                 } : { current_part: 1, completed_parts: [], total_parts: partCount, is_completed: false }
             });
         }
-        console.log('[lessons_queue] returning', queue.length, 'posts');
-        res.json({ success: true, posts: queue, generated_at: Date.now() });
+
+        // 8. Generate standalone quiz widgets from completed lessons
+        const widgets = [];
+        try {
+            // Find existing pending widgets for this user
+            const existingWidgets = await FeedWidgets.findAll({
+                where: { user_id: userId, status: 'pending' },
+                raw: true
+            });
+
+            if (existingWidgets.length > 0) {
+                // Use existing pending widgets
+                for (const w of existingWidgets) {
+                    const subject = subjectMap[w.feed_id];
+                    widgets.push({
+                        feed_item_type: 'widget',
+                        widget_id: w.widget_id,
+                        widget_type: w.widget_type,
+                        widget_data: w.widget_data,
+                        concept_id: w.concept_id,
+                        source_post_id: w.source_post_id,
+                        feed_id: w.feed_id,
+                        feed_name: subject?.feed_name || null,
+                        feed_photo: subject?.feed_photo || null
+                    });
+                }
+            } else {
+                // Generate new quiz widgets from completed lessons' unused questions
+                const completedScores = await LessonScores.findAll({
+                    where: { user_id: userId },
+                    attributes: ['post_id'],
+                    raw: true
+                });
+                const completedPostIds = completedScores.map(s => s.post_id);
+
+                if (completedPostIds.length > 0) {
+                    // Fetch lesson_content for completed lessons (need question_banks)
+                    const completedPosts = await Posts.findAll({
+                        where: { post_id: { [Op.in]: completedPostIds }, is_lesson: true },
+                        attributes: ['post_id', 'lesson_content', 'feed_id', 'channel_id', 'title'],
+                        raw: true
+                    });
+
+                    // First pass: collect all questions and concept slugs
+                    const rawQuestions = [];
+                    const allConceptSlugs = new Set();
+                    for (const cp of completedPosts) {
+                        const lc = cp.lesson_content;
+                        if (!lc) continue;
+
+                        const collectQuizSections = (sections) => {
+                            if (!sections) return;
+                            for (const s of sections) {
+                                if (s.type === 'quiz' && Array.isArray(s.question_bank) && s.question_bank.length > 1) {
+                                    for (const q of s.question_bank.slice(1)) {
+                                        if (!q.question || !Array.isArray(q.options) || q.correct === undefined) continue;
+                                        const slug = q.concepts?.[0]?.toLowerCase().trim().replace(/\s+/g, ' ') || null;
+                                        if (slug) allConceptSlugs.add(slug);
+                                        rawQuestions.push({ q, slug, post: cp, lessonTitle: cp.title || lc.title });
+                                    }
+                                }
+                            }
+                        };
+
+                        if (lc.parts) {
+                            for (const partKey of Object.keys(lc.parts)) {
+                                collectQuizSections(lc.parts[partKey]?.sections);
+                            }
+                        } else {
+                            collectQuizSections(lc.sections);
+                        }
+                    }
+
+                    // Batch lookup all concept slugs at once
+                    const slugToId = {};
+                    if (allConceptSlugs.size > 0) {
+                        const conceptRows = await Concepts.findAll({
+                            where: { slug: { [Op.in]: [...allConceptSlugs] } },
+                            attributes: ['concept_id', 'slug'],
+                            raw: true
+                        });
+                        for (const c of conceptRows) slugToId[c.slug] = c.concept_id;
+                    }
+
+                    // Build widget objects
+                    const newWidgets = rawQuestions.map(({ q, slug, post, lessonTitle }) => ({
+                        widget_id: v4(),
+                        user_id: userId,
+                        widget_type: 'standalone_quiz',
+                        source_post_id: post.post_id,
+                        concept_id: slug ? (slugToId[slug] || null) : null,
+                        channel_id: post.channel_id,
+                        feed_id: post.feed_id,
+                        widget_data: {
+                            question: q.question,
+                            options: q.options,
+                            correct: q.correct,
+                            explanation: q.explanation,
+                            concepts: q.concepts || [],
+                            source_lesson_title: lessonTitle
+                        },
+                        status: 'pending'
+                    }));
+
+                    // Shuffle and cap at 20 widgets
+                    for (let i = newWidgets.length - 1; i > 0; i--) {
+                        const j = Math.floor(Math.random() * (i + 1));
+                        [newWidgets[i], newWidgets[j]] = [newWidgets[j], newWidgets[i]];
+                    }
+                    const capped = newWidgets.slice(0, 20);
+
+                    if (capped.length > 0) {
+                        await FeedWidgets.bulkCreate(capped);
+                        for (const w of capped) {
+                            const subject = subjectMap[w.feed_id];
+                            widgets.push({
+                                feed_item_type: 'widget',
+                                widget_id: w.widget_id,
+                                widget_type: w.widget_type,
+                                widget_data: w.widget_data,
+                                concept_id: w.concept_id,
+                                source_post_id: w.source_post_id,
+                                feed_id: w.feed_id,
+                                feed_name: subject?.feed_name || null,
+                                feed_photo: subject?.feed_photo || null
+                            });
+                        }
+                    }
+                }
+            }
+        } catch (widgetErr) {
+            console.error('[lessons_queue] widget generation error:', widgetErr.message);
+        }
+
+        // 9. Interleave widgets into the lesson feed
+        // Insert a widget after every 2 lessons
+        const feedItems = [];
+        let widgetIdx = 0;
+        for (let i = 0; i < lessonItems.length; i++) {
+            feedItems.push(lessonItems[i]);
+            if ((i + 1) % 2 === 0 && widgetIdx < widgets.length) {
+                feedItems.push(widgets[widgetIdx++]);
+            }
+        }
+        // Append remaining widgets at the end
+        while (widgetIdx < widgets.length) {
+            feedItems.push(widgets[widgetIdx++]);
+        }
+
+        // Backward-compatible: also return posts array (lessons only)
+        const postsOnly = feedItems.filter(item => item.feed_item_type === 'lesson');
+        res.json({ success: true, feed_items: feedItems, posts: postsOnly, generated_at: Date.now() });
     } catch (error) {
         console.error('/knowledge/lessons_queue error:', error);
         res.status(500).json({ success: false, error: error.message });
@@ -368,6 +521,138 @@ router.post('/knowledge/dismiss_lessons', authenticateCheck, async (req, res) =>
         res.json({ success: true });
     } catch (error) {
         console.error('/knowledge/dismiss_lessons error:', error);
+        res.status(500).json({ success: false, error: error.message });
+    }
+});
+
+// ============================================================
+// POST /widget/submit — Submit widget result and update mastery
+// ============================================================
+router.post('/widget/submit', authenticateCheck, async (req, res) => {
+    try {
+        const { widget_id, score, total, questionResults } = req.body;
+        const userId = req.session.user_id;
+        if (!userId) return res.status(401).json({ success: false, error: 'Not authenticated' });
+        if (!widget_id) return res.status(400).json({ success: false, error: 'widget_id is required' });
+
+        const widget = await FeedWidgets.findOne({ where: { widget_id, user_id: userId } });
+        if (!widget) return res.status(404).json({ success: false, error: 'Widget not found' });
+
+        // Update widget status
+        await widget.update({
+            status: 'completed',
+            score: score || 0,
+            completed_at: new Date()
+        });
+
+        // Record result
+        await WidgetResults.create({
+            result_id: v4(),
+            widget_id,
+            user_id: userId,
+            concept_id: widget.concept_id,
+            score: score || 0,
+            details: questionResults || null
+        });
+
+        // Update concept mastery using the same logic as lessons
+        if (widget.concept_id && total > 0) {
+            const rawMastery = (score || 0) / total;
+            const existing = await UserConceptMastery.findOne({
+                where: { user_id: userId, concept_id: widget.concept_id },
+                raw: false
+            });
+            if (existing) {
+                const newMastery = (existing.mastery * 0.3) + (rawMastery * 0.7);
+                await existing.update({
+                    mastery: Math.min(1, Math.max(0, newMastery)),
+                    attempts: existing.attempts + 1,
+                    last_tested_at: new Date()
+                });
+            } else {
+                await UserConceptMastery.create({
+                    mastery_id: v4(),
+                    user_id: userId,
+                    concept_id: widget.concept_id,
+                    mastery: rawMastery,
+                    attempts: 1,
+                    last_tested_at: new Date()
+                });
+            }
+        }
+
+        // Also handle per-question concept results (same as updateConceptMastery)
+        if (Array.isArray(questionResults) && questionResults.length > 0) {
+            const conceptScores = {};
+            for (const qr of questionResults) {
+                if (!Array.isArray(qr.concepts)) continue;
+                for (const name of qr.concepts) {
+                    const slug = name.toLowerCase().trim().replace(/\s+/g, ' ');
+                    if (!conceptScores[slug]) conceptScores[slug] = { correct: 0, total: 0 };
+                    conceptScores[slug].total += 1;
+                    if (qr.correct) conceptScores[slug].correct += 1;
+                }
+            }
+            const slugs = Object.keys(conceptScores);
+            if (slugs.length) {
+                const conceptRows = await Concepts.findAll({
+                    where: { slug: { [Op.in]: slugs } },
+                    attributes: ['concept_id', 'slug'],
+                    raw: true
+                });
+                const slugToId = {};
+                for (const c of conceptRows) slugToId[c.slug] = c.concept_id;
+                for (const [slug, scores] of Object.entries(conceptScores)) {
+                    const conceptId = slugToId[slug];
+                    if (!conceptId) continue;
+                    const rawM = scores.correct / scores.total;
+                    const existing = await UserConceptMastery.findOne({
+                        where: { user_id: userId, concept_id: conceptId },
+                        raw: false
+                    });
+                    if (existing) {
+                        const newMastery = (existing.mastery * 0.3) + (rawM * 0.7);
+                        await existing.update({
+                            mastery: Math.min(1, Math.max(0, newMastery)),
+                            attempts: existing.attempts + 1,
+                            last_tested_at: new Date()
+                        });
+                    } else {
+                        await UserConceptMastery.create({
+                            mastery_id: v4(),
+                            user_id: userId,
+                            concept_id: conceptId,
+                            mastery: rawM,
+                            attempts: 1,
+                            last_tested_at: new Date()
+                        });
+                    }
+                }
+            }
+        }
+
+        res.json({ success: true });
+    } catch (error) {
+        console.error('/widget/submit error:', error);
+        res.status(500).json({ success: false, error: error.message });
+    }
+});
+
+// ============================================================
+// POST /widget/dismiss — Batch dismiss widgets
+// ============================================================
+router.post('/widget/dismiss', authenticateCheck, async (req, res) => {
+    try {
+        const { widgetIds } = req.body;
+        const userId = req.session.user_id;
+        if (!userId || !Array.isArray(widgetIds) || !widgetIds.length) return res.json({ success: true });
+        await FeedWidgets.update(
+            { status: 'dismissed' },
+            { where: { widget_id: { [Op.in]: widgetIds }, user_id: userId } }
+        );
+        res.json({ success: true });
+    } catch (error) {
+        console.error('/widget/dismiss error:', error);
         res.status(500).json({ success: false, error: error.message });
     }
 });

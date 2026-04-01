@@ -63,9 +63,9 @@ const GoogleAuthSuccess = () => {
                         const cacheValid = meta?.generated_at && Date.now() - meta.generated_at < 24 * 60 * 60 * 1000;
                         if (!cacheValid) {
                             const lq = await api.get('/knowledge/lessons_queue');
-                            const posts = Array.isArray(lq.data?.posts) ? lq.data.posts : [];
-                            if (posts.length) {
-                                localStorage.setItem('lessonsFeedPosts', JSON.stringify(posts));
+                            const items = Array.isArray(lq.data?.feed_items) ? lq.data.feed_items : (lq.data?.posts || []).map(p => ({ feed_item_type: 'lesson', ...p }));
+                            if (items.length) {
+                                localStorage.setItem('lessonsFeedItems', JSON.stringify(items));
                                 localStorage.setItem('lessonsFeedMeta', JSON.stringify({ generated_at: lq.data?.generated_at || Date.now() }));
                             }
                         }

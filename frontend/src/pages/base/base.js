@@ -197,13 +197,14 @@ const BaseLayout = () => {
 					}
 					updateFeeds();
 				}
-				const cachedPosts = JSON.parse(localStorage.getItem('lessonsFeedPosts') || '[]');
+				const cachedItems = JSON.parse(localStorage.getItem('lessonsFeedItems') || '[]');
 				// If already in cache, scroll to it; otherwise insert and navigate
-				const existingIndex = data.existing ? cachedPosts.findIndex(p => p.post_id === data.post_id) : -1;
+				const existingIndex = data.existing ? cachedItems.findIndex(p => p.post_id === data.post_id) : -1;
 				if (existingIndex >= 0) {
 					navigate('/lessons', { state: { newLessonIndex: existingIndex } });
 				} else {
 					const newPost = {
+						feed_item_type: 'lesson',
 						post_id: data.post_id,
 						title: data.title || learnPrompt.trim(),
 						is_lesson: true,
@@ -232,9 +233,9 @@ const BaseLayout = () => {
 						}
 					};
 					const lastViewedIndex = parseInt(localStorage.getItem('lessonsLastFullyViewedIndex') || '-1', 10);
-					const insertIndex = Math.min(lastViewedIndex + 1, cachedPosts.length);
-					cachedPosts.splice(insertIndex, 0, newPost);
-					localStorage.setItem('lessonsFeedPosts', JSON.stringify(cachedPosts));
+					const insertIndex = Math.min(lastViewedIndex + 1, cachedItems.length);
+					cachedItems.splice(insertIndex, 0, newPost);
+					localStorage.setItem('lessonsFeedItems', JSON.stringify(cachedItems));
 					navigate('/lessons', { state: { newLessonIndex: insertIndex } });
 				}
 			} else {

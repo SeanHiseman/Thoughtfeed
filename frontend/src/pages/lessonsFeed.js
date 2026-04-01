@@ -1,9 +1,9 @@
 import api from '../api';
 import { AuthContext } from '../components/authContext';
 import ContentWidget from '../components/content/contentWidget';
-import { FaDumbbell } from 'react-icons/fa';
 import RepostIndicator from '../components/content/repostIndicator';
 import SwipeableAside from '../components/swipeableAside';
+import WidgetCard from '../components/widgets/widgetCard';
 import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocation, useNavigate, useOutletContext } from 'react-router-dom';
@@ -18,8 +18,6 @@ const LessonsFeed = () => {
     const queryClient = useQueryClient();
     const scrollRef = useRef(null);
     const { rightClasses, closeDrawers, mobileOpen } = useOutletContext();
-    const [errorMessage, setErrorMessage] = useState('');
-    const [practiceLoading, setPracticeLoading] = useState(false);
 
     const isMobile = () => window.matchMedia("(max-width:768px)").matches;
     const computedRightClasses = [
@@ -36,30 +34,47 @@ const LessonsFeed = () => {
         } catch { return false; }
     }, []);
 
-    const fetchLessons = async () => {
+    const fetchFeedItems = async () => {
         if (isCacheValid()) {
-            const cached = JSON.parse(localStorage.getItem('lessonsFeedPosts') || '[]');
-            if (cached.length) return cached;
+            const cached = JSON.parse(localStorage.getItem('lessonsFeedItems') || 'null');
+            if (cached?.length) return cached;
+            // Fallback: try legacy cache key
+            const legacyPosts = JSON.parse(localStorage.getItem('lessonsFeedPosts') || '[]');
+            if (legacyPosts.length) {
+                // Migrate: wrap legacy posts as lesson items
+                const migrated = legacyPosts.map(p => ({ feed_item_type: 'lesson', ...p }));
+                localStorage.setItem('lessonsFeedItems', JSON.stringify(migrated));
+                localStorage.removeItem('lessonsFeedPosts');
+                return migrated;
+            }
         }
         const response = await api.get('/knowledge/lessons_queue');
-        const posts = Array.isArray(response.data?.posts) ? response.data.posts : [];
-        if (posts.length) {
-            localStorage.setItem('lessonsFeedPosts', JSON.stringify(posts));
+        const feedItems = Array.isArray(response.data?.feed_items) ? response.data.feed_items : [];
+        // Fallback for backward compat if server returns only posts
+        const items = feedItems.length
+            ? feedItems
+            : (response.data?.posts || []).map(p => ({ feed_item_type: 'lesson', ...p }));
+        if (items.length) {
+            localStorage.setItem('lessonsFeedItems', JSON.stringify(items));
+            localStorage.removeItem('lessonsFeedPosts');
             localStorage.setItem('lessonsFeedMeta', JSON.stringify({ generated_at: response.data?.generated_at || Date.now() }));
         }
-        return posts;
+        return items;
     };
 
-    const { data: posts = [], isLoading } = useQuery({
+    const { data: feedItems = [], isLoading } = useQuery({
         queryKey: ['lessonsFeed'],
-        queryFn: fetchLessons,
+        queryFn: fetchFeedItems,
         enabled: isAuthenticated,
         refetchOnWindowFocus: false,
         refetchOnReconnect: false,
         initialData: () => {
             try {
-                const cached = JSON.parse(localStorage.getItem('lessonsFeedPosts') || 'null');
+                const cached = JSON.parse(localStorage.getItem('lessonsFeedItems') || 'null');
                 if (cached?.length && isCacheValid()) return cached;
+                // Legacy fallback
+                const legacy = JSON.parse(localStorage.getItem('lessonsFeedPosts') || 'null');
+                if (legacy?.length && isCacheValid()) return legacy.map(p => ({ feed_item_type: 'lesson', ...p }));
             } catch {}
             return undefined;
         },
@@ -68,29 +83,37 @@ const LessonsFeed = () => {
     // Scroll tracking and dismiss logic
     const itemRefs = useRef([]);
     const newLessonRef = useRef(null);
-    const viewedPostsRef = useRef(new Set());
-    const interactedPostsRef = useRef(new Set());
+    const viewedItemsRef = useRef(new Set());
+    const interactedItemsRef = useRef(new Set());
     const dismissQueueRef = useRef([]);
+    const widgetDismissQueueRef = useRef([]);
     const bottomSentinelRefs = useRef([]);
 
-    // Listen for lesson interactions (upvote, part complete, etc.)
+    // Listen for lesson/widget interactions
     useEffect(() => {
         const handleInteraction = (e) => {
             const { post_id } = e.detail || {};
-            if (post_id) interactedPostsRef.current.add(post_id);
+            if (post_id) interactedItemsRef.current.add(post_id);
         };
         window.addEventListener('lessonInteraction', handleInteraction);
         return () => window.removeEventListener('lessonInteraction', handleInteraction);
     }, []);
 
-    // Batch sync dismissed lessons on unmount or page close
+    // Batch sync dismissed lessons and widgets on unmount or page close
     useEffect(() => {
         const syncDismissed = () => {
-            const queue = dismissQueueRef.current;
-            if (!queue.length) return;
-            const blob = new Blob([JSON.stringify({ postIds: queue })], { type: 'application/json' });
-            navigator.sendBeacon('/api/knowledge/dismiss_lessons', blob);
-            dismissQueueRef.current = [];
+            const lessonQueue = dismissQueueRef.current;
+            if (lessonQueue.length) {
+                const blob = new Blob([JSON.stringify({ postIds: lessonQueue })], { type: 'application/json' });
+                navigator.sendBeacon('/api/knowledge/dismiss_lessons', blob);
+                dismissQueueRef.current = [];
+            }
+            const widgetQueue = widgetDismissQueueRef.current;
+            if (widgetQueue.length) {
+                const blob = new Blob([JSON.stringify({ widgetIds: widgetQueue })], { type: 'application/json' });
+                navigator.sendBeacon('/api/widget/dismiss', blob);
+                widgetDismissQueueRef.current = [];
+            }
         };
         window.addEventListener('beforeunload', syncDismissed);
         return () => {
@@ -107,18 +130,26 @@ const LessonsFeed = () => {
             let maxIndex = parseInt(localStorage.getItem('lessonsLastViewedIndex') || '-1', 10);
             entries.forEach(entry => {
                 const idx = parseInt(entry.target.dataset.index, 10);
-                const postId = entry.target.dataset.postId;
+                const itemId = entry.target.dataset.itemId;
+                const itemType = entry.target.dataset.itemType;
                 if (entry.isIntersecting) {
                     if (!isNaN(idx) && idx > maxIndex) maxIndex = idx;
-                    if (postId) viewedPostsRef.current.add(postId);
-                } else if (entry.boundingClientRect.top < 0 && postId) {
-                    if (viewedPostsRef.current.has(postId) && !interactedPostsRef.current.has(postId)) {
-                        dismissQueueRef.current.push(postId);
-                        viewedPostsRef.current.delete(postId);
+                    if (itemId) viewedItemsRef.current.add(itemId);
+                } else if (entry.boundingClientRect.top < 0 && itemId) {
+                    if (viewedItemsRef.current.has(itemId) && !interactedItemsRef.current.has(itemId)) {
+                        if (itemType === 'widget') {
+                            widgetDismissQueueRef.current.push(itemId);
+                        } else {
+                            dismissQueueRef.current.push(itemId);
+                        }
+                        viewedItemsRef.current.delete(itemId);
                         try {
-                            const cached = JSON.parse(localStorage.getItem('lessonsFeedPosts') || '[]');
-                            const updated = cached.filter(p => p.post_id !== postId);
-                            localStorage.setItem('lessonsFeedPosts', JSON.stringify(updated));
+                            const cached = JSON.parse(localStorage.getItem('lessonsFeedItems') || '[]');
+                            const updated = cached.filter(item => {
+                                const id = item.feed_item_type === 'widget' ? item.widget_id : item.post_id;
+                                return id !== itemId;
+                            });
+                            localStorage.setItem('lessonsFeedItems', JSON.stringify(updated));
                         } catch {}
                     }
                 }
@@ -128,15 +159,15 @@ const LessonsFeed = () => {
         return () => observerRef.current?.disconnect();
     }, []);
 
-    // Observe each post item
+    // Observe each feed item
     useEffect(() => {
         if (!observerRef.current) return;
         const observer = observerRef.current;
         itemRefs.current.forEach(el => { if (el) observer.observe(el); });
         return () => observer.disconnect();
-    }, [posts.length]);
+    }, [feedItems.length]);
 
-    // IntersectionObserver for "fully viewed" detection (bottom of post reached)
+    // IntersectionObserver for "fully viewed" detection
     const fullyViewedObserverRef = useRef(null);
     useEffect(() => {
         if (!scrollRef.current) return;
@@ -153,13 +184,13 @@ const LessonsFeed = () => {
         return () => fullyViewedObserverRef.current?.disconnect();
     }, []);
 
-    // Observe bottom sentinels for fully-viewed tracking
+    // Observe bottom sentinels
     useEffect(() => {
         if (!fullyViewedObserverRef.current) return;
         const observer = fullyViewedObserverRef.current;
         bottomSentinelRefs.current.forEach(el => { if (el) observer.observe(el); });
         return () => observer.disconnect();
-    }, [posts.length]);
+    }, [feedItems.length]);
 
     const wasAlreadyMounted = useRef(false);
     const hasRestoredScroll = useRef(false);
@@ -168,19 +199,17 @@ const LessonsFeed = () => {
     useEffect(() => {
         if (location.state?.newLessonIndex === undefined) return;
         const insertIndex = location.state.newLessonIndex;
-        // Bump lessonsLastViewedIndex to account for shifted indices
         const lastViewed = parseInt(localStorage.getItem('lessonsLastViewedIndex') || '-1', 10);
         if (lastViewed >= insertIndex) {
             localStorage.setItem('lessonsLastViewedIndex', String(lastViewed + 1));
         }
         queryClient.setQueryData(['lessonsFeed'], () => {
-            return JSON.parse(localStorage.getItem('lessonsFeedPosts') || '[]');
+            return JSON.parse(localStorage.getItem('lessonsFeedItems') || '[]');
         });
         newLessonRef.current = insertIndex;
         window.history.replaceState({}, '');
     }, [location.state, queryClient]);
 
-    // Scroll an element's top to the top of the scroll container
     const scrollToElement = useCallback((el, behavior = 'instant') => {
         const container = scrollRef.current;
         if (!container || !el) return;
@@ -192,13 +221,12 @@ const LessonsFeed = () => {
 
     // Scroll to newly inserted lesson or restore scroll position
     useEffect(() => {
-        if (!posts.length) return;
+        if (!feedItems.length) return;
         if (newLessonRef.current !== null) {
             const idx = newLessonRef.current;
             const el = itemRefs.current[idx];
             if (el) {
                 scrollToElement(el);
-                // Re-correct scroll as lazy-loaded content above the target resizes
                 const container = scrollRef.current;
                 if (container) {
                     const ro = new ResizeObserver(() => {
@@ -225,23 +253,9 @@ const LessonsFeed = () => {
             hasRestoredScroll.current = true;
             wasAlreadyMounted.current = true;
         }
-    }, [posts, scrollToElement]);
+    }, [feedItems, scrollToElement]);
 
-    const generatePractice = async () => {
-        setPracticeLoading(true);
-        try {
-            const res = await api.post('/generate_review_lesson', {});
-            if (res.data?.success) {
-                const cName = res.data.channel_name || 'Main';
-                window.location.href = `/u/${res.data.feed_name}/${cName}/${res.data.post_id}`;
-            }
-        } catch (error) {
-            setErrorMessage(error.response?.data?.error || 'Failed to create practice session');
-            setTimeout(() => setErrorMessage(''), 5000);
-        } finally {
-            setPracticeLoading(false);
-        }
-    };
+    const getItemId = (item) => item.feed_item_type === 'widget' ? item.widget_id : item.post_id;
 
     document.title = 'Lessons';
     return (
@@ -249,24 +263,45 @@ const LessonsFeed = () => {
             <div ref={scrollRef} className="channel-feed">
                 {isLoading ? (
                     <p className="large-text faded-text">Loading posts...</p>
-                ) : posts.length > 0 ? (
+                ) : feedItems.length > 0 ? (
                     <div className="flex flex-col w-99">
-                        {posts.map((post, idx) => {
-                            return post ? (
-                                <div key={post?.post_id || Math.random()} ref={el => { itemRefs.current[idx] = el; }} data-index={idx} data-post-id={post?.post_id}>
-                                    {post?.is_repost && (
-                                        <RepostIndicator
-                                            reposter={{ feed_id: post?.reposted_by, feed_name: post?.reposted_by_name || 'Unknown' }}
-                                            repostedAt={post?.reposted_at}
-                                        />
+                        {feedItems.map((item, idx) => {
+                            if (!item) return null;
+                            const itemId = getItemId(item);
+                            const isWidget = item.feed_item_type === 'widget';
+
+                            return (
+                                <div
+                                    key={itemId || idx}
+                                    ref={el => { itemRefs.current[idx] = el; }}
+                                    data-index={idx}
+                                    data-item-id={itemId}
+                                    data-item-type={item.feed_item_type}
+                                >
+                                    {isWidget ? (
+                                        <WidgetCard widget={item} />
+                                    ) : (
+                                        <>
+                                            {item.is_repost && (
+                                                <RepostIndicator
+                                                    reposter={{ feed_id: item.reposted_by, feed_name: item.reposted_by_name || 'Unknown' }}
+                                                    repostedAt={item.reposted_at}
+                                                />
+                                            )}
+                                            {item.parentPost && (
+                                                <ContentWidget post={item.parentPost} showAsParent />
+                                            )}
+                                            <ContentWidget post={item} parent={item.parentPost || null} />
+                                        </>
                                     )}
-                                    {post?.parentPost && (
-                                        <ContentWidget post={post?.parentPost} showAsParent />
-                                    )}
-                                    <ContentWidget post={post} parent={post?.parentPost || null} />
-                                    <div ref={el => { bottomSentinelRefs.current[idx] = el; }} data-index={idx} aria-hidden="true" style={{ height: 1, marginTop: -1 }} />
+                                    <div
+                                        ref={el => { bottomSentinelRefs.current[idx] = el; }}
+                                        data-index={idx}
+                                        aria-hidden="true"
+                                        style={{ height: 1, marginTop: -1 }}
+                                    />
                                 </div>
-                            ) : null;
+                            );
                         })}
                     </div>
                 ) : (
@@ -278,12 +313,6 @@ const LessonsFeed = () => {
                     <div className="channel-name">
                         <p className="large-text bold">Lessons</p>
                     </div>
-                    <div className="small-text faded-text">{errorMessage}</div>
-                    {isAuthenticated && (
-                        <button className="small-icon" onClick={generatePractice} disabled={practiceLoading} title="Practice weak areas across all topics">
-                            <FaDumbbell /><p className="icon-text">{practiceLoading ? 'Building...' : 'Practice'}</p>
-                        </button>
-                    )}
                 </div>
             </SwipeableAside>
         </div></>

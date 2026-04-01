@@ -1,0 +1,52 @@
+@import url('variables.css');
+
+.widget-card {
+    background: var(--dark);
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--color-accent-purple);
+    border-radius: 8px;
+    margin: var(--small-margin) 0;
+    padding: var(--large-margin);
+}
+.widget-card.widget-completed {
+    border-left-color: var(--color-success);
+    opacity: 0.85;
+}
+.widget-card-body {
+    margin-top: var(--medium-margin);
+}
+.widget-card-done-icon {
+    color: var(--color-success);
+    flex-shrink: 0;
+    font-size: var(--small-text);
+    margin-left: auto;
+}
+.widget-card-header {
+    align-items: center;
+    display: flex;
+    gap: var(--medium-margin);
+}
+.widget-card-meta {
+    display: flex;
+    flex-direction: column;
+}
+.widget-card-photo {
+    border-radius: 50%;
+    height: 28px;
+    object-fit: cover;
+    width: 28px;
+}
+.widget-card-source {
+    color: var(--light);
+    font-size: var(--tiny-text);
+    margin: var(--small-margin) 0 0;
+}
+.widget-card-subject {
+    color: var(--lightest);
+    font-size: var(--tiny-text);
+    font-weight: 600;
+}
+.widget-card-type {
+    color: var(--light);
+    font-size: var(--tiny-text);
+}
