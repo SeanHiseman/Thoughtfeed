@@ -1,9 +1,10 @@
 import Anthropic from '@anthropic-ai/sdk/index.mjs';
 import authenticateCheck from '../functions/checks/authenticateCheck.js';
 import { standardLimiter } from '../functions/checks/limiters.js';
-import { LearningInsights, LessonConversations, Users } from '../models/relationships.js';
+import { Concepts, FeedChannels, Feeds, FeedWidgets, LearningInsights, LessonConversations, UserConceptMastery, Users, WidgetResults } from '../models/relationships.js';
 import multer from 'multer';
 import OpenAI from 'openai';
+import { Op } from 'sequelize';
 import { Router } from 'express';
 import { v4 } from 'uuid';
 import dotenv from 'dotenv';
@@ -32,24 +33,18 @@ router.post('/lesson_chat', authenticateCheck, standardLimiter, chatUpload.singl
         const userId = req.session.user_id;
         if (!userId) return res.status(401).json({ success: false, error: 'Not authenticated' });
         if (!req.session.has_membership) return res.status(403).json({ success: false, error: 'Membership required' });
-
         const { message, history, lessonTitle, sectionContent, sectionTitle, postId, channelId } = req.body;
         if (!message) return res.status(400).json({ success: false, error: 'Message required' });
-
         const parsedHistory = typeof history === 'string' ? JSON.parse(history) : (history || []);
-
         let contextBlock = '';
         if (lessonTitle) contextBlock += `Lesson: ${lessonTitle}\n`;
         if (sectionTitle) contextBlock += `Current section: ${sectionTitle}\n`;
         if (sectionContent) contextBlock += `Section content:\n${sectionContent.slice(0, 2000)}\n`;
-
         const systemPrompt = TUTOR_SYSTEM + (contextBlock ? `\n\n--- LESSON CONTEXT ---\n${contextBlock}` : '');
-
         const claudeMessages = [];
         for (const msg of parsedHistory.slice(-10)) {
             claudeMessages.push({ role: msg.role, content: msg.content });
         }
-
         let userContent;
         if (req.file) {
             const base64 = req.file.buffer.toString('base64');
@@ -62,21 +57,18 @@ router.post('/lesson_chat', authenticateCheck, standardLimiter, chatUpload.singl
             userContent = message;
         }
         claudeMessages.push({ role: 'user', content: userContent });
-
         // SSE streaming
         res.writeHead(200, {
             'Content-Type': 'text/event-stream',
             'Cache-Control': 'no-cache',
             'Connection': 'keep-alive'
         });
-
         const stream = claude.messages.stream({
             model: 'claude-sonnet-4-6',
             max_tokens: 4096,
             system: systemPrompt,
             messages: claudeMessages
         });
-
         let fullResponse = '';
         for await (const chunk of stream) {
             if (chunk.type === 'content_block_delta' && chunk.delta?.type === 'text_delta') {
@@ -85,14 +77,12 @@ router.post('/lesson_chat', authenticateCheck, standardLimiter, chatUpload.singl
                 res.write(`data: ${JSON.stringify({ text: delta })}\n\n`);
             }
         }
-
         // Save full conversation to lesson_conversations
         const updatedHistory = [
             ...parsedHistory,
             { role: 'user', content: message },
             { role: 'assistant', content: fullResponse }
         ];
-
         if (postId) {
             const [conv, created] = await LessonConversations.findOrCreate({
                 where: { user_id: userId, post_id: postId },
@@ -111,13 +101,11 @@ router.post('/lesson_chat', authenticateCheck, standardLimiter, chatUpload.singl
                 });
             }
         }
-
         // Track usage
         await Users.increment('usage_count', {
             by: 50,
             where: { user_id: userId }
         });
-
         res.write(`data: ${JSON.stringify({ done: true })}\n\n`);
         res.end();
     } catch (error) {
@@ -138,10 +126,8 @@ router.post('/lesson_chat/save_insight', authenticateCheck, async (req, res) => 
     try {
         const userId = req.session.user_id;
         if (!userId) return res.status(401).json({ success: false, error: 'Not authenticated' });
-
         const { post_id, feed_id, channel_id, conversation, section_title } = req.body;
         if (!conversation || !conversation.length) return res.status(400).json({ success: false, error: 'Conversation required' });
-
         // Use AI to summarise what the student struggled with
         const summaryRes = await grok.chat.completions.create({
             model: 'grok-3-mini-fast',
@@ -151,12 +137,10 @@ router.post('/lesson_chat/save_insight', authenticateCheck, async (req, res) => 
                 { role: 'user', content: conversation.map(m => `${m.role}: ${m.content}`).join('\n').slice(0, 3000) }
             ]
         });
-
         const summary = summaryRes.choices[0]?.message?.content?.trim();
         if (!summary || summary === 'No issues identified.') {
             return res.json({ success: true, skipped: true });
         }
-
         await LearningInsights.create({
             insight_id: v4(),
             user_id: userId,
@@ -166,7 +150,6 @@ router.post('/lesson_chat/save_insight', authenticateCheck, async (req, res) => 
             summary: summary.slice(0, 5000),
             section_title: section_title?.slice(0, 200) || null
         });
-
         res.json({ success: true });
     } catch (error) {
         console.error('/lesson_chat/save_insight error:', error);
@@ -191,6 +174,211 @@ router.get('/lesson_chat/insights/:channelId', authenticateCheck, async (req, re
     } catch (error) {
         console.error('/lesson_chat/insights error:', error);
         res.status(500).json({ success: false, error: 'Failed to fetch insights' });
+    }
+});
+
+// ============================================================
+// POST /widget/chat — Streamed AI conversation for widget practice (SSE)
+// ============================================================
+router.post('/widget/chat', authenticateCheck, standardLimiter, chatUpload.single('image'), async (req, res) => {
+    try {
+        const userId = req.session.user_id;
+        if (!userId) return res.status(401).json({ success: false, error: 'Not authenticated' });
+        if (!req.session.has_membership) return res.status(403).json({ success: false, error: 'Membership required' });
+        const { history, message, subjectName, widgetId } = req.body;
+        if (!message) return res.status(400).json({ success: false, error: 'Message required' });
+        if (!widgetId) return res.status(400).json({ success: false, error: 'widgetId required' });
+        const widget = await FeedWidgets.findOne({ where: { widget_id: widgetId, user_id: userId } });
+        if (!widget) return res.status(404).json({ success: false, error: 'Widget not found' });
+        const templateData = widget.widget_data;
+        const parsedHistory = typeof history === 'string' ? JSON.parse(history) : (history || []);
+        // Build system prompt from template
+        const languageContext = subjectName ? `The student is learning ${subjectName}. Conduct this conversation in ${subjectName} as much as possible, adapting to the student's level. If they respond in English, gently encourage them to try in ${subjectName}.` : '';
+        const systemPrompt = `${templateData.system_prompt}\n\nScenario: ${templateData.scenario}\n${languageContext}\n\nAfter ${templateData.min_turns || 4} exchanges, you may naturally wrap up the conversation. Keep responses to 1-3 sentences.`;
+        const claudeMessages = [];
+        for (const msg of parsedHistory.slice(-10)) {
+            claudeMessages.push({ role: msg.role, content: msg.content });
+        }
+        let userContent;
+        if (req.file) {
+            const base64 = req.file.buffer.toString('base64');
+            const mime = req.file.mimetype;
+            userContent = [
+                { type: 'image', source: { type: 'base64', media_type: mime, data: base64 } },
+                { type: 'text', text: message }
+            ];
+        } else {
+            userContent = message;
+        }
+        claudeMessages.push({ role: 'user', content: userContent });
+        // SSE streaming
+        res.writeHead(200, {
+            'Content-Type': 'text/event-stream',
+            'Cache-Control': 'no-cache',
+            'Connection': 'keep-alive'
+        });
+        const stream = claude.messages.stream({
+            model: 'claude-sonnet-4-6',
+            max_tokens: 1024,
+            system: systemPrompt,
+            messages: claudeMessages
+        });
+        let fullResponse = '';
+        for await (const chunk of stream) {
+            if (chunk.type === 'content_block_delta' && chunk.delta?.type === 'text_delta') {
+                const delta = chunk.delta.text;
+                fullResponse += delta;
+                res.write(`data: ${JSON.stringify({ text: delta })}\n\n`);
+            }
+        }
+        // Save conversation to widget_data.messages
+        const updatedHistory = [
+            ...parsedHistory,
+            { role: 'user', content: message },
+            { role: 'assistant', content: fullResponse }
+        ];
+        const turnCount = updatedHistory.filter(m => m.role === 'user').length;
+        await widget.update({
+            widget_data: { ...templateData, messages: updatedHistory, turn_count: turnCount }
+        });
+        // Track usage
+        await Users.increment('usage_count', {
+            by: 50,
+            where: { user_id: userId }
+        });
+        res.write(`data: ${JSON.stringify({ done: true, turnCount })}\n\n`);
+        res.end();
+    } catch (error) {
+        console.error('/widget/chat error:', error);
+        if (!res.headersSent) {
+            res.status(500).json({ success: false, error: 'Chat failed' });
+        } else {
+            res.write(`data: ${JSON.stringify({ error: 'Stream failed' })}\n\n`);
+            res.end();
+        }
+    }
+});
+
+// ============================================================
+// POST /widget/chat/complete — Finish a conversation widget and grade it
+// ============================================================
+router.post('/widget/chat/complete', authenticateCheck, async (req, res) => {
+    try {
+        const userId = req.session.user_id;
+        if (!userId) return res.status(401).json({ success: false, error: 'Not authenticated' });
+        const { widgetId } = req.body;
+        if (!widgetId) return res.status(400).json({ success: false, error: 'widgetId required' });
+        const widget = await FeedWidgets.findOne({ where: { widget_id: widgetId, user_id: userId } });
+        if (!widget) return res.status(404).json({ success: false, error: 'Widget not found' });
+        const data = widget.widget_data;
+        const messages = data.messages || [];
+        const turnCount = messages.filter(m => m.role === 'user').length;
+        if (turnCount < (data.min_turns || 2)) {
+            return res.status(400).json({ success: false, error: 'Not enough conversation turns' });
+        }
+        // Use Claude to grade the conversation
+        const rubric = data.grading_rubric || {};
+        const rubricText = Object.entries(rubric).map(([k, v]) => `- ${k}: ${v}`).join('\n');
+        const gradingPrompt = `You are a language teacher grading a student's conversation practice. The student was practicing: "${data.scenario}"
+
+Grading rubric:
+${rubricText}
+
+Grade the student's performance on a scale of 0.0 to 1.0 for each rubric category, and give an overall score. Also write 1-2 sentences of feedback.
+
+Respond in JSON: { "scores": { "category": score }, "overall": score, "feedback": "text" }`;
+
+        const convoText = messages.map(m => `${m.role}: ${m.content}`).join('\n');
+        const gradeResponse = await claude.messages.create({
+            model: 'claude-sonnet-4-6',
+            max_tokens: 500,
+            system: gradingPrompt,
+            messages: [{ role: 'user', content: convoText.slice(0, 4000) }]
+        });
+        let grading = { overall: 0.5, scores: {}, feedback: 'Conversation completed.' };
+        try {
+            const raw = gradeResponse.content[0]?.text || '';
+            const jsonMatch = raw.match(/\{[\s\S]*\}/);
+            if (jsonMatch) grading = JSON.parse(jsonMatch[0]);
+        } catch {}
+        const score = Math.min(1, Math.max(0, grading.overall || 0.5));
+        // Update widget as completed
+        await widget.update({
+            status: 'completed',
+            score,
+            completed_at: new Date(),
+            widget_data: { ...data, grading, messages }
+        });
+        // Record result
+        await WidgetResults.create({
+            result_id: v4(),
+            widget_id: widgetId,
+            user_id: userId,
+            concept_id: widget.concept_id,
+            score,
+            details: { grading, turn_count: turnCount }
+        });
+        // Update concept mastery
+        if (widget.concept_id) {
+            const existing = await UserConceptMastery.findOne({
+                where: { user_id: userId, concept_id: widget.concept_id },
+                raw: false
+            });
+            if (existing) {
+                const newMastery = (existing.mastery * 0.3) + (score * 0.7);
+                await existing.update({
+                    mastery: Math.min(1, Math.max(0, newMastery)),
+                    attempts: existing.attempts + 1,
+                    last_tested_at: new Date()
+                });
+            } else {
+                await UserConceptMastery.create({
+                    mastery_id: v4(),
+                    user_id: userId,
+                    concept_id: widget.concept_id,
+                    mastery: score,
+                    attempts: 1,
+                    last_tested_at: new Date()
+                });
+            }
+        }
+        // Also update mastery for target concepts from template
+        const targetConcepts = data.target_concepts || [];
+        if (targetConcepts.length) {
+            const slugs = targetConcepts.map(c => c.toLowerCase().trim().replace(/\s+/g, ' '));
+            const conceptRows = await Concepts.findAll({
+                where: { slug: { [Op.in]: slugs } },
+                attributes: ['concept_id', 'slug'],
+                raw: true
+            });
+            for (const c of conceptRows) {
+                const existing = await UserConceptMastery.findOne({
+                    where: { user_id: userId, concept_id: c.concept_id },
+                    raw: false
+                });
+                if (existing) {
+                    const newMastery = (existing.mastery * 0.3) + (score * 0.7);
+                    await existing.update({
+                        mastery: Math.min(1, Math.max(0, newMastery)),
+                        attempts: existing.attempts + 1,
+                        last_tested_at: new Date()
+                    });
+                } else {
+                    await UserConceptMastery.create({
+                        mastery_id: v4(),
+                        user_id: userId,
+                        concept_id: c.concept_id,
+                        mastery: score,
+                        attempts: 1,
+                        last_tested_at: new Date()
+                    });
+                }
+            }
+        }
+        res.json({ success: true, score, grading });
+    } catch (error) {
+        console.error('/widget/chat/complete error:', error);
+        res.status(500).json({ success: false, error: 'Failed to complete widget' });
     }
 });
 

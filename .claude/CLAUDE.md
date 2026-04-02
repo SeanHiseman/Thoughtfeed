@@ -24,3 +24,5 @@ When styling css, try to use variables in variables.css. Add your own if needed.
 Do not use timed transitions, they should be instant. Do not use colour gradients, especially purple.
 
 Use alphabetial order for code where possible.
+
+Use the ap.js component for all frontend api calls

@@ -6,6 +6,7 @@ import { Chats, ConnectRequests, Connections, FeedChats, Messages } from "./mess
 import { Feedback, Users } from "./users.js";
 import { FeedWidgets, WidgetResults } from "./feedWidgets.js";
 import { LearningInsights, LessonConversations } from "./lessons.js";
+import { WidgetTemplates } from "./widgetTemplates.js";
 
 Users.hasMany(Feeds, { foreignKey: 'feed_owner' });
 Feeds.belongsTo(Users, { foreignKey: 'feed_owner' });
@@ -174,6 +175,10 @@ FeedWidgets.hasMany(WidgetResults, { foreignKey: 'widget_id', as: 'results', onD
 WidgetResults.belongsTo(Users, { foreignKey: 'user_id' });
 WidgetResults.belongsTo(Concepts, { foreignKey: 'concept_id', as: 'concept' });
 
+// Widget template associations
+FeedWidgets.belongsTo(WidgetTemplates, { foreignKey: 'template_id', as: 'template' });
+WidgetTemplates.hasMany(FeedWidgets, { foreignKey: 'template_id', as: 'widgets' });
+
 export {
     Chats,
     Concepts,
@@ -211,5 +216,6 @@ export {
     UserNodeProgress,
     Users,
     ViewedPosts,
-    WidgetResults
+    WidgetResults,
+    WidgetTemplates
 }

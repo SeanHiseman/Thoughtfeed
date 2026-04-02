@@ -10,6 +10,7 @@ const FeedWidgets = sequelize.define('feed_widgets', {
     score: { type: FLOAT, allowNull: true },
     source_post_id: { type: STRING(36), allowNull: true },
     status: { type: STRING(20), defaultValue: 'pending' },
+    template_id: { type: STRING(36), allowNull: true },
     user_id: { type: STRING(36), allowNull: false },
     widget_data: { type: DataTypes.JSON, allowNull: false },
     widget_id: { type: STRING(36), primaryKey: true },

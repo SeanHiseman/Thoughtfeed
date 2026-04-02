@@ -1,4 +1,5 @@
 import api from '../../api';
+import ConversationWidget from './conversationWidget';
 import QuizQuestion from './quizQuestion';
 import { FaCheckCircle } from 'react-icons/fa';
 import { useCallback, useState } from 'react';
@@ -6,6 +7,10 @@ import '../../css/widgetCard.css';
 
 const WidgetCard = ({ widget }) => {
     const [completed, setCompleted] = useState(false);
+
+    const handleConversationComplete = useCallback(() => {
+        setCompleted(true);
+    }, []);
 
     const handleQuizAnswer = useCallback(async (result) => {
         setCompleted(true);
@@ -38,15 +43,26 @@ const WidgetCard = ({ widget }) => {
                 <div className="widget-card-meta">
                     <span className="widget-card-subject">{widget.feed_name}</span>
                     <span className="widget-card-type">
-                        {widget.widget_type === 'standalone_quiz' ? 'Quick quiz' : widget.widget_type}
+                        {widget.widget_type === 'conversation_practice' ? 'Conversation practice'
+                            : widget.widget_type === 'standalone_quiz' ? 'Quick quiz'
+                            : widget.widget_type}
                     </span>
                 </div>
                 {completed && <FaCheckCircle className="widget-card-done-icon" />}
             </div>
-            {data.source_lesson_title && (
+            {data.template_title && (
+                <p className="widget-card-source">{data.template_title}</p>
+            )}
+            {data.source_lesson_title && !data.template_title && (
                 <p className="widget-card-source">From: {data.source_lesson_title}</p>
             )}
             <div className="widget-card-body">
+                {widget.widget_type === 'conversation_practice' && (
+                    <ConversationWidget
+                        onComplete={handleConversationComplete}
+                        widget={widget}
+                    />
+                )}
                 {widget.widget_type === 'standalone_quiz' && (
                     <QuizQuestion
                         concepts={data.concepts}

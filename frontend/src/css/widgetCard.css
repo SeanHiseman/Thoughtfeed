@@ -1,11 +1,8 @@
 @import url('variables.css');
 
 .widget-card {
-    background: var(--dark);
-    border: 1px solid var(--border);
-    border-left: 3px solid var(--color-accent-purple);
-    border-radius: 8px;
-    margin: var(--small-margin) 0;
+    background: var(--darkest);
+    border: 1px solid var(--light);
     padding: var(--large-margin);
 }
 .widget-card.widget-completed {
