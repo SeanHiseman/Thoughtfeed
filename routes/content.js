@@ -1,4 +1,4 @@
-import { CourseProgress, Feeds, FeedChannels, KnowledgeGraphs, KnowledgeNodes, LessonConcepts, LessonConversations, LessonScores, LessonSections, Posts, PostDrafts, PostVotes, Reposts, SavedPosts, Users, ViewedPosts } from '../models/relationships.js';
+import { CourseProgress, Feeds, FeedChannels, FeedWidgets, KnowledgeGraphs, KnowledgeNodes, LessonConcepts, LessonConversations, LessonScores, LessonSections, Posts, PostDrafts, PostVotes, Reposts, SavedPosts, Users, ViewedPosts } from '../models/relationships.js';
 import { ApplyAlgorithm } from '../custom_algorithms/applyAlgorithm.js';
 import authenticateCheck from '../functions/checks/authenticateCheck.js';
 import cheerio from 'cheerio';
@@ -979,6 +979,107 @@ router.post('/toggle_repost', higherLimiter, authenticateCheck, async (req, res)
 			message: 'Error toggling repost'
 		});
 	}
+});
+
+// ============================================================
+// POST /move_lesson — Move a lesson to a different subject/topic (admin/mod only)
+// ============================================================
+router.post('/move_lesson', standardLimiter, authenticateCheck, async (req, res) => {
+    try {
+        const userId = req.session.user_id;
+        if (!userId) return res.status(401).json({ success: false, message: 'Not authenticated' });
+
+        const siteRole = await getSiteRole(userId);
+        if (!isSiteMod(siteRole)) return res.status(403).json({ success: false, message: 'Permission denied' });
+
+        const { postId, targetFeedId, targetChannelId } = req.body;
+        if (!postId) return res.status(400).json({ success: false, message: 'postId is required' });
+        if (!targetFeedId && !targetChannelId) return res.status(400).json({ success: false, message: 'targetFeedId or targetChannelId is required' });
+
+        const post = await Posts.findByPk(postId);
+        if (!post) return res.status(404).json({ success: false, message: 'Post not found' });
+        if (!post.is_lesson) return res.status(400).json({ success: false, message: 'Post is not a lesson' });
+
+        const oldFeedId = post.feed_id;
+        const oldChannelId = post.channel_id;
+
+        // Validate target feed exists and is a subject
+        let newFeedId = oldFeedId;
+        if (targetFeedId) {
+            const targetFeed = await Feeds.findByPk(targetFeedId);
+            if (!targetFeed) return res.status(404).json({ success: false, message: 'Target subject not found' });
+            if (!targetFeed.is_group) return res.status(400).json({ success: false, message: 'Target must be a subject' });
+            newFeedId = targetFeedId;
+        }
+
+        // Validate target channel exists and belongs to the target feed
+        let newChannelId = oldChannelId;
+        if (targetChannelId) {
+            const targetChannel = await FeedChannels.findByPk(targetChannelId);
+            if (!targetChannel) return res.status(404).json({ success: false, message: 'Target topic not found' });
+            if (targetChannel.feed_id !== newFeedId) return res.status(400).json({ success: false, message: 'Target topic does not belong to the target subject' });
+            newChannelId = targetChannelId;
+        } else if (targetFeedId && targetFeedId !== oldFeedId) {
+            // Moving to a new subject without specifying a topic — use Main channel
+            const mainChannel = await FeedChannels.findOne({ where: { feed_id: newFeedId, channel_name: 'Main' } });
+            if (mainChannel) newChannelId = mainChannel.channel_id;
+        }
+
+        if (newFeedId === oldFeedId && newChannelId === oldChannelId) {
+            return res.json({ success: true, message: 'Lesson is already in the target location' });
+        }
+
+        // Update the post
+        await post.update({ feed_id: newFeedId, channel_id: newChannelId });
+
+        // Update related lesson sections
+        await LessonSections.update(
+            { channel_id: newChannelId },
+            { where: { post_id: postId } }
+        );
+
+        // Update knowledge node — move to the target subject's graph if subject changed
+        if (newFeedId !== oldFeedId) {
+            const oldNode = await KnowledgeNodes.findOne({ where: { post_id: postId } });
+            if (oldNode) {
+                // Find or note the target graph
+                const targetGraph = await KnowledgeGraphs.findOne({ where: { feed_id: newFeedId } });
+                if (targetGraph) {
+                    // Move node to the new graph, clear prerequisites since they may not apply
+                    await oldNode.update({
+                        graph_id: targetGraph.graph_id,
+                        prerequisites: [],
+                        topic_id: newChannelId
+                    });
+                } else {
+                    // No graph for target subject — just update topic_id
+                    await oldNode.update({ topic_id: newChannelId });
+                }
+            }
+        } else if (newChannelId !== oldChannelId) {
+            // Same subject, different topic — update node topic_id
+            await KnowledgeNodes.update(
+                { topic_id: newChannelId },
+                { where: { post_id: postId } }
+            );
+        }
+
+        // Update any widgets sourced from this lesson
+        await FeedWidgets.update(
+            { feed_id: newFeedId, channel_id: newChannelId },
+            { where: { source_post_id: postId } }
+        );
+
+        res.json({
+            success: true,
+            message: 'Lesson moved',
+            from: { feed_id: oldFeedId, channel_id: oldChannelId },
+            to: { feed_id: newFeedId, channel_id: newChannelId }
+        });
+    } catch (error) {
+        console.error('/move_lesson error:', error);
+        res.status(500).json({ success: false, message: 'Error moving lesson' });
+    }
 });
 
 export default router;
