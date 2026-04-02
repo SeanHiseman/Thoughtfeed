@@ -533,6 +533,183 @@ router.get('/knowledge/lessons_queue', authenticateCheck, async (req, res) => {
         } catch (convErr) {
             console.error('[lessons_queue] conversation widget generation error:', convErr.message);
         }
+
+        // 8c. Generate STEM problem-solving widgets for stem-category subjects
+        try {
+            const stemSubjects = subjects.filter(s => s.category === 'stem');
+            if (stemSubjects.length > 0) {
+                const existingStemWidgets = await FeedWidgets.findAll({
+                    where: { user_id: userId, widget_type: 'problem_solving', status: 'pending' },
+                    raw: true
+                });
+
+                if (existingStemWidgets.length > 0) {
+                    for (const w of existingStemWidgets) {
+                        const subject = subjectMap[w.feed_id];
+                        widgets.push({
+                            feed_item_type: 'widget',
+                            widget_id: w.widget_id,
+                            widget_type: w.widget_type,
+                            widget_data: w.widget_data,
+                            concept_id: w.concept_id,
+                            feed_id: w.feed_id,
+                            feed_name: subject?.feed_name || null,
+                            feed_photo: subject?.feed_photo || null
+                        });
+                    }
+                } else {
+                    const templates = await WidgetTemplates.findAll({
+                        where: { widget_type: 'problem_solving', category: 'stem', is_active: true },
+                        raw: true
+                    });
+
+                    if (templates.length > 0) {
+                        const newStemWidgets = [];
+                        for (const subject of stemSubjects) {
+                            const shuffled = [...templates];
+                            for (let i = shuffled.length - 1; i > 0; i--) {
+                                const j = Math.floor(Math.random() * (i + 1));
+                                [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+                            }
+                            const picked = shuffled.slice(0, 2);
+
+                            const subjectChannels = await FeedChannels.findAll({
+                                where: { feed_id: subject.feed_id, channel_name: { [Op.ne]: 'Main' } },
+                                attributes: ['channel_id'],
+                                limit: 1,
+                                raw: true
+                            });
+                            const channelId = subjectChannels[0]?.channel_id || null;
+
+                            for (const tmpl of picked) {
+                                newStemWidgets.push({
+                                    widget_id: v4(),
+                                    user_id: userId,
+                                    widget_type: 'problem_solving',
+                                    template_id: tmpl.template_id,
+                                    channel_id: channelId,
+                                    feed_id: subject.feed_id,
+                                    widget_data: {
+                                        ...tmpl.template_data,
+                                        template_title: tmpl.title
+                                    },
+                                    status: 'pending'
+                                });
+                            }
+                        }
+
+                        const capped = newStemWidgets.slice(0, 10);
+                        if (capped.length > 0) {
+                            await FeedWidgets.bulkCreate(capped);
+                            for (const w of capped) {
+                                const subject = subjectMap[w.feed_id];
+                                widgets.push({
+                                    feed_item_type: 'widget',
+                                    widget_id: w.widget_id,
+                                    widget_type: w.widget_type,
+                                    widget_data: w.widget_data,
+                                    concept_id: w.concept_id || null,
+                                    feed_id: w.feed_id,
+                                    feed_name: subject?.feed_name || null,
+                                    feed_photo: subject?.feed_photo || null
+                                });
+                            }
+                        }
+                    }
+                }
+            }
+        } catch (stemErr) {
+            console.error('[lessons_queue] STEM widget generation error:', stemErr.message);
+        }
+
+        // 8d. Generate humanities discussion prompt widgets
+        try {
+            const humSubjects = subjects.filter(s => s.category === 'humanities');
+            if (humSubjects.length > 0) {
+                const existingHumWidgets = await FeedWidgets.findAll({
+                    where: { user_id: userId, widget_type: 'discussion_prompt', status: 'pending' },
+                    raw: true
+                });
+
+                if (existingHumWidgets.length > 0) {
+                    for (const w of existingHumWidgets) {
+                        const subject = subjectMap[w.feed_id];
+                        widgets.push({
+                            feed_item_type: 'widget',
+                            widget_id: w.widget_id,
+                            widget_type: w.widget_type,
+                            widget_data: w.widget_data,
+                            concept_id: w.concept_id,
+                            feed_id: w.feed_id,
+                            feed_name: subject?.feed_name || null,
+                            feed_photo: subject?.feed_photo || null
+                        });
+                    }
+                } else {
+                    const templates = await WidgetTemplates.findAll({
+                        where: { widget_type: 'discussion_prompt', category: 'humanities', is_active: true },
+                        raw: true
+                    });
+
+                    if (templates.length > 0) {
+                        const newHumWidgets = [];
+                        for (const subject of humSubjects) {
+                            const shuffled = [...templates];
+                            for (let i = shuffled.length - 1; i > 0; i--) {
+                                const j = Math.floor(Math.random() * (i + 1));
+                                [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+                            }
+                            const picked = shuffled.slice(0, 2);
+
+                            const subjectChannels = await FeedChannels.findAll({
+                                where: { feed_id: subject.feed_id, channel_name: { [Op.ne]: 'Main' } },
+                                attributes: ['channel_id'],
+                                limit: 1,
+                                raw: true
+                            });
+                            const channelId = subjectChannels[0]?.channel_id || null;
+
+                            for (const tmpl of picked) {
+                                newHumWidgets.push({
+                                    widget_id: v4(),
+                                    user_id: userId,
+                                    widget_type: 'discussion_prompt',
+                                    template_id: tmpl.template_id,
+                                    channel_id: channelId,
+                                    feed_id: subject.feed_id,
+                                    widget_data: {
+                                        ...tmpl.template_data,
+                                        template_title: tmpl.title
+                                    },
+                                    status: 'pending'
+                                });
+                            }
+                        }
+
+                        const capped = newHumWidgets.slice(0, 10);
+                        if (capped.length > 0) {
+                            await FeedWidgets.bulkCreate(capped);
+                            for (const w of capped) {
+                                const subject = subjectMap[w.feed_id];
+                                widgets.push({
+                                    feed_item_type: 'widget',
+                                    widget_id: w.widget_id,
+                                    widget_type: w.widget_type,
+                                    widget_data: w.widget_data,
+                                    concept_id: w.concept_id || null,
+                                    feed_id: w.feed_id,
+                                    feed_name: subject?.feed_name || null,
+                                    feed_photo: subject?.feed_photo || null
+                                });
+                            }
+                        }
+                    }
+                }
+            }
+        } catch (humErr) {
+            console.error('[lessons_queue] humanities widget generation error:', humErr.message);
+        }
+
         // 9. Interleave widgets into the lesson feed
         // Insert a widget after every 2 lessons
         const feedItems = [];

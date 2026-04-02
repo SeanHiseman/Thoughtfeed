@@ -1,5 +1,7 @@
 import api from '../../api';
 import ConversationWidget from './conversationWidget';
+import DiscussionWidget from './discussionWidget';
+import ProblemSolvingWidget from './problemSolvingWidget';
 import QuizQuestion from './quizQuestion';
 import { FaCheckCircle } from 'react-icons/fa';
 import { useCallback, useState } from 'react';
@@ -44,6 +46,8 @@ const WidgetCard = ({ widget }) => {
                     <span className="widget-card-subject">{widget.feed_name}</span>
                     <span className="widget-card-type">
                         {widget.widget_type === 'conversation_practice' ? 'Conversation practice'
+                            : widget.widget_type === 'discussion_prompt' ? 'Discussion'
+                            : widget.widget_type === 'problem_solving' ? 'Problem solving'
                             : widget.widget_type === 'standalone_quiz' ? 'Quick quiz'
                             : widget.widget_type}
                     </span>
@@ -59,6 +63,18 @@ const WidgetCard = ({ widget }) => {
             <div className="widget-card-body">
                 {widget.widget_type === 'conversation_practice' && (
                     <ConversationWidget
+                        onComplete={handleConversationComplete}
+                        widget={widget}
+                    />
+                )}
+                {widget.widget_type === 'discussion_prompt' && (
+                    <DiscussionWidget
+                        onComplete={handleConversationComplete}
+                        widget={widget}
+                    />
+                )}
+                {widget.widget_type === 'problem_solving' && (
+                    <ProblemSolvingWidget
                         onComplete={handleConversationComplete}
                         widget={widget}
                     />

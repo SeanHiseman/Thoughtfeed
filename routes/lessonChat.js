@@ -382,4 +382,256 @@ Respond in JSON: { "scores": { "category": score }, "overall": score, "feedback"
     }
 });
 
+// ============================================================
+// POST /widget/generate_problem — Generate a STEM problem from a template
+// ============================================================
+router.post('/widget/generate_problem', authenticateCheck, async (req, res) => {
+    try {
+        const userId = req.session.user_id;
+        if (!userId) return res.status(401).json({ success: false, error: 'Not authenticated' });
+
+        const { widgetId } = req.body;
+        if (!widgetId) return res.status(400).json({ success: false, error: 'widgetId required' });
+
+        const widget = await FeedWidgets.findOne({ where: { widget_id: widgetId, user_id: userId } });
+        if (!widget) return res.status(404).json({ success: false, error: 'Widget not found' });
+
+        const data = widget.widget_data;
+        // If problem is already generated, return it
+        if (data.problem) return res.json({ success: true, problem: data });
+
+        // Generate a problem using the template's system prompt
+        const subjectName = req.body.subjectName || '';
+        const topicName = req.body.topicName || '';
+        const prompt = `Subject: ${subjectName}\nTopic: ${topicName}\n\nCreate a problem appropriate for a student learning this subject and topic.`;
+
+        const response = await claude.messages.create({
+            model: 'claude-sonnet-4-6',
+            max_tokens: 1500,
+            system: data.system_prompt,
+            messages: [{ role: 'user', content: prompt }]
+        });
+
+        let generated = {};
+        try {
+            const raw = response.content[0]?.text || '';
+            const jsonMatch = raw.match(/\{[\s\S]*\}/);
+            if (jsonMatch) generated = JSON.parse(jsonMatch[0]);
+        } catch {}
+
+        if (!generated.problem || !Array.isArray(generated.steps)) {
+            return res.status(500).json({ success: false, error: 'Failed to generate problem' });
+        }
+
+        // Save generated problem to widget_data
+        const updatedData = { ...data, ...generated };
+        await widget.update({ widget_data: updatedData });
+
+        // Track usage
+        await Users.increment('usage_count', { by: 50, where: { user_id: userId } });
+
+        res.json({ success: true, problem: updatedData });
+    } catch (error) {
+        console.error('/widget/generate_problem error:', error);
+        res.status(500).json({ success: false, error: 'Failed to generate problem' });
+    }
+});
+
+// ============================================================
+// POST /widget/generate_discussion — Generate a humanities discussion prompt
+// ============================================================
+router.post('/widget/generate_discussion', authenticateCheck, async (req, res) => {
+    try {
+        const userId = req.session.user_id;
+        if (!userId) return res.status(401).json({ success: false, error: 'Not authenticated' });
+
+        const { widgetId } = req.body;
+        if (!widgetId) return res.status(400).json({ success: false, error: 'widgetId required' });
+
+        const widget = await FeedWidgets.findOne({ where: { widget_id: widgetId, user_id: userId } });
+        if (!widget) return res.status(404).json({ success: false, error: 'Widget not found' });
+
+        const data = widget.widget_data;
+        // If prompt is already generated, return it
+        if (data.passage) return res.json({ success: true, discussion: data });
+
+        const subjectName = req.body.subjectName || '';
+        const topicName = req.body.topicName || '';
+        const prompt = `Subject: ${subjectName}\nTopic: ${topicName}\n\nCreate a discussion exercise appropriate for a student learning this subject and topic.`;
+
+        const response = await claude.messages.create({
+            model: 'claude-sonnet-4-6',
+            max_tokens: 1000,
+            system: data.system_prompt,
+            messages: [{ role: 'user', content: prompt }]
+        });
+
+        let generated = {};
+        try {
+            const raw = response.content[0]?.text || '';
+            const jsonMatch = raw.match(/\{[\s\S]*\}/);
+            if (jsonMatch) generated = JSON.parse(jsonMatch[0]);
+        } catch {}
+
+        if (!generated.passage || !generated.question) {
+            return res.status(500).json({ success: false, error: 'Failed to generate discussion' });
+        }
+
+        const updatedData = { ...data, ...generated };
+        await widget.update({ widget_data: updatedData });
+
+        await Users.increment('usage_count', { by: 50, where: { user_id: userId } });
+
+        res.json({ success: true, discussion: updatedData });
+    } catch (error) {
+        console.error('/widget/generate_discussion error:', error);
+        res.status(500).json({ success: false, error: 'Failed to generate discussion' });
+    }
+});
+
+// ============================================================
+// POST /widget/grade_response — AI-grade a free-text widget response
+// ============================================================
+router.post('/widget/grade_response', authenticateCheck, async (req, res) => {
+    try {
+        const userId = req.session.user_id;
+        if (!userId) return res.status(401).json({ success: false, error: 'Not authenticated' });
+        if (!req.session.has_membership) return res.status(403).json({ success: false, error: 'Membership required' });
+
+        const { answers, response: studentResponse, widgetId } = req.body;
+        if (!widgetId) return res.status(400).json({ success: false, error: 'widgetId required' });
+
+        const widget = await FeedWidgets.findOne({ where: { widget_id: widgetId, user_id: userId } });
+        if (!widget) return res.status(404).json({ success: false, error: 'Widget not found' });
+
+        const data = widget.widget_data;
+        let gradingResult = { overall: 0.5, feedback: 'Grading complete.' };
+
+        if (widget.widget_type === 'problem_solving' && Array.isArray(answers)) {
+            // Grade step-by-step problem
+            const stepsContext = data.steps.map((s, i) =>
+                `Step ${i + 1}: ${s.instruction}\nExpected: ${s.expected}\nStudent answer: ${answers[i] || '(no answer)'}`
+            ).join('\n\n');
+
+            const gradeRes = await claude.messages.create({
+                model: 'claude-sonnet-4-6',
+                max_tokens: 800,
+                system: data.grading_prompt,
+                messages: [{ role: 'user', content: stepsContext }]
+            });
+
+            try {
+                const raw = gradeRes.content[0]?.text || '';
+                const jsonMatch = raw.match(/\{[\s\S]*\}/);
+                if (jsonMatch) gradingResult = JSON.parse(jsonMatch[0]);
+            } catch {}
+
+        } else if (widget.widget_type === 'discussion_prompt' && studentResponse) {
+            // Grade discussion response
+            const context = `Passage: ${data.passage}\nQuestion: ${data.question}\n\nStudent response:\n${studentResponse}`;
+
+            const gradeRes = await claude.messages.create({
+                model: 'claude-sonnet-4-6',
+                max_tokens: 800,
+                system: data.grading_prompt,
+                messages: [{ role: 'user', content: context }]
+            });
+
+            try {
+                const raw = gradeRes.content[0]?.text || '';
+                const jsonMatch = raw.match(/\{[\s\S]*\}/);
+                if (jsonMatch) gradingResult = JSON.parse(jsonMatch[0]);
+            } catch {}
+        } else {
+            return res.status(400).json({ success: false, error: 'Invalid submission' });
+        }
+
+        const score = Math.min(1, Math.max(0, gradingResult.overall || 0.5));
+
+        // Update widget as completed
+        await widget.update({
+            status: 'completed',
+            score,
+            completed_at: new Date(),
+            widget_data: { ...data, grading: gradingResult, student_answers: answers || null, student_response: studentResponse || null }
+        });
+
+        // Record result
+        await WidgetResults.create({
+            result_id: v4(),
+            widget_id: widgetId,
+            user_id: userId,
+            concept_id: widget.concept_id,
+            score,
+            details: gradingResult
+        });
+
+        // Update concept mastery
+        if (widget.concept_id) {
+            const existing = await UserConceptMastery.findOne({
+                where: { user_id: userId, concept_id: widget.concept_id },
+                raw: false
+            });
+            if (existing) {
+                const newMastery = (existing.mastery * 0.3) + (score * 0.7);
+                await existing.update({
+                    mastery: Math.min(1, Math.max(0, newMastery)),
+                    attempts: existing.attempts + 1,
+                    last_tested_at: new Date()
+                });
+            } else {
+                await UserConceptMastery.create({
+                    mastery_id: v4(),
+                    user_id: userId,
+                    concept_id: widget.concept_id,
+                    mastery: score,
+                    attempts: 1,
+                    last_tested_at: new Date()
+                });
+            }
+        }
+
+        // Update mastery for target concepts
+        const targetConcepts = data.target_concepts || [];
+        if (targetConcepts.length) {
+            const slugs = targetConcepts.map(c => c.toLowerCase().trim().replace(/\s+/g, ' '));
+            const conceptRows = await Concepts.findAll({
+                where: { slug: { [Op.in]: slugs } },
+                attributes: ['concept_id', 'slug'],
+                raw: true
+            });
+            for (const c of conceptRows) {
+                const existing = await UserConceptMastery.findOne({
+                    where: { user_id: userId, concept_id: c.concept_id },
+                    raw: false
+                });
+                if (existing) {
+                    const newMastery = (existing.mastery * 0.3) + (score * 0.7);
+                    await existing.update({
+                        mastery: Math.min(1, Math.max(0, newMastery)),
+                        attempts: existing.attempts + 1,
+                        last_tested_at: new Date()
+                    });
+                } else {
+                    await UserConceptMastery.create({
+                        mastery_id: v4(),
+                        user_id: userId,
+                        concept_id: c.concept_id,
+                        mastery: score,
+                        attempts: 1,
+                        last_tested_at: new Date()
+                    });
+                }
+            }
+        }
+
+        await Users.increment('usage_count', { by: 50, where: { user_id: userId } });
+
+        res.json({ success: true, score, grading: gradingResult });
+    } catch (error) {
+        console.error('/widget/grade_response error:', error);
+        res.status(500).json({ success: false, error: 'Failed to grade response' });
+    }
+});
+
 export default router;

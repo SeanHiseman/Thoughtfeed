@@ -87,3 +87,79 @@ INSERT INTO widget_templates (template_id, widget_type, category, title, is_acti
     'min_turns', 4,
     'max_turns', 10
 ));
+
+-- Seed STEM problem-solving templates
+INSERT INTO widget_templates (template_id, widget_type, category, title, is_active, template_data) VALUES
+(UUID(), 'problem_solving', 'stem', 'Step-by-Step Calculation', 1, JSON_OBJECT(
+    'description', 'Solve a multi-step calculation problem, showing your work at each stage.',
+    'system_prompt', 'You are a STEM tutor creating a multi-step problem for a student. Given the subject and topic, create a problem with 2-4 clear steps. For each step, provide: the instruction, the expected answer (concise), and a hint. Return JSON: { "problem": "overall problem statement", "steps": [{ "instruction": "what to do", "expected": "correct answer", "hint": "helpful hint" }], "target_concepts": ["concept1", "concept2"] }',
+    'grading_prompt', 'You are grading a student''s step-by-step solution. For each step, compare their answer to the expected answer. Be lenient on formatting — focus on whether the mathematical/scientific reasoning is correct. Return JSON: { "step_scores": [{ "correct": true/false, "feedback": "brief feedback" }], "overall": 0.0-1.0, "feedback": "1-2 sentence summary" }',
+    'target_concepts', JSON_ARRAY('problem solving', 'step-by-step reasoning')
+)),
+(UUID(), 'problem_solving', 'stem', 'Unit Conversion Challenge', 1, JSON_OBJECT(
+    'description', 'Convert between units across a chain of conversions.',
+    'system_prompt', 'You are a STEM tutor creating a unit conversion problem. Given the subject and topic, create a problem requiring 2-3 conversion steps (e.g. km/h to m/s, or moles to grams to kg). For each step, provide the instruction, expected answer, and a hint about the conversion factor. Return JSON: { "problem": "overall problem statement", "steps": [{ "instruction": "what to convert", "expected": "correct answer with units", "hint": "conversion factor hint" }], "target_concepts": ["concept1"] }',
+    'grading_prompt', 'You are grading unit conversion answers. Check if the student got the right numerical answer and correct units at each step. Minor rounding differences are acceptable. Return JSON: { "step_scores": [{ "correct": true/false, "feedback": "brief feedback" }], "overall": 0.0-1.0, "feedback": "1-2 sentence summary" }',
+    'target_concepts', JSON_ARRAY('unit conversion', 'dimensional analysis')
+)),
+(UUID(), 'problem_solving', 'stem', 'Conceptual Reasoning', 1, JSON_OBJECT(
+    'description', 'Apply a concept to explain or predict a scenario.',
+    'system_prompt', 'You are a STEM tutor creating a conceptual reasoning problem. Given the subject and topic, create a scenario that requires the student to apply a concept to explain what happens and why. Break it into 2-3 reasoning steps. Return JSON: { "problem": "describe the scenario and what to explain", "steps": [{ "instruction": "what to reason about", "expected": "correct reasoning", "hint": "key concept to apply" }], "target_concepts": ["concept1"] }',
+    'grading_prompt', 'You are grading conceptual reasoning. The student does not need to match the expected answer word-for-word — check if their reasoning demonstrates understanding of the underlying concept. Return JSON: { "step_scores": [{ "correct": true/false, "feedback": "brief feedback" }], "overall": 0.0-1.0, "feedback": "1-2 sentence summary" }',
+    'target_concepts', JSON_ARRAY('conceptual understanding', 'scientific reasoning')
+)),
+(UUID(), 'problem_solving', 'stem', 'Data Interpretation', 1, JSON_OBJECT(
+    'description', 'Analyze a dataset or pattern and draw conclusions.',
+    'system_prompt', 'You are a STEM tutor creating a data interpretation problem. Given the subject and topic, present a small dataset, table, or pattern (as text). Ask the student to identify the trend, calculate a value from the data, and make a prediction. Return JSON: { "problem": "present the data and overall question", "steps": [{ "instruction": "what to analyze or calculate", "expected": "correct answer", "hint": "what to look for" }], "target_concepts": ["concept1"] }',
+    'grading_prompt', 'You are grading data interpretation answers. Check if the student correctly identified trends, calculated values, and made reasonable predictions. Return JSON: { "step_scores": [{ "correct": true/false, "feedback": "brief feedback" }], "overall": 0.0-1.0, "feedback": "1-2 sentence summary" }',
+    'target_concepts', JSON_ARRAY('data analysis', 'pattern recognition')
+)),
+(UUID(), 'problem_solving', 'stem', 'Proof and Derivation', 1, JSON_OBJECT(
+    'description', 'Work through a proof or derivation step by step.',
+    'system_prompt', 'You are a STEM tutor creating a proof or derivation exercise. Given the subject and topic, create something the student needs to prove or derive in 2-4 logical steps. Each step should build on the previous. Return JSON: { "problem": "what to prove or derive", "steps": [{ "instruction": "what to show in this step", "expected": "correct expression or statement", "hint": "technique or identity to use" }], "target_concepts": ["concept1"] }',
+    'grading_prompt', 'You are grading a proof/derivation. Check if each step logically follows and arrives at the correct result. Equivalent correct approaches should be accepted. Return JSON: { "step_scores": [{ "correct": true/false, "feedback": "brief feedback" }], "overall": 0.0-1.0, "feedback": "1-2 sentence summary" }',
+    'target_concepts', JSON_ARRAY('logical reasoning', 'mathematical proof')
+));
+
+-- Seed humanities discussion prompt templates
+INSERT INTO widget_templates (template_id, widget_type, category, title, is_active, template_data) VALUES
+(UUID(), 'discussion_prompt', 'humanities', 'Source Analysis', 1, JSON_OBJECT(
+    'description', 'Read a passage and analyze its meaning, context, and significance.',
+    'system_prompt', 'You are a humanities tutor creating a source analysis exercise. Given the subject and topic, select or create a short passage (2-4 sentences, attributed to a real or plausible source) and ask the student to analyze it. Return JSON: { "passage": "the quoted passage with attribution", "question": "what to analyze about it", "grading_rubric": { "comprehension": "understanding the text", "analysis": "identifying context, bias, or rhetorical strategy", "connection": "linking to broader themes" }, "target_concepts": ["concept1"] }',
+    'grading_prompt', 'You are grading a source analysis response. Evaluate: comprehension (did they understand the text?), analysis (did they identify context, perspective, or technique?), and connection (did they link to broader themes?). Score each 0.0-1.0. Return JSON: { "scores": { "comprehension": 0.0-1.0, "analysis": 0.0-1.0, "connection": 0.0-1.0 }, "overall": 0.0-1.0, "feedback": "1-2 sentence constructive feedback" }',
+    'target_concepts', JSON_ARRAY('source analysis', 'critical reading'),
+    'min_words', 30,
+    'max_words', 300
+)),
+(UUID(), 'discussion_prompt', 'humanities', 'Argument Construction', 1, JSON_OBJECT(
+    'description', 'Take a position on a topic and construct a brief argument with evidence.',
+    'system_prompt', 'You are a humanities tutor creating an argument construction exercise. Given the subject and topic, pose a debatable question that the student should take a position on. Return JSON: { "passage": "brief context or background (1-2 sentences)", "question": "the debatable question — ask them to argue for or against", "grading_rubric": { "thesis": "clear position stated", "evidence": "supporting points or examples", "reasoning": "logical connection between evidence and conclusion" }, "target_concepts": ["concept1"] }',
+    'grading_prompt', 'You are grading an argumentative response. Evaluate: thesis (is there a clear position?), evidence (are supporting points given?), and reasoning (do the points logically support the thesis?). Score each 0.0-1.0. Return JSON: { "scores": { "thesis": 0.0-1.0, "evidence": 0.0-1.0, "reasoning": 0.0-1.0 }, "overall": 0.0-1.0, "feedback": "1-2 sentence constructive feedback" }',
+    'target_concepts', JSON_ARRAY('argumentation', 'critical thinking'),
+    'min_words', 40,
+    'max_words', 400
+)),
+(UUID(), 'discussion_prompt', 'humanities', 'Compare and Contrast', 1, JSON_OBJECT(
+    'description', 'Compare two ideas, events, figures, or works and identify similarities and differences.',
+    'system_prompt', 'You are a humanities tutor creating a compare-and-contrast exercise. Given the subject and topic, present two related items (events, ideas, figures, works) and ask the student to compare them. Return JSON: { "passage": "brief description of the two items to compare", "question": "what to compare and what angle to focus on", "grading_rubric": { "identification": "correctly identifying key similarities and differences", "depth": "going beyond surface-level comparison", "synthesis": "drawing a meaningful conclusion from the comparison" }, "target_concepts": ["concept1"] }',
+    'grading_prompt', 'You are grading a compare-and-contrast response. Evaluate: identification (did they find real similarities/differences?), depth (beyond surface-level?), and synthesis (meaningful conclusion?). Score each 0.0-1.0. Return JSON: { "scores": { "identification": 0.0-1.0, "depth": 0.0-1.0, "synthesis": 0.0-1.0 }, "overall": 0.0-1.0, "feedback": "1-2 sentence constructive feedback" }',
+    'target_concepts', JSON_ARRAY('comparative analysis', 'synthesis'),
+    'min_words', 40,
+    'max_words', 400
+)),
+(UUID(), 'discussion_prompt', 'humanities', 'Cause and Effect', 1, JSON_OBJECT(
+    'description', 'Explain the causes or consequences of an event, decision, or development.',
+    'system_prompt', 'You are a humanities tutor creating a cause-and-effect exercise. Given the subject and topic, describe an event or development and ask the student to explain its causes, consequences, or both. Return JSON: { "passage": "brief context about the event or development", "question": "what causes or effects to explain", "grading_rubric": { "accuracy", "correct identification of causes/effects", "explanation", "quality of the causal reasoning", "context", "awareness of broader historical/social context" }, "target_concepts": ["concept1"] }',
+    'grading_prompt', 'You are grading a cause-and-effect response. Evaluate: accuracy (correct causes/effects?), explanation (good causal reasoning?), and context (broader awareness?). Score each 0.0-1.0. Return JSON: { "scores": { "accuracy": 0.0-1.0, "explanation": 0.0-1.0, "context": 0.0-1.0 }, "overall": 0.0-1.0, "feedback": "1-2 sentence constructive feedback" }',
+    'target_concepts', JSON_ARRAY('causal reasoning', 'historical thinking'),
+    'min_words', 30,
+    'max_words', 300
+)),
+(UUID(), 'discussion_prompt', 'humanities', 'Perspective Taking', 1, JSON_OBJECT(
+    'description', 'Consider an issue from a different perspective or time period.',
+    'system_prompt', 'You are a humanities tutor creating a perspective-taking exercise. Given the subject and topic, describe a situation and ask the student to consider it from a specific perspective (a historical figure, a different culture, a stakeholder group, etc.). Return JSON: { "passage": "brief context and the perspective to adopt", "question": "what to explain or argue from that perspective", "grading_rubric": { "empathy": "genuinely adopting the assigned perspective", "accuracy": "historically or factually grounded reasoning", "insight": "demonstrating understanding of why that perspective differs" }, "target_concepts": ["concept1"] }',
+    'grading_prompt', 'You are grading a perspective-taking response. Evaluate: empathy (did they genuinely adopt the perspective?), accuracy (grounded in facts?), and insight (understand why the perspective differs?). Score each 0.0-1.0. Return JSON: { "scores": { "empathy": 0.0-1.0, "accuracy": 0.0-1.0, "insight": 0.0-1.0 }, "overall": 0.0-1.0, "feedback": "1-2 sentence constructive feedback" }',
+    'target_concepts', JSON_ARRAY('perspective taking', 'empathy'),
+    'min_words', 40,
+    'max_words', 400
+));
