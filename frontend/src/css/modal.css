@@ -192,13 +192,26 @@ textarea.modal-input {
 }
 .modal-list-item {
     align-items: center;
+    background: none;
+    border: none;
+    color: var(--lightest);
     cursor: pointer;
     display: flex;
+    font-size: var(--small-text);
     gap: var(--medium-margin);
     padding: var(--small-margin) 0;
+    text-align: left;
+    width: 100%;
 }
 .modal-list-item:hover {
     opacity: 0.85;
+}
+.modal-list-item.selected {
+    background: var(--dark);
+    border-radius: 6px;
+    color: var(--color-accent-purple);
+    font-weight: 600;
+    padding: var(--small-margin) var(--medium-margin);
 }
 .modal-list-item input[type="checkbox"] {
     accent-color: var(--color-accent-purple);

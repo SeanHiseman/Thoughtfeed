@@ -4,11 +4,12 @@ import ContentDisplay from './contentDisplay';
 import ConfirmModal from '../modals/confirmModal';
 import LessonContent from '../lessons/lessonViewer';
 import LessonEditor from '../lessons/lessonEditor';
-import { FaArrowDown, FaArrowUp, FaBookmark, FaChevronDown, FaChevronUp, FaComments, FaCommentSlash, FaEdit, FaEllipsisV, FaCompress, FaExpand, FaGlobe, FaLock, FaQuoteRight, FaRegBookmark, FaReply, FaRetweet, FaShare, FaTrash } from 'react-icons/fa';
+import { FaArrowDown, FaArrowUp, FaArrowsAlt, FaBookmark, FaChevronDown, FaChevronUp, FaComments, FaCommentSlash, FaEdit, FaEllipsisV, FaCompress, FaExpand, FaGlobe, FaLock, FaQuoteRight, FaRegBookmark, FaReply, FaRetweet, FaShare, FaTrash } from 'react-icons/fa';
 import { FormatNumber } from '../../functions/formatNumber';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import LoginModal from '../modals/loginModal';
 import MembershipModal from '../modals/membershipModal';
+import MoveLessonModal from '../modals/moveLessonModal';
 import QuotePostModal from '../modals/quotePostModal';
 import SaveToChannelModal from '../modals/saveToChannelModal';
 import SharePostModal from '../modals/sharePostModal';
@@ -45,6 +46,7 @@ const ContentWidget = ({ canRemove = false, collapsed = false, display = false, 
 	const [showFullContent, setShowFullContent] = useState(false);
 	const [showLoginModal, setShowLoginModal] = useState(false);
 	const [showMembershipModal, setShowMembershipModal] = useState(false);
+	const [showMoveLessonModal, setShowMoveLessonModal] = useState(false);
 	const [showReplies, setShowReplies] = useState(showAsParent ? false : (post_id ? (post?.replies > 0) : false));
 	const [showSaveModal, setShowSaveModal] = useState(false);
 	const [showShareModal, setShowShareModal] = useState(false);
@@ -706,6 +708,31 @@ const ContentWidget = ({ canRemove = false, collapsed = false, display = false, 
 												<FaEdit /> Edit lesson
 											</button>
 										)}
+										{canEditLesson && (
+											<button
+												style={{
+													display: 'flex',
+													alignItems: 'center',
+													gap: '8px',
+													width: '100%',
+													padding: '12px 16px',
+													border: 'none',
+													background: 'none',
+													color: 'var(--lightest)',
+													cursor: 'pointer',
+													fontSize: '14px',
+													textAlign: 'left'
+												}}
+												onClick={() => {
+													setShowOptionsDropdown(false);
+													setShowMoveLessonModal(true);
+												}}
+												onMouseEnter={(e) => e.currentTarget.style.backgroundColor = 'var(--bg-hover)'}
+												onMouseLeave={(e) => e.currentTarget.style.backgroundColor = 'transparent'}
+											>
+												<FaArrowsAlt /> Move lesson
+											</button>
+										)}
 										{canRemoveState && (
 											<button
 												style={{
@@ -827,6 +854,7 @@ const ContentWidget = ({ canRemove = false, collapsed = false, display = false, 
 		{showSaveModal && <SaveToChannelModal post={post} isExternal={false} onClose={() => setShowSaveModal(false)} onSaveComplete={(saved) => { setIsSaved(saved); }} />}
 		{showShareModal && <SharePostModal post={post} isExternal={false} onClose={() => setShowShareModal(false)} />}
 		{showMembershipModal && <MembershipModal isOpen={showMembershipModal} onClose={() => setShowMembershipModal(false)} message="Get membership to see post context notes." />}
+		{showMoveLessonModal && <MoveLessonModal isOpen={showMoveLessonModal} onClose={() => setShowMoveLessonModal(false)} post={post} onMoved={() => window.location.reload()} />}
 		</>
 	);
 };
