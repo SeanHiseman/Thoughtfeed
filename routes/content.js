@@ -1070,6 +1070,16 @@ router.post('/move_lesson', standardLimiter, authenticateCheck, async (req, res)
             { where: { source_post_id: postId } }
         );
 
+        // Adjust post_count on old and new feeds/channels
+        if (newFeedId !== oldFeedId) {
+            await Feeds.decrement('post_count', { by: 1, where: { feed_id: oldFeedId } });
+            await Feeds.increment('post_count', { by: 1, where: { feed_id: newFeedId } });
+        }
+        if (newChannelId !== oldChannelId) {
+            await FeedChannels.decrement('post_count', { by: 1, where: { channel_id: oldChannelId } });
+            await FeedChannels.increment('post_count', { by: 1, where: { channel_id: newChannelId } });
+        }
+
         res.json({
             success: true,
             message: 'Lesson moved',
