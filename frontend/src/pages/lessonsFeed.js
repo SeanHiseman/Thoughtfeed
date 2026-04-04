@@ -25,40 +25,14 @@ const LessonsFeed = () => {
         isMobile() && mobileOpen === "right" ? "open" : ""
     ].filter(Boolean).join(" ");
 
-    // Cache validation — stale after 24 hours
-    const isCacheValid = useCallback(() => {
-        try {
-            const meta = JSON.parse(localStorage.getItem('lessonsFeedMeta') || 'null');
-            if (!meta?.generated_at) return false;
-            return Date.now() - meta.generated_at < 24 * 60 * 60 * 1000;
-        } catch { return false; }
-    }, []);
-
+    // Always fetch fresh from server; localStorage is only used for instant first render
     const fetchFeedItems = async () => {
-        if (isCacheValid()) {
-            const cached = JSON.parse(localStorage.getItem('lessonsFeedItems') || 'null');
-            if (cached?.length) return cached;
-            // Fallback: try legacy cache key
-            const legacyPosts = JSON.parse(localStorage.getItem('lessonsFeedPosts') || '[]');
-            if (legacyPosts.length) {
-                // Migrate: wrap legacy posts as lesson items
-                const migrated = legacyPosts.map(p => ({ feed_item_type: 'lesson', ...p }));
-                localStorage.setItem('lessonsFeedItems', JSON.stringify(migrated));
-                localStorage.removeItem('lessonsFeedPosts');
-                return migrated;
-            }
-        }
         const response = await api.get('/knowledge/lessons_queue');
         const feedItems = Array.isArray(response.data?.feed_items) ? response.data.feed_items : [];
-        // Fallback for backward compat if server returns only posts
         const items = feedItems.length
             ? feedItems
             : (response.data?.posts || []).map(p => ({ feed_item_type: 'lesson', ...p }));
-        if (items.length) {
-            localStorage.setItem('lessonsFeedItems', JSON.stringify(items));
-            localStorage.removeItem('lessonsFeedPosts');
-            localStorage.setItem('lessonsFeedMeta', JSON.stringify({ generated_at: response.data?.generated_at || Date.now() }));
-        }
+        localStorage.setItem('lessonsFeedItems', JSON.stringify(items));
         return items;
     };
 
@@ -68,17 +42,42 @@ const LessonsFeed = () => {
         enabled: isAuthenticated,
         refetchOnWindowFocus: false,
         refetchOnReconnect: false,
+        staleTime: 0,
         initialData: () => {
             try {
                 const cached = JSON.parse(localStorage.getItem('lessonsFeedItems') || 'null');
-                if (cached?.length && isCacheValid()) return cached;
-                // Legacy fallback
-                const legacy = JSON.parse(localStorage.getItem('lessonsFeedPosts') || 'null');
-                if (legacy?.length && isCacheValid()) return legacy.map(p => ({ feed_item_type: 'lesson', ...p }));
+                if (Array.isArray(cached) && cached.length) return cached;
             } catch {}
             return undefined;
         },
     });
+
+    const [generatingMore, setGeneratingMore] = useState(false);
+    const [noMoreNodes, setNoMoreNodes] = useState(false);
+    const generateMoreTriggeredRef = useRef(false);
+    const endSentinelRef = useRef(null);
+
+    const generateMore = useCallback(async () => {
+        if (generatingMore || noMoreNodes || generateMoreTriggeredRef.current) return;
+        generateMoreTriggeredRef.current = true;
+        setGeneratingMore(true);
+        try {
+            const res = await api.post('/knowledge/generate_more');
+            const nodes = res.data?.nodes || [];
+            if (!nodes.length) { setNoMoreNodes(true); return; }
+            await Promise.all(nodes.map(n =>
+                api.post('/generate_lesson', { graphNodeId: n.node_id, graphId: n.graph_id, prompt: n.title, addToSubject: true })
+                    .catch(() => {})
+            ));
+            localStorage.removeItem('lessonsFeedItems');
+            generateMoreTriggeredRef.current = false;
+            queryClient.invalidateQueries({ queryKey: ['lessonsFeed'] });
+        } catch {
+            generateMoreTriggeredRef.current = false;
+        } finally {
+            setGeneratingMore(false);
+        }
+    }, [generatingMore, noMoreNodes, queryClient]);
 
     // Scroll tracking and dismiss logic
     const itemRefs = useRef([]);
@@ -97,6 +96,21 @@ const LessonsFeed = () => {
         };
         window.addEventListener('lessonInteraction', handleInteraction);
         return () => window.removeEventListener('lessonInteraction', handleInteraction);
+    }, []);
+
+    // Remove completed lessons from local cache so they don't repeat
+    useEffect(() => {
+        const handleCompleted = (e) => {
+            const { post_id } = e.detail || {};
+            if (!post_id) return;
+            try {
+                const cached = JSON.parse(localStorage.getItem('lessonsFeedItems') || '[]');
+                const updated = cached.filter(item => item.post_id !== post_id);
+                localStorage.setItem('lessonsFeedItems', JSON.stringify(updated));
+            } catch {}
+        };
+        window.addEventListener('lessonCompleted', handleCompleted);
+        return () => window.removeEventListener('lessonCompleted', handleCompleted);
     }, []);
 
     // Batch sync dismissed lessons and widgets on unmount or page close
@@ -192,6 +206,16 @@ const LessonsFeed = () => {
         return () => observer.disconnect();
     }, [feedItems.length]);
 
+    // Observe end-of-feed sentinel to trigger lesson generation
+    useEffect(() => {
+        if (!endSentinelRef.current || noMoreNodes) return;
+        const observer = new IntersectionObserver((entries) => {
+            if (entries[0]?.isIntersecting) generateMore();
+        }, { threshold: 0.1 });
+        observer.observe(endSentinelRef.current);
+        return () => observer.disconnect();
+    }, [generateMore, noMoreNodes, feedItems.length]);
+
     const wasAlreadyMounted = useRef(false);
     const hasRestoredScroll = useRef(false);
 
@@ -264,6 +288,7 @@ const LessonsFeed = () => {
                 {isLoading ? (
                     <p className="large-text faded-text">Loading posts...</p>
                 ) : feedItems.length > 0 ? (
+                    <>
                     <div className="flex flex-col w-99">
                         {feedItems.map((item, idx) => {
                             if (!item) return null;
@@ -304,6 +329,15 @@ const LessonsFeed = () => {
                             );
                         })}
                     </div>
+                    <div ref={endSentinelRef} style={{ padding: '24px 0', textAlign: 'center' }}>
+                        {generatingMore && (
+                            <p className="small-text faded-text">Creating more lessons...</p>
+                        )}
+                        {noMoreNodes && !generatingMore && (
+                            <p className="small-text faded-text">You're up to date. Check back later for more lessons.</p>
+                        )}
+                    </div>
+                    </>
                 ) : (
                     <p className="large-text faded-text">No lessons yet. Find subjects in the explore feed.</p>
                 )}

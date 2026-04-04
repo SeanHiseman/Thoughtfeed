@@ -997,7 +997,7 @@ const LessonContent = ({ lessonContent, postId, channelId, feedId, initialChatMe
     const [isCompleted, setIsCompleted] = useState(initialCourseProgress?.is_completed || false);
     const [loadingPart, setLoadingPart] = useState(false);
     const [viewingFinalTest, setViewingFinalTest] = useState(false);
-    const [progressLoaded, setProgressLoaded] = useState(!isCourse || !!initialCourseProgress);
+    const [progressLoaded, setProgressLoaded] = useState(!isCourse);
     const partTopRef = useRef(null);
 
 
@@ -1006,16 +1006,7 @@ const LessonContent = ({ lessonContent, postId, channelId, feedId, initialChatMe
         if (!isCourse || !postId) {
             return;
         }
-        // If progress was already included in the feed response, use it directly
-        if (initialCourseProgress) {
-            setCurrentPart(initialCourseProgress.current_part || 1);
-            setCompletedParts(initialCourseProgress.completed_parts || []);
-            setPartScores(initialCourseProgress.part_scores || {});
-            setFinalTestScore(initialCourseProgress.final_test_score || null);
-            setIsCompleted(initialCourseProgress.is_completed || false);
-            setProgressLoaded(true);
-            return;
-        }
+        // Always fetch fresh progress from server to avoid stale cached state
         const loadProgress = async () => {
             try {
                 const { data } = await api.get(`/course_progress/${postId}`);
@@ -1236,6 +1227,7 @@ const LessonContent = ({ lessonContent, postId, channelId, feedId, initialChatMe
         try {
             await api.post('/submit_final_test', { postId, score: testScore, total: testTotal, questionResults: qr });
             window.dispatchEvent(new CustomEvent('lessonInteraction', { detail: { post_id: postId, action: 'submitFinalTest' } }));
+            window.dispatchEvent(new CustomEvent('lessonCompleted', { detail: { post_id: postId } }));
         } catch (err) {
             console.error('Failed to submit final test:', err);
         }

@@ -312,6 +312,16 @@ router.post('/create_feed', standardLimiter, authenticateCheck, checkProfileStor
                 user.storage_count += fileSize;
                 await user.save();
             }
+            const inferCategory = (name) => {
+                const n = name.toLowerCase();
+                const languageKeywords = ['french', 'spanish', 'german', 'italian', 'portuguese', 'mandarin', 'chinese', 'japanese', 'korean', 'arabic', 'russian', 'hindi', 'latin', 'greek', 'dutch', 'swedish', 'language', 'linguistics', 'grammar', 'vocabulary', 'pronunciation'];
+                const stemKeywords = ['math', 'mathematics', 'algebra', 'calculus', 'geometry', 'statistics', 'physics', 'chemistry', 'biology', 'science', 'programming', 'coding', 'computer', 'engineering', 'robotics', 'data', 'algorithm', 'astronomy', 'geology', 'ecology', 'genetics', 'neuroscience', 'biochemistry', 'thermodynamics', 'electromagnetism'];
+                const humanitiesKeywords = ['history', 'literature', 'philosophy', 'psychology', 'sociology', 'anthropology', 'economics', 'politics', 'art', 'music', 'religion', 'theology', 'law', 'ethics', 'geography', 'culture', 'media', 'journalism', 'writing', 'poetry', 'drama', 'film', 'archaeology'];
+                if (languageKeywords.some(k => n.includes(k))) return 'language';
+                if (stemKeywords.some(k => n.includes(k))) return 'stem';
+                if (humanitiesKeywords.some(k => n.includes(k))) return 'humanities';
+                return null;
+            };
             const feed = await Feeds.create({
                 feed_id: v4(),
                 feed_name: feedName,
@@ -320,7 +330,8 @@ router.post('/create_feed', standardLimiter, authenticateCheck, checkProfileStor
                 type: type,
                 is_group: isGroup,
                 feed_owner: (isGroup === 'true' || isGroup === true) ? process.env.ADMIN_ID : feedOwner,
-                description: description || null
+                description: description || null,
+                category: (isGroup === 'true' || isGroup === true) ? inferCategory(feedName) : null
             });
             await FeedChannels.create({
                 channel_id: v4(),

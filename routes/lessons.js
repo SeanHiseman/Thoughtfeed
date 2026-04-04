@@ -1940,8 +1940,8 @@ router.post('/generate_lesson', authenticateCheck, fileUpload.single('attachment
         const includeImages = true;
         const includeCharts = true;
         const includeVideo = true;
-        //const includeInteractive = false; // temporarily disabled
-        const includeInteractive = true;
+        const includeInteractive = false; // temporarily disabled
+        //const includeInteractive = true;
         // Extract content from attached file (PDF or image)
         let attachmentContext = '';
         let attachmentType = '';

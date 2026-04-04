@@ -199,8 +199,32 @@ router.get('/knowledge/lessons_queue', authenticateCheck, async (req, res) => {
             raw: true
         });
         if (!subjects.length) return res.json({ success: true, feed_items: [], posts: [], generated_at: Date.now() });
+        // Auto-classify subjects that have no category, then persist
+        const classifySubjectCategory = (name) => {
+            const n = name.toLowerCase();
+            const languageKeywords = ['french', 'spanish', 'german', 'italian', 'portuguese', 'mandarin', 'chinese', 'japanese', 'korean', 'arabic', 'russian', 'hindi', 'latin', 'greek', 'dutch', 'swedish', 'language', 'linguistics', 'grammar', 'vocabulary', 'pronunciation'];
+            const stemKeywords = ['math', 'mathematics', 'algebra', 'calculus', 'geometry', 'statistics', 'physics', 'chemistry', 'biology', 'science', 'programming', 'coding', 'computer', 'engineering', 'robotics', 'data', 'algorithm', 'astronomy', 'geology', 'ecology', 'genetics', 'neuroscience', 'biochemistry', 'thermodynamics', 'electromagnetism'];
+            const humanitiesKeywords = ['history', 'literature', 'philosophy', 'psychology', 'sociology', 'anthropology', 'economics', 'politics', 'art', 'music', 'religion', 'theology', 'law', 'ethics', 'geography', 'culture', 'media', 'journalism', 'writing', 'poetry', 'drama', 'film', 'archaeology'];
+            if (languageKeywords.some(k => n.includes(k))) return 'language';
+            if (stemKeywords.some(k => n.includes(k))) return 'stem';
+            if (humanitiesKeywords.some(k => n.includes(k))) return 'humanities';
+            return null;
+        };
+        const uncategorised = subjects.filter(s => !s.category);
+        if (uncategorised.length > 0) {
+            const updates = [];
+            for (const s of uncategorised) {
+                const inferred = classifySubjectCategory(s.feed_name);
+                if (inferred) {
+                    s.category = inferred;
+                    updates.push(Feeds.update({ category: inferred }, { where: { feed_id: s.feed_id } }));
+                }
+            }
+            if (updates.length) await Promise.all(updates);
+        }
         const subjectMap = {};
         for (const s of subjects) subjectMap[s.feed_id] = s;
+        console.log(`[lessons_queue] ${subjects.length} followed subjects:`, subjects.map(s => `${s.feed_name} (category=${s.category || 'none'})`));
         // 2. Get all graphs for followed subjects
         const subjectFeedIds = subjects.map(s => s.feed_id);
         const graphs = await KnowledgeGraphs.findAll({
@@ -321,11 +345,12 @@ router.get('/knowledge/lessons_queue', authenticateCheck, async (req, res) => {
         // 8. Generate standalone quiz widgets from completed lessons
         const widgets = [];
         try {
-            // Find existing pending widgets for this user
+            // Find existing pending standalone_quiz widgets for this user
             const existingWidgets = await FeedWidgets.findAll({
-                where: { user_id: userId, status: 'pending' },
+                where: { user_id: userId, widget_type: 'standalone_quiz', status: 'pending' },
                 raw: true
             });
+            console.log(`[lessons_queue] existing standalone_quiz widgets: ${existingWidgets.length}`);
             if (existingWidgets.length > 0) {
                 // Use existing pending widgets
                 for (const w of existingWidgets) {
@@ -444,12 +469,14 @@ router.get('/knowledge/lessons_queue', authenticateCheck, async (req, res) => {
         // 8b. Generate conversation practice widgets for language subjects
         try {
             const languageSubjects = subjects.filter(s => s.category === 'language');
+            console.log(`[lessons_queue] language subjects: ${languageSubjects.length}`);
             if (languageSubjects.length > 0) {
                 // Check for existing pending conversation widgets
                 const existingConvWidgets = await FeedWidgets.findAll({
                     where: { user_id: userId, widget_type: 'conversation_practice', status: 'pending' },
                     raw: true
                 });
+                console.log(`[lessons_queue] existing conversation_practice widgets: ${existingConvWidgets.length}`);
                 if (existingConvWidgets.length > 0) {
                     for (const w of existingConvWidgets) {
                         const subject = subjectMap[w.feed_id];
@@ -470,6 +497,7 @@ router.get('/knowledge/lessons_queue', authenticateCheck, async (req, res) => {
                         where: { widget_type: 'conversation_practice', category: 'language', is_active: true },
                         raw: true
                     });
+                    console.log(`[lessons_queue] conversation_practice templates found: ${templates.length}`);
                     if (templates.length > 0) {
                         // Pick templates for each language subject (up to 3 per subject)
                         const newConvWidgets = [];
@@ -537,12 +565,13 @@ router.get('/knowledge/lessons_queue', authenticateCheck, async (req, res) => {
         // 8c. Generate STEM problem-solving widgets for stem-category subjects
         try {
             const stemSubjects = subjects.filter(s => s.category === 'stem');
+            console.log(`[lessons_queue] stem subjects: ${stemSubjects.length}`);
             if (stemSubjects.length > 0) {
                 const existingStemWidgets = await FeedWidgets.findAll({
                     where: { user_id: userId, widget_type: 'problem_solving', status: 'pending' },
                     raw: true
                 });
-
+                console.log(`[lessons_queue] existing problem_solving widgets: ${existingStemWidgets.length}`);
                 if (existingStemWidgets.length > 0) {
                     for (const w of existingStemWidgets) {
                         const subject = subjectMap[w.feed_id];
@@ -562,7 +591,7 @@ router.get('/knowledge/lessons_queue', authenticateCheck, async (req, res) => {
                         where: { widget_type: 'problem_solving', category: 'stem', is_active: true },
                         raw: true
                     });
-
+                    console.log(`[lessons_queue] problem_solving templates found: ${templates.length}`);
                     if (templates.length > 0) {
                         const newStemWidgets = [];
                         for (const subject of stemSubjects) {
@@ -625,11 +654,13 @@ router.get('/knowledge/lessons_queue', authenticateCheck, async (req, res) => {
         // 8d. Generate humanities discussion prompt widgets
         try {
             const humSubjects = subjects.filter(s => s.category === 'humanities');
+            console.log(`[lessons_queue] humanities subjects: ${humSubjects.length}`);
             if (humSubjects.length > 0) {
                 const existingHumWidgets = await FeedWidgets.findAll({
                     where: { user_id: userId, widget_type: 'discussion_prompt', status: 'pending' },
                     raw: true
                 });
+                console.log(`[lessons_queue] existing discussion_prompt widgets: ${existingHumWidgets.length}`);
 
                 if (existingHumWidgets.length > 0) {
                     for (const w of existingHumWidgets) {
@@ -650,7 +681,7 @@ router.get('/knowledge/lessons_queue', authenticateCheck, async (req, res) => {
                         where: { widget_type: 'discussion_prompt', category: 'humanities', is_active: true },
                         raw: true
                     });
-
+                    console.log(`[lessons_queue] discussion_prompt templates found: ${templates.length}`);
                     if (templates.length > 0) {
                         const newHumWidgets = [];
                         for (const subject of humSubjects) {
@@ -711,6 +742,7 @@ router.get('/knowledge/lessons_queue', authenticateCheck, async (req, res) => {
         }
 
         // 9. Interleave widgets into the lesson feed
+        console.log(`[lessons_queue] total widgets: ${widgets.length} (by type: ${[...new Set(widgets.map(w => w.widget_type))].map(t => `${t}=${widgets.filter(w => w.widget_type === t).length}`).join(', ') || 'none'})`);
         // Insert a widget after every 2 lessons
         const feedItems = [];
         let widgetIdx = 0;
@@ -770,6 +802,61 @@ router.post('/knowledge/dismiss_lessons', authenticateCheck, async (req, res) =>
         res.json({ success: true });
     } catch (error) {
         console.error('/knowledge/dismiss_lessons error:', error);
+        res.status(500).json({ success: false, error: error.message });
+    }
+});
+
+// ============================================================
+// POST /knowledge/generate_more — Find empty graph nodes and return them for lesson generation
+// ============================================================
+router.post('/knowledge/generate_more', authenticateCheck, async (req, res) => {
+    try {
+        const userId = req.session.user_id;
+        const viewerId = req.session.viewer_id;
+        if (!userId) return res.status(401).json({ success: false, error: 'Not authenticated' });
+        // Get followed subjects
+        const followedRows = await Followers.findAll({ where: { follower_id: viewerId }, attributes: ['feed_id'], raw: true });
+        const followedFeedIds = followedRows.map(r => r.feed_id);
+        const subjects = await Feeds.findAll({
+            where: { feed_id: { [Op.in]: followedFeedIds }, is_group: true },
+            attributes: ['feed_id', 'feed_name'],
+            raw: true
+        });
+        if (!subjects.length) return res.json({ success: true, nodes: [] });
+        // Find graphs for followed subjects
+        const graphs = await KnowledgeGraphs.findAll({
+            where: { feed_id: { [Op.in]: subjects.map(s => s.feed_id) } },
+            include: [{ model: KnowledgeNodes, as: 'nodes', where: { post_id: null, is_generating: false }, required: false }]
+        });
+        // Get already-generating nodes to exclude
+        const generatingNodes = await KnowledgeNodes.findAll({
+            where: { is_generating: true },
+            attributes: ['node_id'],
+            raw: true
+        });
+        const generatingIds = new Set(generatingNodes.map(n => n.node_id));
+        // Pick up to 1 node per subject graph, max 3 total
+        const result = [];
+        const subjectMap = {};
+        for (const s of subjects) subjectMap[s.feed_id] = s;
+        for (const graph of graphs) {
+            if (result.length >= 3) break;
+            const emptyNodes = (graph.nodes || []).filter(n => !generatingIds.has(n.node_id));
+            if (!emptyNodes.length) continue;
+            // Pick the shallowest empty node
+            emptyNodes.sort((a, b) => (a.depth || 0) - (b.depth || 0));
+            const node = emptyNodes[0];
+            result.push({
+                node_id: node.node_id,
+                graph_id: graph.graph_id,
+                title: node.title,
+                feed_id: graph.feed_id,
+                feed_name: subjectMap[graph.feed_id]?.feed_name || null
+            });
+        }
+        res.json({ success: true, nodes: result });
+    } catch (error) {
+        console.error('/knowledge/generate_more error:', error);
         res.status(500).json({ success: false, error: error.message });
     }
 });
