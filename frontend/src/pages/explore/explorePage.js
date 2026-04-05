@@ -59,10 +59,13 @@ const ExplorePage = () => {
 
 	const fetchLessons = useCallback(async (page = 0) => {
 		try {
+			const cached = localStorage.getItem("followedFeeds");
+			const excludeFeedIds = cached ? JSON.parse(cached).map(f => f.feed_id) : [];
 			const response = await api.post("/explore_posts", {
 				limit: LESSONS_PER_PAGE,
 				offset: page * LESSONS_PER_PAGE,
-				lessonsOnly: true
+				lessonsOnly: true,
+				excludeFeedIds
 			});
 			const newLessons = Array.isArray(response.data?.posts) ? response.data.posts : [];
 			setHasMoreLessons(response.data?.hasMore ?? false);

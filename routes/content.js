@@ -674,7 +674,7 @@ router.post("/create_post", standardLimiter, authenticateCheck, checkStorageLimi
 
 router.post("/explore_posts", standardLimiter, async (req, res) => {
     try {
-        const { limit = 50, offset = 0, lessonsOnly } = req.body;
+        const { limit = 50, offset = 0, lessonsOnly, excludeFeedIds } = req.body;
         const viewerId = req?.session?.viewer_id || null;
         const includeOptions = [{
             model: Feeds,
@@ -714,6 +714,15 @@ router.post("/explore_posts", standardLimiter, async (req, res) => {
         const where = { is_private: false, parent_id: null };
         if (lessonsOnly) where.is_lesson = true;
         if (viewerId) where.poster_id = { [Op.ne]: viewerId };
+        if (Array.isArray(excludeFeedIds) && excludeFeedIds.length) {
+            const excludedChannels = await FeedChannels.findAll({
+                where: { feed_id: { [Op.in]: excludeFeedIds } },
+                attributes: ['channel_id'],
+                raw: true
+            });
+            const excludedChannelIds = excludedChannels.map(c => c.channel_id);
+            if (excludedChannelIds.length) where.channel_id = { [Op.notIn]: excludedChannelIds };
+        }
         const posts = await Posts.findAll({
             where,
             include: includeOptions,

@@ -1,4 +1,5 @@
 import api from '../../api';
+import { MathText } from '../mathText';
 import MembershipModal from '../modals/membershipModal';
 import { FaCheckCircle, FaLightbulb } from 'react-icons/fa';
 import { useCallback, useState } from 'react';
@@ -101,7 +102,7 @@ const ProblemSolvingWidget = ({ widget, onComplete }) => {
 
     return (
         <div className="stem-widget">
-            <p className="stem-widget-problem">{problem.problem}</p>
+            <p className="stem-widget-problem"><MathText text={problem.problem} /></p>
             <div className="stem-widget-steps">
                 {steps.map((step, idx) => {
                     const stepGrade = grading?.step_scores?.[idx];
@@ -120,14 +121,14 @@ const ProblemSolvingWidget = ({ widget, onComplete }) => {
                                     </span>
                                 )}
                             </div>
-                            <p className="stem-widget-step-instruction">{step.instruction}</p>
+                            <p className="stem-widget-step-instruction"><MathText text={step.instruction} /></p>
                             {showHints[idx] && step.hint && (
-                                <p className="stem-widget-hint">{step.hint}</p>
+                                <p className="stem-widget-hint"><MathText text={step.hint} /></p>
                             )}
                             {completed ? (
                                 <div className="stem-widget-step-review">
                                     <p className="stem-widget-your-answer">Your answer: {answers[idx] || '(empty)'}</p>
-                                    {!stepGrade?.correct && <p className="stem-widget-expected">Expected: {step.expected}</p>}
+                                    {!stepGrade?.correct && <p className="stem-widget-expected">Expected: <MathText text={step.expected} /></p>}
                                     {stepGrade?.feedback && <p className="stem-widget-step-feedback">{stepGrade.feedback}</p>}
                                 </div>
                             ) : (

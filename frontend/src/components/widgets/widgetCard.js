@@ -3,7 +3,7 @@ import ConversationWidget from './conversationWidget';
 import DiscussionWidget from './discussionWidget';
 import ProblemSolvingWidget from './problemSolvingWidget';
 import QuizQuestion from './quizQuestion';
-import { FaCheckCircle } from 'react-icons/fa';
+import { FaCheckCircle, FaTimesCircle } from 'react-icons/fa';
 import { useCallback, useState } from 'react';
 import '../../css/widgetCard.css';
 
@@ -27,6 +27,7 @@ const PROBLEM_TYPES      = new Set(['business_case', 'problem_solving', 'tech_pr
 
 const WidgetCard = ({ widget }) => {
     const [completed, setCompleted] = useState(false);
+    const [quizCorrect, setQuizCorrect] = useState(false);
 
     const handleConversationComplete = useCallback(() => {
         setCompleted(true);
@@ -35,6 +36,7 @@ const WidgetCard = ({ widget }) => {
 
     const handleQuizAnswer = useCallback(async (result) => {
         setCompleted(true);
+        setQuizCorrect(result.correct);
         window.dispatchEvent(new CustomEvent('lessonInteraction', { detail: { post_id: widget.widget_id } }));
         try {
             await api.post('/widget/submit', {
@@ -50,13 +52,16 @@ const WidgetCard = ({ widget }) => {
 
     const data = widget.widget_data;
     const typeLabel = WIDGET_TYPE_LABELS[widget.widget_type] || widget.widget_type;
+    const isQuiz = widget.widget_type === 'standalone_quiz';
+    const showSuccess = completed && (!isQuiz || quizCorrect);
+    const showIncorrect = isQuiz && completed && !quizCorrect;
 
     return (
-        <div className={`widget-card ${completed ? 'widget-completed' : ''}`}>
+        <div className={`widget-card ${showSuccess ? 'widget-completed' : showIncorrect ? 'widget-incorrect' : ''}`}>
             <div className="widget-card-header">
                 {widget.feed_photo && (
                     <img
-                        className="widget-card-photo"
+                        className="small-feed-photo"
                         src={widget.feed_photo}
                         onError={e => e.currentTarget.src = '/media/site_images/blank-profile.png'}
                     />
@@ -65,7 +70,8 @@ const WidgetCard = ({ widget }) => {
                     <span className="widget-card-subject">{widget.feed_name}</span>
                     <span className="widget-card-type">{typeLabel}</span>
                 </div>
-                {completed && <FaCheckCircle className="widget-card-done-icon" />}
+                {showSuccess && <FaCheckCircle className="widget-card-done-icon" />}
+                {showIncorrect && <FaTimesCircle className="widget-card-done-icon" style={{ color: 'var(--color-error)' }} />}
             </div>
             {data.template_title && (
                 <p className="widget-card-source">{data.template_title}</p>

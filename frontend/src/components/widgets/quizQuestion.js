@@ -1,12 +1,7 @@
+import { MathText } from '../mathText';
 import { FaCheck, FaTimes } from 'react-icons/fa';
 import { useCallback, useMemo, useState } from 'react';
 import '../../css/lessonViewer.css';
-
-// Renders LaTeX if present — simplified version for standalone use
-const MathText = ({ text }) => {
-    if (!text && text !== 0) return null;
-    return <span>{String(text)}</span>;
-};
 
 // Reusable quiz question component used by both lessonViewer and standalone widgets
 const QuizQuestion = ({ question, options, correct, explanation, concepts, onAnswer }) => {

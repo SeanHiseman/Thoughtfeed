@@ -1,7 +1,7 @@
 {
   "files": {
-    "main.css": "/static/css/main.9814a0b2.css",
-    "main.js": "/static/js/main.90193f28.js",
+    "main.css": "/static/css/main.ab2cb437.css",
+    "main.js": "/static/js/main.9db4f047.js",
     "static/media/KaTeX_AMS-Regular.ttf": "/static/media/KaTeX_AMS-Regular.853be92419a6c3766b9a.ttf",
     "static/media/KaTeX_Main-Regular.ttf": "/static/media/KaTeX_Main-Regular.9eba1d77abcf2aa6e94e.ttf",
     "static/media/KaTeX_Main-Bold.ttf": "/static/media/KaTeX_Main-Bold.8169508bf58f8bd92ad8.ttf",
@@ -63,11 +63,11 @@
     "static/media/KaTeX_Size3-Regular.woff": "/static/media/KaTeX_Size3-Regular.7947224e8a9914fa332b.woff",
     "static/media/KaTeX_Size3-Regular.woff2": "/static/media/KaTeX_Size3-Regular.e1951519f6f0596f7356.woff2",
     "index.html": "/index.html",
-    "main.9814a0b2.css.map": "/static/css/main.9814a0b2.css.map",
-    "main.90193f28.js.map": "/static/js/main.90193f28.js.map"
+    "main.ab2cb437.css.map": "/static/css/main.ab2cb437.css.map",
+    "main.9db4f047.js.map": "/static/js/main.9db4f047.js.map"
   },
   "entrypoints": [
-    "static/css/main.9814a0b2.css",
-    "static/js/main.90193f28.js"
+    "static/css/main.ab2cb437.css",
+    "static/js/main.9db4f047.js"
   ]
 }

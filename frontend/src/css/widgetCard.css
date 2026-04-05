@@ -9,6 +9,10 @@
     border-left-color: var(--color-success);
     opacity: 0.85;
 }
+.widget-card.widget-incorrect {
+    border-left-color: var(--color-error);
+    opacity: 0.85;
+}
 .widget-card-body {
     margin-top: var(--medium-margin);
 }
@@ -26,12 +30,6 @@
 .widget-card-meta {
     display: flex;
     flex-direction: column;
-}
-.widget-card-photo {
-    border-radius: 50%;
-    height: 28px;
-    object-fit: cover;
-    width: 28px;
 }
 .widget-card-source {
     color: var(--light);

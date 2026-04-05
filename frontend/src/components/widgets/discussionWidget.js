@@ -1,4 +1,5 @@
 import api from '../../api';
+import { MathText } from '../mathText';
 import MembershipModal from '../modals/membershipModal';
 import { FaCheckCircle } from 'react-icons/fa';
 import { useCallback, useState } from 'react';
@@ -86,8 +87,8 @@ const DiscussionWidget = ({ widget, onComplete }) => {
 
     return (
         <div className="hum-widget">
-            <blockquote className="hum-widget-passage">{discussion.passage}</blockquote>
-            <p className="hum-widget-question">{discussion.question}</p>
+            <blockquote className="hum-widget-passage"><MathText text={discussion.passage} /></blockquote>
+            <p className="hum-widget-question"><MathText text={discussion.question} /></p>
             {completed && grading ? (
                 <div className="hum-widget-result">
                     <div className="hum-widget-result-header">
