@@ -1,7 +1,7 @@
 import authenticateCheck from '../functions/checks/authenticateCheck.js';
 import cron from 'node-cron';
 import dotenv from 'dotenv';
-import { Feeds, Users } from '../models/relationships.js';
+import { Feeds, UserSubjectXP, Users } from '../models/relationships.js';
 import { Op } from 'sequelize';
 import { Router } from 'express';
 import { standardLimiter, higherLimiter } from '../functions/checks/limiters.js';
@@ -279,6 +279,53 @@ cron.schedule('0 0 * * *', async () => {
         }
     } catch (error) {
         console.error(new Date().toISOString(), 'Error in subscription expiration check:', error);
+    }
+});
+
+const buildXPStats = async (userId) => {
+    const user = await Users.findOne({ where: { user_id: userId }, attributes: ['total_xp', 'level'] });
+    if (!user) return null;
+    const totalXp = user.total_xp || 0;
+    const level = user.level || 1;
+    const xpForLevel = (level - 1) * (level - 1) * 25;
+    const xpForNextLevel = level * level * 25;
+    const subjectRows = await UserSubjectXP.findAll({
+        where: { user_id: userId },
+        include: [{ model: Feeds, as: 'subject', attributes: ['feed_id', 'feed_name', 'feed_photo'] }],
+        order: [['xp', 'DESC']]
+    });
+    const subjects = subjectRows.map(row => ({
+        feed_id: row.feed_id,
+        feed_name: row.subject?.feed_name || null,
+        feed_photo: row.subject?.feed_photo || null,
+        xp: row.xp
+    }));
+    return { totalXp, level, xpForLevel, xpForNextLevel, subjects };
+};
+
+// Returns XP stats for the authenticated user (own profile)
+router.get('/my_xp_stats', authenticateCheck, standardLimiter, async (req, res) => {
+    try {
+        const stats = await buildXPStats(req.session.user_id);
+        if (!stats) return res.status(404).json({ success: false });
+        res.json({ success: true, ...stats });
+    } catch (error) {
+        console.error(new Date().toISOString(), '/my_xp_stats error:', error);
+        res.status(500).json({ success: false, message: error.message });
+    }
+});
+
+// Returns XP stats for any user by their feed name. Public endpoint.
+router.get('/xp_stats/:feedName', standardLimiter, async (req, res) => {
+    try {
+        const feed = await Feeds.findOne({ where: { feed_name: req.params.feedName, is_group: false }, attributes: ['feed_owner'] });
+        if (!feed) return res.status(404).json({ success: false, message: 'User not found' });
+        const stats = await buildXPStats(feed.feed_owner);
+        if (!stats) return res.status(404).json({ success: false });
+        res.json({ success: true, ...stats });
+    } catch (error) {
+        console.error(new Date().toISOString(), '/xp_stats error:', error);
+        res.status(500).json({ success: false });
     }
 });
 

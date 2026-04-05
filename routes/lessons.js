@@ -7,7 +7,7 @@ import dotenv from 'dotenv';
 import { fileURLToPath } from 'url';
 import fs from 'fs';
 import { GenerateFileName } from '../functions/media_handling/generateFileName.js';
-import { Concepts, Feeds, FeedChannels, Followers, KnowledgeGraphs, KnowledgeNodes, LessonConcepts, LessonScores, LessonSections, Posts, UserConceptMastery, UserLessonHistory, UserNodeProgress, Users } from '../models/relationships.js';
+import { Concepts, Feeds, FeedChannels, Followers, KnowledgeGraphs, KnowledgeNodes, LessonConcepts, LessonScores, LessonSections, Posts, UserConceptMastery, UserLessonHistory, UserNodeProgress, UserSubjectXP, Users, XPEvents } from '../models/relationships.js';
 import sequelize from '../databaseSetup.js';
 
 // Lazy import to avoid circular dependency with knowledgeGraph.js
@@ -49,6 +49,35 @@ const grok = new OpenAI({
 });
 const claude = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
 const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
+
+// ============================================================
+// XP helpers
+
+// level = floor(sqrt(total_xp / 25)) + 1
+// Level 1: 0xp, Level 2: 25xp, Level 3: 100xp, Level 5: 400xp, Level 10: 2025xp
+const calcLevel = (totalXp) => Math.floor(Math.sqrt((totalXp || 0) / 25)) + 1;
+
+const awardXP = async (userId, xpAmount, postId, source) => {
+    try {
+        const post = postId ? await Posts.findOne({ where: { post_id: postId }, attributes: ['feed_id'] }) : null;
+        const feedId = post?.feed_id || null;
+        await XPEvents.create({ xp_id: v4(), user_id: userId, feed_id: feedId, post_id: postId || null, source, xp_earned: xpAmount });
+        const user = await Users.findOne({ where: { user_id: userId }, attributes: ['total_xp'] });
+        const newTotal = (user?.total_xp || 0) + xpAmount;
+        await Users.update({ total_xp: newTotal, level: calcLevel(newTotal) }, { where: { user_id: userId } });
+        if (feedId) {
+            const existing = await UserSubjectXP.findOne({ where: { user_id: userId, feed_id: feedId } });
+            if (existing) {
+                await existing.update({ xp: existing.xp + xpAmount, updated_at: new Date() });
+            } else {
+                await UserSubjectXP.create({ id: v4(), user_id: userId, feed_id: feedId, xp: xpAmount });
+            }
+        }
+        return newTotal;
+    } catch (err) {
+        console.error('[awardXP] failed:', err.message);
+    }
+};
 
 // ============================================================
 // Concept mastery helpers
@@ -1946,7 +1975,10 @@ router.post('/assess_answer', authenticateCheck, higherLimiter, async (req, res)
             return res.status(500).json({ success: false, error: 'Failed to parse assessment' });
         }
         await trackUsage(completion, req.session);
-        res.json({ success: true, assessment });
+        const userId = req.session.user_id;
+        const xpEarned = Math.max(1, Math.min(10, Math.round(assessment.score || 1)));
+        if (userId) awardXP(userId, xpEarned, req.body.postId || null, 'written_answer').catch(() => {});
+        res.json({ success: true, assessment, xpEarned });
     } catch (error) {
         console.error(new Date().toISOString(), '/assess_answer error:', error);
         res.status(500).json({ success: false, error: error.message });
@@ -1965,6 +1997,7 @@ router.post('/submit_lesson_score', authenticateCheck, async (req, res) => {
         if (!postId || score === undefined || !total) {
             return res.status(400).json({ success: false, error: 'postId, score, and total are required' });
         }
+        let quizXP = 0;
         // Upsert lesson score
         const existing = await LessonScores.findOne({ where: { post_id: postId, user_id: userId } });
         if (existing) {
@@ -1978,6 +2011,13 @@ router.post('/submit_lesson_score', authenticateCheck, async (req, res) => {
                 total,
                 completed_at: new Date()
             });
+            // Award quiz XP on first completion only: 5 per correct, 1 per wrong
+            if (total > 0) {
+                const correct = score || 0;
+                const wrong = total - correct;
+                quizXP = correct * 5 + wrong * 1;
+                awardXP(userId, quizXP, postId, 'quiz_complete').catch(() => {});
+            }
         }
         // Update concept mastery in background (non-blocking)
         updateConceptMastery(userId, postId, score, total, questionResults).catch(err =>
@@ -2011,7 +2051,7 @@ router.post('/submit_lesson_score', authenticateCheck, async (req, res) => {
             graph_id: linkedNode?.graph_id || null,
             action: 'completed'
         });
-        res.json({ success: true });
+        res.json({ success: true, xpEarned: quizXP });
     } catch (error) {
         console.error(new Date().toISOString(), '/submit_lesson_score error:', error);
         res.status(500).json({ success: false, error: error.message });

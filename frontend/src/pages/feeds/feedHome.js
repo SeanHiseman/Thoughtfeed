@@ -865,6 +865,9 @@ const FeedHome = () => {
                             <Link to={`/${urlPrefix}/${feed_name}/Main`}>
                                 <p className="large-text bold">{feed?.feed_name}</p>
                             </Link>
+                            {!feed?.is_group && feed?.ownerLevel && (
+                                <span className="level-badge" title={`Level ${feed.ownerLevel}`}>Lv.{feed.ownerLevel}</span>
+                            )}
                             {feed?.ownerSiteRole && !feed?.is_group && (
                                 <span className="site-role-badge" title={feed.ownerSiteRole === 'admin' ? 'Admin' : 'Moderator'}>
                                     <FaShieldAlt />
@@ -879,6 +882,11 @@ const FeedHome = () => {
                             )}
                         </div>
                         <p className="small-text faded-text">{feed?.is_group ? 'Subject' : 'User'} | {FormatNumber(feed?.post_count)} {feed?.is_group ? ((feed?.post_count) === 1 ? 'lesson' : 'lessons') : ((feed?.post_count) === 1 ? 'post' : 'posts')}</p>
+                        {!feed?.is_group && (
+                            <Link to={`/progress/${feed?.feed_name}`} className="small-text faded-text">
+                                {(feed?.ownerTotalXP || 0).toLocaleString()} XP · View progress
+                            </Link>
+                        )}
                         <p className="description">{feed?.description}</p>
                         {feed && !isViewingSelf && isAuthenticated && viewer ? (
                             <FollowerChangeButton feed={feed} showName={false} showVertical={true} updateFeeds={updateFeeds} viewerId={viewer?.feed_id} />

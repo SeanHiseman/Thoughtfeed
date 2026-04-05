@@ -43,8 +43,10 @@ const Users = sequelize.define('users', {
     google_id: { type: STRING(255), unique: true, allowNull: true },
     has_onboarded: { type: BOOLEAN, defaultValue: false },
     lesson_settings: { type: DataTypes.JSON, allowNull: true, defaultValue: { difficulty: 'Intermediate', lessonLength: 'Medium', sectionLength: 'Medium', courseLength: 'Medium', includeQuiz: true, includeWritten: true } },
+    level: { type: INTEGER, allowNull: false, defaultValue: 1 },
     bluesky_did: { type: STRING(255), unique: true, allowNull: true },
-    site_role: { type: STRING(10), allowNull: true, defaultValue: null }
+    site_role: { type: STRING(10), allowNull: true, defaultValue: null },
+    total_xp: { type: INTEGER, allowNull: false, defaultValue: 0 }
 }, { tableName: 'users', timestamps: false });
 
 cron.schedule('0 0 * * 0', async () => { //Resets usage count every Sunday night

@@ -13,6 +13,7 @@ import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { MagnifyingGlassIcon } from "@radix-ui/react-icons";
 import SwipeableAside from "../../components/swipeableAside";
 import { ThemeContext } from "../../themeProvider";
+import XPToast from "../../components/xpToast";
 import { Tooltip } from "react-tooltip";
 import { UnreadContext } from "../../components/messages/unreadContext";
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
@@ -668,6 +669,9 @@ const BaseLayout = () => {
                                         <Link to="/saved/Main" className={`channel-link ${location.pathname.startsWith('/saved') ? 'selected' : ''}`}>
                                             Saved
                                         </Link>
+                                        <Link to="/progress" className={`channel-link ${location.pathname.startsWith('/progress') ? 'selected' : ''}`}>
+                                            Progress
+                                        </Link>
                                     </ul>
                                 </nav>
                                 <div className="deep-feeds-container">
@@ -995,6 +999,7 @@ const BaseLayout = () => {
                     <div className={contentClasses}>
                         <Outlet context={{ rightClasses, updateFeeds, closeDrawers, mobileOpen }} />
                     </div>
+                    <XPToast />
                 </main>
             </div>
             <InputModal isOpen={nameModalOpen} onConfirm={nameModalConfirm} onCancel={nameModalCancel} title={pendingDeepFeed ?

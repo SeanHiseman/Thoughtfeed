@@ -202,6 +202,7 @@ const SectionRenderer = ({ sections, lessonTitle, answers, setAnswers, writtenAn
                 setAssessments(prev => ({ ...prev, [sectionIdx]: data.assessment }));
                 setAnswers(prev => ({ ...prev, [sectionIdx]: 'written' }));
                 if (data.assessment.score >= 7) setScore(prev => prev + 1);
+                if (data.xpEarned) window.dispatchEvent(new CustomEvent('xpEarned', { detail: { amount: data.xpEarned } }));
             }
         } catch (err) {
             setAssessments(prev => ({
@@ -945,9 +946,11 @@ const LessonContent = ({ lessonContent, postId, channelId, feedId, initialChatMe
         if (allAnswered && requiredQuizzes > 0 && postId && !scoreSubmittedRef.current) {
             scoreSubmittedRef.current = true;
             const qr = buildQuestionResults(answers, displaySectionsRef.current);
-            api.post('/submit_lesson_score', { postId, score, total: requiredQuizzes, questionResults: qr }).catch(err =>
-                console.error('Failed to submit lesson score:', err)
-            );
+            api.post('/submit_lesson_score', { postId, score, total: requiredQuizzes, questionResults: qr })
+                .then(res => {
+                    if (res.data.xpEarned) window.dispatchEvent(new CustomEvent('xpEarned', { detail: { amount: res.data.xpEarned } }));
+                })
+                .catch(err => console.error('Failed to submit lesson score:', err));
             window.dispatchEvent(new CustomEvent('lessonCompleted', { detail: { post_id: postId } }));
         }
     }, [allAnswered, postId, requiredQuizzes, score, answers]);

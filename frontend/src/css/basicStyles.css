@@ -151,6 +151,129 @@ h1, h2, h3, h4, h5, h6 {
 .tiny-text, .small-text, .medium-text, .large-text, .xl-text {
     margin: clamp(2px, 1vw, 4px);
 }
+/* Level badge — used on feed profile and progress page */
+.level-badge {
+    align-items: center;
+    background-color: var(--color-accent-orange);
+    border-radius: 4px;
+    color: var(--darkest);
+    display: inline-flex;
+    font-size: var(--tiny-text);
+    font-weight: bold;
+    justify-content: center;
+    line-height: 1;
+    padding: 2px 5px;
+}
+
+/* Progress page */
+.progress-page {
+    display: flex;
+    flex-direction: column;
+    gap: var(--large-margin);
+    max-width: 640px;
+    width: 100%;
+}
+.progress-header {
+    border-bottom: 1px solid var(--medium);
+    padding-bottom: var(--medium-margin);
+}
+.progress-level-card {
+    align-items: center;
+    background-color: var(--dark);
+    border-radius: var(--small-margin);
+    display: flex;
+    gap: var(--large-margin);
+    padding: var(--large-margin);
+}
+.progress-level-badge.large {
+    align-items: center;
+    background-color: var(--color-accent-orange);
+    border-radius: 8px;
+    color: var(--darkest);
+    display: flex;
+    flex-shrink: 0;
+    height: 56px;
+    justify-content: center;
+    width: 56px;
+}
+.progress-level-number {
+    font-size: var(--medium-text);
+    font-weight: bold;
+}
+.progress-level-info {
+    display: flex;
+    flex-direction: column;
+    gap: var(--small-margin);
+    flex: 1;
+}
+.progress-xp-bar-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+.progress-xp-bar {
+    background-color: var(--medium);
+    border-radius: 4px;
+    height: 8px;
+    overflow: hidden;
+    width: 100%;
+}
+.progress-xp-fill {
+    background-color: var(--color-accent-orange);
+    border-radius: 4px;
+    height: 100%;
+}
+.progress-subjects h3 {
+    margin-bottom: var(--medium-margin);
+}
+.progress-subject-list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--small-margin);
+}
+.progress-subject-row {
+    align-items: center;
+    background-color: var(--dark);
+    border-radius: var(--small-margin);
+    display: flex;
+    justify-content: space-between;
+    padding: var(--medium-margin);
+}
+.progress-subject-meta {
+    align-items: center;
+    display: flex;
+    gap: var(--medium-margin);
+}
+.progress-subject-photo {
+    border-radius: 4px;
+    height: 32px;
+    object-fit: cover;
+    width: 32px;
+}
+.progress-subject-xp {
+    flex-shrink: 0;
+}
+
+/* XP toast notifications */
+.xp-toast-container {
+    bottom: var(--large-margin);
+    display: flex;
+    flex-direction: column;
+    gap: var(--small-margin);
+    pointer-events: none;
+    position: fixed;
+    right: var(--large-margin);
+    z-index: 9999;
+}
+.xp-toast {
+    background-color: var(--color-accent-orange);
+    border-radius: var(--small-margin);
+    color: var(--darkest);
+    font-size: var(--small-text);
+    font-weight: bold;
+    padding: var(--small-margin) var(--medium-margin);
+}
+
 @keyframes spin {
   from { transform: rotate(0deg); }
   to { transform: rotate(360deg); }

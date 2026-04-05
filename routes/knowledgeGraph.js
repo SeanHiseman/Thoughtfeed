@@ -233,7 +233,7 @@ router.get('/knowledge/lessons_queue', authenticateCheck, async (req, res) => {
         }
         const subjectMap = {};
         for (const s of subjects) subjectMap[s.feed_id] = s;
-        console.log(`[lessons_queue] ${subjects.length} followed subjects:`, subjects.map(s => `${s.feed_name} (category=${s.category || 'none'})`));
+        // console.log(`[lessons_queue] ${subjects.length} followed subjects:`, subjects.map(s => `${s.feed_name} (category=${s.category || 'none'})`));
         // 2. Get all graphs for followed subjects
         const subjectFeedIds = subjects.map(s => s.feed_id);
         const graphs = await KnowledgeGraphs.findAll({
@@ -344,7 +344,7 @@ router.get('/knowledge/lessons_queue', authenticateCheck, async (req, res) => {
                 where: { user_id: userId, widget_type: 'standalone_quiz', status: 'pending' },
                 raw: true
             });
-            console.log(`[lessons_queue] existing standalone_quiz widgets: ${existingWidgets.length}`);
+            // console.log(`[lessons_queue] existing standalone_quiz widgets: ${existingWidgets.length}`);
             if (existingWidgets.length > 0) {
                 // Use existing pending widgets
                 for (const w of existingWidgets) {
@@ -489,7 +489,7 @@ router.get('/knowledge/lessons_queue', authenticateCheck, async (req, res) => {
             try {
                 const catSubjects = subjects.filter(s => s.category === category);
                 if (!catSubjects.length) continue;
-                console.log(`[lessons_queue] ${category} subjects: ${catSubjects.length}`);
+                // console.log(`[lessons_queue] ${category} subjects: ${catSubjects.length}`);
                 const catFeedIds = catSubjects.map(s => s.feed_id);
                 const existingWidgets = await FeedWidgets.findAll({
                     where: { user_id: userId, widget_type: config.widgetType, feed_id: { [Op.in]: catFeedIds }, status: 'pending' },
@@ -506,7 +506,7 @@ router.get('/knowledge/lessons_queue', authenticateCheck, async (req, res) => {
                         where: { widget_type: config.widgetType, category, is_active: true },
                         raw: true
                     });
-                    console.log(`[lessons_queue] ${config.widgetType} templates found: ${templates.length}`);
+                    // console.log(`[lessons_queue] ${config.widgetType} templates found: ${templates.length}`);
                     if (!templates.length) continue;
                     const newWidgets = [];
                     for (const subject of catSubjects) {
@@ -548,7 +548,7 @@ router.get('/knowledge/lessons_queue', authenticateCheck, async (req, res) => {
         }
 
         // 9. Interleave widgets into the lesson feed
-        console.log(`[lessons_queue] total widgets: ${widgets.length} (by type: ${[...new Set(widgets.map(w => w.widget_type))].map(t => `${t}=${widgets.filter(w => w.widget_type === t).length}`).join(', ') || 'none'})`);
+        // console.log(`[lessons_queue] total widgets: ${widgets.length} (by type: ${[...new Set(widgets.map(w => w.widget_type))].map(t => `${t}=${widgets.filter(w => w.widget_type === t).length}`).join(', ') || 'none'})`);
         // Insert a widget after every 2 lessons
         const feedItems = [];
         let widgetIdx = 0;

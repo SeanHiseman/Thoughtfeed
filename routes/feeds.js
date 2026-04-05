@@ -913,11 +913,15 @@ router.get('/feed/:feedName', standardLimiter, async (req, res) => {
                 });
             }
         }
-        // Get the feed owner's site role for display
+        // Get the feed owner's site role and level for display
         let ownerSiteRole = null;
+        let ownerLevel = null;
+        let ownerTotalXP = 0;
         if (feed.feed_owner) {
-            const ownerUser = await Users.findByPk(feed.feed_owner, { attributes: ['site_role'] });
+            const ownerUser = await Users.findByPk(feed.feed_owner, { attributes: ['level', 'site_role', 'total_xp'] });
             ownerSiteRole = ownerUser?.site_role || null;
+            ownerLevel = ownerUser?.level || 1;
+            ownerTotalXP = ownerUser?.total_xp || 0;
         }
         const feedResult = {
             ...feed.toJSON(),
@@ -926,7 +930,9 @@ router.get('/feed/:feedName', standardLimiter, async (req, res) => {
             isOwner: (userId === feed.feed_owner),
             isConnected,
             isFollower,
+            ownerLevel,
             ownerSiteRole,
+            ownerTotalXP,
         };
         if (!feed.is_group) {
             feedResult.connectRequest = connectRequest; 

@@ -6,6 +6,7 @@ import { Chats, ConnectRequests, Connections, FeedChats, Messages } from "./mess
 import { Feedback, Users } from "./users.js";
 import { FeedWidgets, WidgetResults } from "./feedWidgets.js";
 import { LearningInsights, LessonConversations } from "./lessons.js";
+import { UserSubjectXP, XPEvents } from "./xp.js";
 import { WidgetTemplates } from "./widgetTemplates.js";
 
 Users.hasMany(Feeds, { foreignKey: 'feed_owner' });
@@ -179,6 +180,17 @@ WidgetResults.belongsTo(Concepts, { foreignKey: 'concept_id', as: 'concept' });
 FeedWidgets.belongsTo(WidgetTemplates, { foreignKey: 'template_id', as: 'template' });
 WidgetTemplates.hasMany(FeedWidgets, { foreignKey: 'template_id', as: 'widgets' });
 
+// XP associations
+Users.hasMany(XPEvents, { foreignKey: 'user_id', as: 'xpEvents', onDelete: 'CASCADE' });
+XPEvents.belongsTo(Users, { foreignKey: 'user_id' });
+XPEvents.belongsTo(Feeds, { foreignKey: 'feed_id', as: 'subject' });
+XPEvents.belongsTo(Posts, { foreignKey: 'post_id', as: 'post' });
+
+Users.hasMany(UserSubjectXP, { foreignKey: 'user_id', as: 'subjectXP', onDelete: 'CASCADE' });
+UserSubjectXP.belongsTo(Users, { foreignKey: 'user_id' });
+UserSubjectXP.belongsTo(Feeds, { foreignKey: 'feed_id', as: 'subject' });
+Feeds.hasMany(UserSubjectXP, { foreignKey: 'feed_id', as: 'userXP', onDelete: 'CASCADE' });
+
 export {
     Chats,
     Concepts,
@@ -215,7 +227,9 @@ export {
     UserLessonHistory,
     UserNodeProgress,
     Users,
+    UserSubjectXP,
     ViewedPosts,
     WidgetResults,
-    WidgetTemplates
+    WidgetTemplates,
+    XPEvents
 }
