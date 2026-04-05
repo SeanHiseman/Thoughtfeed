@@ -943,10 +943,7 @@ const BaseLayout = () => {
                                                 */}
                                                 <div className="learn-setting-row learn-setting-divider">
                                                     <label>
-                                                        Add to subject
-                                                        <span className="learn-setting-info" title="When turned off, lessons are saved privately to your personal feed. Lessons created from attached materials are always private.">
-                                                            <FaInfoCircle />
-                                                        </span>
+                                                        Public
                                                     </label>
                                                     <button
                                                         type="button"
