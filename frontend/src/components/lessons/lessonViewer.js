@@ -1215,6 +1215,12 @@ const LessonContent = ({ lessonContent, postId, channelId, feedId, initialChatMe
                 questionResults: qr
             });
             window.dispatchEvent(new CustomEvent('lessonInteraction', { detail: { post_id: postId, action: 'completePart' } }));
+            const hasNextPart = partNumber < lessonContent.part_count;
+            if (hasNextPart) {
+                window.dispatchEvent(new CustomEvent('lessonPartCompleted', {
+                    detail: { post_id: postId, completed_part: partNumber, next_part: nextPart, total_parts: lessonContent.part_count }
+                }));
+            }
         } catch (err) {
             console.error('Failed to update progress:', err);
         }

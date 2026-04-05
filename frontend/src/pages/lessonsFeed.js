@@ -65,13 +65,33 @@ const LessonsFeed = () => {
             const res = await api.post('/knowledge/generate_more');
             const nodes = res.data?.nodes || [];
             if (!nodes.length) { setNoMoreNodes(true); return; }
-            await Promise.all(nodes.map(n =>
-                api.post('/generate_lesson', { graphNodeId: n.node_id, graphId: n.graph_id, prompt: n.title, addToSubject: true })
-                    .catch(() => {})
-            ));
-            localStorage.removeItem('lessonsFeedItems');
+            const n = nodes[0];
+            const lessonRes = await api.post('/generate_lesson', {
+                graphNodeId: n.node_id, graphId: n.graph_id, prompt: n.title, addToSubject: true
+            }).catch(() => null);
+            if (lessonRes?.data?.post_id) {
+                const d = lessonRes.data;
+                const newItem = {
+                    feed_item_type: 'lesson',
+                    is_lesson: true,
+                    post_id: d.post_id,
+                    title: d.title,
+                    feed_id: d.feed_id,
+                    feed_name: d.feed_name,
+                    feed_photo: d.feed_photo || null,
+                    channel_id: d.channel_id,
+                    channel_name: d.channel_name,
+                    is_subject: d.is_subject,
+                    poster_id: d.poster_id || null,
+                };
+                queryClient.setQueryData(['lessonsFeed'], (old) => {
+                    const current = Array.isArray(old) ? old : [];
+                    const updated = [...current, newItem];
+                    localStorage.setItem('lessonsFeedItems', JSON.stringify(updated));
+                    return updated;
+                });
+            }
             generateMoreTriggeredRef.current = false;
-            queryClient.invalidateQueries({ queryKey: ['lessonsFeed'] });
         } catch {
             generateMoreTriggeredRef.current = false;
         } finally {
@@ -112,6 +132,35 @@ const LessonsFeed = () => {
         window.addEventListener('lessonCompleted', handleCompleted);
         return () => window.removeEventListener('lessonCompleted', handleCompleted);
     }, []);
+
+    // When a course part is completed, move the lesson to the bottom of the feed with updated progress
+    useEffect(() => {
+        const handlePartCompleted = (e) => {
+            const { post_id, next_part, total_parts } = e.detail || {};
+            if (!post_id || !next_part) return;
+            queryClient.setQueryData(['lessonsFeed'], (old) => {
+                if (!Array.isArray(old)) return old;
+                const idx = old.findIndex(i => i.post_id === post_id);
+                if (idx === -1) return old;
+                const item = old[idx];
+                const updatedItem = {
+                    ...item,
+                    course_progress: {
+                        ...(item.course_progress || {}),
+                        current_part: next_part,
+                        total_parts,
+                        completed_parts: [...(item.course_progress?.completed_parts || []), next_part - 1],
+                        is_completed: false,
+                    }
+                };
+                const updated = [...old.slice(0, idx), ...old.slice(idx + 1), updatedItem];
+                localStorage.setItem('lessonsFeedItems', JSON.stringify(updated));
+                return updated;
+            });
+        };
+        window.addEventListener('lessonPartCompleted', handlePartCompleted);
+        return () => window.removeEventListener('lessonPartCompleted', handlePartCompleted);
+    }, [queryClient]);
 
     // Batch sync dismissed lessons and widgets on unmount or page close
     useEffect(() => {
