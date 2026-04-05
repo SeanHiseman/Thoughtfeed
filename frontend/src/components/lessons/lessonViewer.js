@@ -2,7 +2,7 @@ import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'r
 import ReactDOM from 'react-dom';
 import { Link, useNavigate } from 'react-router-dom';
 import { AuthContext } from '../authContext';
-import { FaArrowRight, FaCheck, FaComments, FaDownload, FaLayerGroup, FaLock, FaPause, FaPlay, FaRedo, FaTimes, FaTrophy, FaVolumeUp } from 'react-icons/fa';
+import { FaArrowRight, FaCheck, FaComments, FaDownload, FaLayerGroup, FaLock, FaPause, FaPlay, FaRedo, FaTimes, FaVolumeUp } from 'react-icons/fa';
 import LessonChat from './lessonChat';
 import { BarChart, Bar, LineChart, Line, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip, Legend, Label, ResponsiveContainer } from 'recharts';
 import { MathText, RichText } from '../mathText';
@@ -837,7 +837,7 @@ const FlashcardsModal = ({ postId, user, onClose, initialFlashcards }) => {
     return ReactDOM.createPortal(modal, document.body);
 };
 
-const LessonContent = ({ lessonContent, postId, channelId, feedId, initialChatMessages, nextLessons: nextLessonsProp, courseProgress: initialCourseProgress }) => {
+const LessonContent = ({ lessonContent, postId, channelId, feedId, initialChatMessages, nextLessons: nextLessonsProp }) => {
     const { user, viewer } = useContext(AuthContext) || {};
     const navigate = useNavigate();
     const [generatingNode, setGeneratingNode] = useState(null);
@@ -929,104 +929,11 @@ const LessonContent = ({ lessonContent, postId, channelId, feedId, initialChatMe
         }
     };
 
-    // Course state
-    const isCourse = lessonContent?.is_course === true;
-    const [currentPart, setCurrentPart] = useState(initialCourseProgress?.current_part || 1);
-    const [completedParts, setCompletedParts] = useState(initialCourseProgress?.completed_parts || []);
-    const [partScores, setPartScores] = useState(initialCourseProgress?.part_scores || {});
-    const [parts, setParts] = useState(lessonContent?.parts || {});
-    const [finalTest, setFinalTest] = useState(lessonContent?.final_test || null);
-    const [finalTestScore, setFinalTestScore] = useState(initialCourseProgress?.final_test_score || null);
-    const [isCompleted, setIsCompleted] = useState(initialCourseProgress?.is_completed || false);
-    const [loadingPart, setLoadingPart] = useState(false);
-    const [viewingFinalTest, setViewingFinalTest] = useState(false);
-    const [progressLoaded, setProgressLoaded] = useState(!isCourse);
-    const partTopRef = useRef(null);
-
-
-    // Load course progress on mount, then load the current part if needed
-    useEffect(() => {
-        if (!isCourse || !postId) {
-            return;
-        }
-        // Always fetch fresh progress from server to avoid stale cached state
-        const loadProgress = async () => {
-            try {
-                const { data } = await api.get(`/course_progress/${postId}`);
-                if (data.success && data.progress) {
-                    const savedPart = data.progress.current_part || 1;
-                    setCurrentPart(savedPart);
-                    setCompletedParts(data.progress.completed_parts || []);
-                    setPartScores(data.progress.part_scores || {});
-                    setFinalTestScore(data.progress.final_test_score || null);
-                    setIsCompleted(data.progress.is_completed || false);
-                }
-            } catch (err) {
-                console.error('Failed to load course progress:', err);
-            } finally {
-                setProgressLoaded(true);
-            }
-        };
-        loadProgress();
-    }, [isCourse, postId]);
-
-    // Sync parts from lessonContent prop
-    useEffect(() => {
-        if (lessonContent?.parts) setParts(lessonContent.parts);
-        if (lessonContent?.final_test) setFinalTest(lessonContent.final_test);
-    }, [lessonContent]);
-
     // For flat lessons — use state so interactive HTML can be patched in
     const [sections, setSections] = useState(lessonContent?.sections || []);
     useEffect(() => {
         if (lessonContent?.sections) setSections(lessonContent.sections);
     }, [lessonContent]);
-
-    // Track streaming state — poll for remaining parts when course is still generating
-    const [streaming, setStreaming] = useState(lessonContent?._streaming === true);
-    const [finalTestPending, setFinalTestPending] = useState(lessonContent?._final_test_pending === true);
-
-    useEffect(() => {
-        if (!streaming || !postId) return;
-        const interval = setInterval(async () => {
-            try {
-                const { data } = await api.get(`/lesson_content/${postId}`);
-                if (data.success && data.lesson_content) {
-                    const lc = data.lesson_content;
-                    if (lc.parts) setParts(lc.parts);
-                    if (!lc._streaming) {
-                        setStreaming(false);
-                        if (lc._final_test_pending) setFinalTestPending(true);
-                        clearInterval(interval);
-                    }
-                }
-            } catch (err) {
-                console.error('[LessonContent] Polling error:', err);
-            }
-        }, 2000);
-        return () => clearInterval(interval);
-    }, [streaming, postId]);
-
-    // Poll for final test after streaming ends
-    useEffect(() => {
-        if (!finalTestPending || !postId) return;
-        const interval = setInterval(async () => {
-            try {
-                const { data } = await api.get(`/lesson_content/${postId}`);
-                if (data.success && data.lesson_content) {
-                    const lc = data.lesson_content;
-                    if (lc.final_test) setFinalTest(lc.final_test);
-                    if (!lc._final_test_pending) {
-                        setFinalTestPending(false);
-                        clearInterval(interval);
-                    }
-                }
-            } catch (err) {
-                console.error('[LessonContent] Final test poll error:', err);
-            }
-        }, 2000);
-        return () => clearInterval(interval);
-    }, [finalTestPending, postId]);
 
     // Poll while interactive or diagram sections are still being built in the background
     const [interactivePending, setInteractivePending] = useState(lessonContent?._interactive_pending === true);
@@ -1039,7 +946,6 @@ const LessonContent = ({ lessonContent, postId, channelId, feedId, initialChatMe
                 if (data.success && data.lesson_content) {
                     const lc = data.lesson_content;
                     if (lc.sections) setSections(lc.sections);
-                    if (lc.parts) setParts(lc.parts);
                     if (!lc._interactive_pending) setInteractivePending(false);
                     if (!lc._diagram_pending) setDiagramPending(false);
                     if (!lc._interactive_pending && !lc._diagram_pending) clearInterval(interval);
@@ -1055,16 +961,17 @@ const LessonContent = ({ lessonContent, postId, channelId, feedId, initialChatMe
     const allAnswered = requiredQuizzes === 0 || requiredAnswered === requiredQuizzes;
     const scoreSubmittedRef = useRef(false);
 
-    // Submit flat lesson score when all quizzes are answered
+    // Submit lesson score when all quizzes are answered
     useEffect(() => {
-        if (!isCourse && allAnswered && requiredQuizzes > 0 && postId && !scoreSubmittedRef.current) {
+        if (allAnswered && requiredQuizzes > 0 && postId && !scoreSubmittedRef.current) {
             scoreSubmittedRef.current = true;
             const qr = buildQuestionResults(answers, displaySectionsRef.current);
             api.post('/submit_lesson_score', { postId, score, total: requiredQuizzes, questionResults: qr }).catch(err =>
                 console.error('Failed to submit lesson score:', err)
             );
+            window.dispatchEvent(new CustomEvent('lessonCompleted', { detail: { post_id: postId } }));
         }
-    }, [allAnswered, isCourse, postId, requiredQuizzes, score, answers]);
+    }, [allAnswered, postId, requiredQuizzes, score, answers]);
 
     const handleRedo = () => {
         setAnswers({});
@@ -1115,85 +1022,14 @@ const LessonContent = ({ lessonContent, postId, channelId, feedId, initialChatMe
         setGeneratingNode(null);
     };
 
-    // Course functions
-    const loadPart = (partNumber) => {
-        return parts[String(partNumber)] || null;
-    };
-
-    const navigateToPart = (partNumber) => {
-        setViewingFinalTest(false);
-        setAnswers({});
-        setWrittenAnswers({});
-        setAssessments({});
-        setScore(0);
-        setCurrentPart(partNumber);
-        partTopRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    };
-
-    const navigateToFinalTest = () => {
-        setAnswers({});
-        setWrittenAnswers({});
-        setAssessments({});
-        setScore(0);
-        setViewingFinalTest(true);
-        partTopRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    };
-
-    const completePart = async (partNumber, partScore, partTotal) => {
-        const newCompleted = [...completedParts];
-        if (!newCompleted.includes(partNumber)) newCompleted.push(partNumber);
-        setCompletedParts(newCompleted);
-
-        const newScores = { ...partScores, [String(partNumber)]: { score: partScore, total: partTotal } };
-        setPartScores(newScores);
-
-        const qr = buildQuestionResults(answers, displaySectionsRef.current);
-        const nextPart = partNumber < lessonContent.part_count ? partNumber + 1 : partNumber;
-        try {
-            await api.post('/update_course_progress', {
-                postId,
-                currentPart: nextPart,
-                completedPart: partNumber,
-                partScore: { score: partScore, total: partTotal },
-                questionResults: qr
-            });
-            window.dispatchEvent(new CustomEvent('lessonInteraction', { detail: { post_id: postId, action: 'completePart' } }));
-            const hasNextPart = partNumber < lessonContent.part_count;
-            if (hasNextPart) {
-                window.dispatchEvent(new CustomEvent('lessonPartCompleted', {
-                    detail: { post_id: postId, completed_part: partNumber, next_part: nextPart, total_parts: lessonContent.part_count }
-                }));
-            }
-        } catch (err) {
-            console.error('Failed to update progress:', err);
-        }
-    };
-
-    const submitFinalTest = async (testScore, testTotal) => {
-        setFinalTestScore({ score: testScore, total: testTotal });
-        setIsCompleted(true);
-        const qr = buildQuestionResults(answers, displaySectionsRef.current);
-        try {
-            await api.post('/submit_final_test', { postId, score: testScore, total: testTotal, questionResults: qr });
-            window.dispatchEvent(new CustomEvent('lessonInteraction', { detail: { post_id: postId, action: 'submitFinalTest' } }));
-            window.dispatchEvent(new CustomEvent('lessonCompleted', { detail: { post_id: postId } }));
-        } catch (err) {
-            console.error('Failed to submit final test:', err);
-        }
-    };
-
     if (!lessonContent) {
         return <p className="small-text faded-text">No lesson content available.</p>;
     }
 
-    // ========================
-    // FLAT LESSON (backward compatible)
-    // ========================
-    if (!isCourse) {
-        if (!sections.length) {
-            return <p className="small-text faded-text">No lesson content available.</p>;
-        }
-        return (
+    if (!sections.length) {
+        return <p className="small-text faded-text">No lesson content available.</p>;
+    }
+    return (
             <div className="lesson-container">
                 <div className="lesson-progress-bar">
                     <div className="lesson-progress-fill" style={{ width: `${requiredQuizzes > 0 ? (requiredAnswered / requiredQuizzes) * 100 : 0}%` }} />
@@ -1343,346 +1179,6 @@ const LessonContent = ({ lessonContent, postId, channelId, feedId, initialChatMe
                 )}
             </div>
         );
-    }
-
-    // ========================
-    // COURSE VIEW
-    // ========================
-    if (!progressLoaded) {
-        return (
-            <div className="lesson-container">
-                <div className="course-loading">
-                    <p className="faded-text">Loading course...</p>
-                </div>
-            </div>
-        );
-    }
-
-    const partCount = lessonContent.part_count || 0;
-    const outline = lessonContent.outline || [];
-    const allPartsCompleted = completedParts.length >= partCount;
-    const currentPartData = viewingFinalTest ? null : parts[String(currentPart)];
-    const currentSections = viewingFinalTest ? (finalTest?.sections || []) : (currentPartData?.sections || []);
-    const currentRequiredQuizzes = currentSections.filter(s => s.type === 'quiz').length;
-    const currentRequiredAnswered = currentSections.reduce((count, s, idx) => count + (s.type === 'quiz' && answers[idx] !== undefined ? 1 : 0), 0);
-
-    const currentAllAnswered = currentRequiredQuizzes === 0 || currentRequiredAnswered === currentRequiredQuizzes;
-
-    // Overall progress
-    const overallProgress = partCount > 0 ? (completedParts.length / (partCount + 1)) * 100 : 0; // +1 for final test
-
-    return (
-        <div className="lesson-container" ref={partTopRef}>
-            {/* Course progress bar */}
-            <div className="lesson-progress-bar">
-                <div className="lesson-progress-fill" style={{ width: `${isCompleted ? 100 : overallProgress}%` }} />
-            </div>
-
-            <h1 className="lesson-title">{lessonContent.title}</h1>
-            <div className="lesson-toolbar">
-                <button className={`lesson-toolbar-btn${showAudio ? ' active' : ''}`} onClick={() => setShowAudio(a => !a)}>
-                    <FaVolumeUp />
-                    <span>Audio</span>
-                </button>
-                <button className="lesson-toolbar-btn" onClick={() => setShowFlashcards(true)}>
-                    <FaLayerGroup />
-                    <span>Flashcards</span>
-                </button>
-            </div>
-            {showFlashcards && <FlashcardsModal postId={postId} user={user} onClose={() => setShowFlashcards(false)} initialFlashcards={lessonContent?.flashcards} />}
-
-            {/* Course navigator */}
-            <div className="course-navigator">
-                {outline.map((item) => {
-                    const isComplete = completedParts.includes(item.part_number);
-                    const isCurrent = !viewingFinalTest && currentPart === item.part_number;
-                    const isAvailable = !!parts[String(item.part_number)];
-                    let btnClass = 'course-part-btn';
-                    if (isComplete) btnClass += ' completed';
-                    if (isCurrent) btnClass += ' current';
-                    if (!isAvailable && streaming) btnClass += ' creating';
-                    return (
-                        <button
-                            key={item.part_number}
-                            className={btnClass}
-                            onClick={() => isAvailable && navigateToPart(item.part_number)}
-                            disabled={!isAvailable && streaming}
-                            title={!isAvailable && streaming ? `${item.title} (creating...)` : item.title}
-                        >
-                            {isComplete ? <FaCheck className="course-part-check" /> : null}
-                            <span>{item.part_number}</span>
-                        </button>
-                    );
-                })}
-                <button
-                    className={`course-part-btn final-test-btn ${viewingFinalTest ? 'current' : ''} ${isCompleted ? 'completed' : ''} ${!allPartsCompleted || (finalTestPending && !finalTest) ? 'locked' : ''}`}
-                    onClick={() => allPartsCompleted && navigateToFinalTest()}
-                    disabled={!allPartsCompleted || !finalTest}
-                    title={!allPartsCompleted ? 'Complete all parts to unlock' : finalTestPending && !finalTest ? 'Creating final test...' : !finalTest ? 'Final test unavailable' : 'Final Test'}
-                >
-                    {isCompleted ? <FaTrophy className="course-part-check" /> : !allPartsCompleted ? <FaLock className="course-part-lock" /> : null}
-                    <span>Final</span>
-                </button>
-            </div>
-
-            {/* Streaming indicator */}
-            {streaming && (
-                <div className="course-streaming-banner">
-                    <div className="course-streaming-dot" />
-                    <span>Creating remaining parts...</span>
-                </div>
-            )}
-
-            {/* Loading state */}
-            {loadingPart && (
-                <div className="course-loading">
-                    <div className="course-loading-spinner" />
-                    <p className="faded-text">{viewingFinalTest ? 'Creating final test...' : `Creating Part ${currentPart}...`}</p>
-                </div>
-            )}
-
-            {/* Course complete card */}
-            {isCompleted && (viewingFinalTest || !currentPartData) && !loadingPart && !streaming && (
-                <div className="lesson-complete">
-                    <div className="course-complete-card">
-                        <FaTrophy className="course-complete-trophy" />
-                        <h2>Lesson Complete</h2>
-                        <div className="course-score-breakdown">
-                            {outline.map((item) => {
-                                const ps = partScores[String(item.part_number)];
-                                return (
-                                    <div key={item.part_number} className="course-score-row">
-                                        <span className="course-score-label">Part {item.part_number}: {item.title}</span>
-                                        <span className="course-score-value">{ps ? `${ps.score}/${ps.total}` : '-'}</span>
-                                    </div>
-                                );
-                            })}
-                            <div className="course-score-row course-score-final">
-                                <span className="course-score-label">Final Test</span>
-                                <span className="course-score-value">{finalTestScore ? `${finalTestScore.score}/${finalTestScore.total}` : '-'}</span>
-                            </div>
-                        </div>
-                        <div className="lesson-complete-actions">
-                            <button className="lesson-action-button review" onClick={() => {
-                                setIsCompleted(false);
-                                setFinalTestScore(null);
-                                navigateToFinalTest();
-                            }}>
-                                <FaRedo />
-                                <span>Redo final test</span>
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            )}
-
-            {/* Final test unavailable */}
-            {!loadingPart && viewingFinalTest && !finalTest && (
-                <div className="course-loading">
-                    <p className="faded-text">{(streaming || finalTestPending) ? 'Creating final test...' : 'Final test unavailable.'}</p>
-                </div>
-            )}
-
-            {/* Part content */}
-            {!loadingPart && viewingFinalTest && finalTest && (
-                <>
-                    <div className="final-test-banner">Final Test</div>
-                    <SectionRenderer
-                        sections={finalTest.sections || []}
-                        lessonTitle={lessonContent.title}
-                        answers={answers} setAnswers={setAnswers}
-                        writtenAnswers={writtenAnswers} setWrittenAnswers={setWrittenAnswers}
-                        assessments={assessments} setAssessments={setAssessments}
-                        assessing={assessing} setAssessing={setAssessing}
-                        score={score} setScore={setScore}
-                        user={user}
-                        displaySectionsRef={displaySectionsRef}
-                    />
-                    {currentAllAnswered && !isCompleted && (
-                        <div className="lesson-complete">
-                            <div className="lesson-complete-card">
-                                <div className="lesson-complete-score-ring">
-                                    <span className="lesson-complete-score-number">{score}</span>
-                                    <span className="lesson-complete-score-divider">/</span>
-                                    <span className="lesson-complete-score-total">{currentRequiredQuizzes}</span>
-                                </div>
-                                <h2>Final Test Complete</h2>
-                                <p className="faded-text">
-                                    {score === currentRequiredQuizzes ? 'Perfect score!' :
-                                     score >= currentRequiredQuizzes * 0.7 ? 'Great job!' :
-                                     'Keep studying!'}
-                                </p>
-                                <div className="lesson-complete-actions">
-                                    <button className="lesson-action-button review" onClick={() => submitFinalTest(score, currentRequiredQuizzes)}>
-                                        <FaTrophy />
-                                        <span>Complete lesson</span>
-                                    </button>
-                                </div>
-                                {isKnowledgeGraph && nextLessons.length > 0 && (
-                                    <div className="lesson-next-options">
-                                        <h3>Continue learning</h3>
-                                        <div className="lesson-next-list">
-                                            {nextLessons.map(lesson => {
-                                                const isGenerating = generatingNode === lesson.node_id || lesson.is_generating;
-                                                const hasLesson = !!lesson.post_id;
-                                                return (
-                                                    <button
-                                                        key={lesson.node_id}
-                                                        className={`lesson-next-item${!hasLesson ? ' lesson-next-generate' : ''}`}
-                                                        disabled={isGenerating}
-                                                        onClick={() => hasLesson ? navigate(lesson.url) : handleGenerateLesson(lesson)}
-                                                    >
-                                                        <div className="lesson-next-info">
-                                                            <span className="lesson-next-title">{lesson.title}</span>
-                                                            {lesson.description && (
-                                                                <span className="lesson-next-desc">{lesson.description}</span>
-                                                            )}
-                                                        </div>
-                                                        {isGenerating
-                                                            ? <span className="lesson-next-generating">Creating lesson...</span>
-                                                            : hasLesson
-                                                                ? <FaArrowRight className="lesson-next-arrow" />
-                                                                : <span className="lesson-next-badge">Get lesson</span>
-                                                        }
-                                                    </button>
-                                                );
-                                            })}
-                                        </div>
-                                    </div>
-                                )}
-                            </div>
-                        </div>
-                    )}
-                </>
-            )}
-            {!loadingPart && !viewingFinalTest && currentPartData && !(isCompleted) && (
-                <>
-                    <div className="course-part-header">
-                        <h2 className="course-part-header-title">{currentPartData.title}</h2>
-                    </div>
-                    {showAudio && <AudioPlayer key={`audio-p${currentPart}`} postId={postId} partKey={String(currentPart)} user={user} existingAudioUrl={currentPartData?.audio_url || lessonContent?.audio_url} existingTranscript={currentPartData?.audio_transcript || lessonContent?.audio_transcript} autoGenerated={!!lessonContent?.audio_auto_generated} isLegacyWhole={!currentPartData?.audio_url && !!lessonContent?.audio_url} />}
-                    <SectionRenderer
-                        sections={currentSections}
-                        lessonTitle={lessonContent.title}
-                        answers={answers} setAnswers={setAnswers}
-                        writtenAnswers={writtenAnswers} setWrittenAnswers={setWrittenAnswers}
-                        assessments={assessments} setAssessments={setAssessments}
-                        assessing={assessing} setAssessing={setAssessing}
-                        score={score} setScore={setScore}
-                        user={user}
-                        displaySectionsRef={displaySectionsRef}
-                    />
-                    {currentAllAnswered && currentRequiredQuizzes > 0 && (
-                        <div className="lesson-complete">
-                            <div className="lesson-complete-card">
-                                <div className="lesson-complete-score-ring">
-                                    <span className="lesson-complete-score-number">{score}</span>
-                                    <span className="lesson-complete-score-divider">/</span>
-                                    <span className="lesson-complete-score-total">{currentRequiredQuizzes}</span>
-                                </div>
-                                <h2>Part {currentPart} complete</h2>
-                                <div className="lesson-complete-actions">
-                                    {currentPart < partCount ? (
-                                        <button className="lesson-action-button review" onClick={async () => {
-                                            await completePart(currentPart, score, currentRequiredQuizzes);
-                                            navigateToPart(currentPart + 1);
-                                        }}>
-                                            <span>Next Part</span>
-                                        </button>
-                                    ) : (
-                                        <button className="lesson-action-button review" onClick={async () => {
-                                            await completePart(currentPart, score, currentRequiredQuizzes);
-                                            navigateToFinalTest();
-                                        }}>
-                                            <FaTrophy />
-                                            <span>Take Final Test</span>
-                                        </button>
-                                    )}
-                                </div>
-                            </div>
-                        </div>
-                    )}
-                </>
-            )}
-            {/* Reviewing a completed part — only show if user hasn't started re-answering */}
-            {!loadingPart && !viewingFinalTest && currentPartData && completedParts.includes(currentPart) && !isCompleted && !currentAllAnswered && Object.keys(answers).length === 0 && (
-                <div style={{ textAlign: 'center', padding: '12px 0' }}>
-                    <p className="small-text faded-text">You have already completed this part.</p>
-                </div>
-            )}
-            {/* Reviewing parts after course is complete */}
-            {!loadingPart && !viewingFinalTest && currentPartData && isCompleted && (
-                <>
-                    <div className="course-part-header">
-                        <h2 className="course-part-header-title">{currentPartData.title}</h2>
-                    </div>
-                    {showAudio && <AudioPlayer key={`audio-p${currentPart}`} postId={postId} partKey={String(currentPart)} user={user} existingAudioUrl={currentPartData?.audio_url || lessonContent?.audio_url} existingTranscript={currentPartData?.audio_transcript || lessonContent?.audio_transcript} autoGenerated={!!lessonContent?.audio_auto_generated} isLegacyWhole={!currentPartData?.audio_url && !!lessonContent?.audio_url} />}
-                    <SectionRenderer
-                        sections={currentSections}
-                        lessonTitle={lessonContent.title}
-                        answers={answers} setAnswers={setAnswers}
-                        writtenAnswers={writtenAnswers} setWrittenAnswers={setWrittenAnswers}
-                        assessments={assessments} setAssessments={setAssessments}
-                        assessing={assessing} setAssessing={setAssessing}
-                        score={score} setScore={setScore}
-                        user={user}
-                        displaySectionsRef={displaySectionsRef}
-                    />
-                    {currentAllAnswered && currentRequiredQuizzes > 0 && (
-                        <div className="lesson-complete">
-                            <div className="lesson-complete-card">
-                                <div className="lesson-complete-score-ring">
-                                    <span className="lesson-complete-score-number">{score}</span>
-                                    <span className="lesson-complete-score-divider">/</span>
-                                    <span className="lesson-complete-score-total">{currentRequiredQuizzes}</span>
-                                </div>
-                                <h2>Part {currentPart} complete</h2>
-                                <div className="lesson-complete-actions">
-                                    <button className="lesson-action-button review" onClick={async () => {
-                                        await completePart(currentPart, score, currentRequiredQuizzes);
-                                        navigateToFinalTest();
-                                    }}>
-                                        <FaCheck />
-                                        <span>Done</span>
-                                    </button>
-                                </div>
-                            </div>
-                        </div>
-                    )}
-                </>
-            )}
-            <div className="lesson-bottom-row">
-                {user && (
-                    <button
-                        className={`lesson-chat-toggle${showChat ? ' active' : ''}`}
-                        onClick={() => handleChatToggle()}
-                    >
-                        <FaComments />
-                        <span>{showChat ? 'Close' : 'Ask question'}</span>
-                    </button>
-                )}
-                {!viewingFinalTest && currentPartData && <SourcesToggle sources={currentPartData?.sources} open={sourcesOpen} onToggle={() => setSourcesOpen(o => !o)} />}
-            </div>
-            {!viewingFinalTest && currentPartData && <SourcesPanel sources={currentPartData?.sources} open={sourcesOpen} />}
-            {user && showChat && (
-                user.has_membership
-                    ? <LessonChat
-                        messages={chatMessages}
-                        setMessages={setChatMessages}
-                        lessonTitle={lessonContent?.title}
-                        sectionTitle={currentPartData?.title || null}
-                        sectionContent={currentSections?.filter(s => s.type === 'content').map(s => s.text).join('\n').slice(0, 2000)}
-                        postId={postId}
-                        channelId={channelId}
-                        feedId={feedId}
-                    />
-                    : <div className="lesson-feature-gate">
-                        <FaLock className="lesson-gate-lock-icon" />
-                        <span>Get <Link to={`/settings/${viewer?.feed_name}/membership`}>membership</Link> to use the personal tutor</span>
-                      </div>
-            )}
-        </div>
-    );
 };
 
 export default LessonContent;

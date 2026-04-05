@@ -1,7 +1,7 @@
 import authenticateCheck from '../functions/checks/authenticateCheck.js';
 import { getSiteRole, isSiteMod } from '../functions/checks/permissionCheck.js';
 import { standardLimiter } from '../functions/checks/limiters.js';
-import { Concepts, CourseProgress, Feeds, FeedChannels, FeedWidgets, Followers, KnowledgeGraphs, KnowledgeNodes, LessonScores, Posts, PostVotes, UserConceptMastery, UserLessonHistory, UserNodeProgress, Users, WidgetResults, WidgetTemplates } from '../models/relationships.js';
+import { Concepts, Feeds, FeedChannels, FeedWidgets, Followers, KnowledgeGraphs, KnowledgeNodes, LessonScores, Posts, PostVotes, UserConceptMastery, UserLessonHistory, UserNodeProgress, Users, WidgetResults, WidgetTemplates } from '../models/relationships.js';
 import { callGrok } from './lessons.js';
 import { Router } from 'express';
 import { v4 } from 'uuid';
@@ -320,20 +320,11 @@ router.get('/knowledge/lessons_queue', authenticateCheck, async (req, res) => {
         }) : [];
         const postMap = {};
         for (const p of posts) postMap[p.post_id] = p.toJSON();
-        // 6. Fetch course progress
-        const courseProgressRows = postIds.length ? await CourseProgress.findAll({
-            where: { post_id: { [Op.in]: postIds }, user_id: userId },
-            raw: true
-        }) : [];
-        const cpMap = {};
-        for (const cp of courseProgressRows) cpMap[cp.post_id] = cp;
-        // 7. Build lesson feed items
+        // 6. Build lesson feed items
         const lessonItems = [];
         for (const node of interleaved) {
             const post = postMap[node.post_id];
             if (!post) continue;
-            const cp = cpMap[node.post_id];
-            const partCount = post.lesson_content?.part_count || 0;
             lessonItems.push({
                 feed_item_type: 'lesson',
                 ...post,
@@ -343,12 +334,6 @@ router.get('/knowledge/lessons_queue', authenticateCheck, async (req, res) => {
                 node_status: node.status,
                 has_upvoted: post.votes?.[0]?.upvotes > 0 || false,
                 has_downvoted: post.votes?.[0]?.downvotes > 0 || false,
-                course_progress: cp ? {
-                    current_part: cp.current_part,
-                    completed_parts: cp.completed_parts || [],
-                    total_parts: partCount,
-                    is_completed: cp.is_completed
-                } : { current_part: 1, completed_parts: [], total_parts: partCount, is_completed: false }
             });
         }
         // 8. Generate standalone quiz widgets from completed lessons
@@ -644,21 +629,6 @@ router.post('/knowledge/generate_more', authenticateCheck, async (req, res) => {
             raw: true
         });
         if (!subjects.length) return res.json({ success: true, nodes: [] });
-        // Don't generate new lessons if the user has in-progress courses that haven't been dismissed
-        const incompleteCourses = await CourseProgress.findAll({
-            where: { user_id: userId, is_completed: false },
-            attributes: ['post_id'],
-            raw: true
-        });
-        if (incompleteCourses.length > 0) {
-            const incompletePostIds = incompleteCourses.map(c => c.post_id);
-            const dismissedCount = await UserLessonHistory.count({
-                where: { user_id: userId, post_id: { [Op.in]: incompletePostIds } }
-            });
-            if (dismissedCount < incompleteCourses.length) {
-                return res.json({ success: true, nodes: [], reason: 'incomplete_courses' });
-            }
-        }
         // Find graphs for followed subjects
         const graphs = await KnowledgeGraphs.findAll({
             where: { feed_id: { [Op.in]: subjects.map(s => s.feed_id) } },
@@ -874,30 +844,6 @@ router.get('/knowledge/:graphId', authenticateCheck, async (req, res) => {
                     score: p.score,
                     completed_at: p.completed_at
                 };
-            }
-            // Fetch course progress for nodes that have lessons
-            const postIds = graph.nodes.filter(n => n.post_id).map(n => n.post_id);
-            if (postIds.length > 0) {
-                const courseProgressRecords = await CourseProgress.findAll({
-                    where: { post_id: postIds, user_id: userId },
-                    attributes: ['post_id', 'current_part', 'completed_parts', 'is_completed']
-                });
-                const cpByPostId = {};
-                for (const cp of courseProgressRecords) cpByPostId[cp.post_id] = cp;
-                for (const node of graph.nodes) {
-                    if (node.post_id && cpByPostId[node.post_id] && progressMap[node.node_id]) {
-                        const cp = cpByPostId[node.post_id];
-                        // Get part_count from the lesson content
-                        const post = await Posts.findByPk(node.post_id, { attributes: ['lesson_content'] });
-                        const partCount = post?.lesson_content?.part_count || 0;
-                        progressMap[node.node_id].course_progress = {
-                            current_part: cp.current_part,
-                            completed_parts: cp.completed_parts?.length || 0,
-                            total_parts: partCount,
-                            is_completed: cp.is_completed
-                        };
-                    }
-                }
             }
         }
         res.json({

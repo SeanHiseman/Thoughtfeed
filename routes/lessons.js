@@ -7,7 +7,7 @@ import dotenv from 'dotenv';
 import { fileURLToPath } from 'url';
 import fs from 'fs';
 import { GenerateFileName } from '../functions/media_handling/generateFileName.js';
-import { Concepts, CourseProgress, Feeds, FeedChannels, Followers, KnowledgeGraphs, KnowledgeNodes, LessonConcepts, LessonScores, LessonSections, Posts, UserConceptMastery, UserLessonHistory, UserNodeProgress, Users } from '../models/relationships.js';
+import { Concepts, Feeds, FeedChannels, Followers, KnowledgeGraphs, KnowledgeNodes, LessonConcepts, LessonScores, LessonSections, Posts, UserConceptMastery, UserLessonHistory, UserNodeProgress, Users } from '../models/relationships.js';
 import sequelize from '../databaseSetup.js';
 
 // Lazy import to avoid circular dependency with knowledgeGraph.js
@@ -1916,139 +1916,6 @@ router.get('/lesson_content/:postId', authenticateCheck, async (req, res) => {
     }
 });
 
-router.get('/course_progress/:postId', authenticateCheck, async (req, res) => {
-    try {
-        const { postId } = req.params;
-        const userId = req.session.user_id;
-        if (!userId) return res.status(401).json({ success: false, error: 'Not authenticated' });
-        let progress = await CourseProgress.findOne({ where: { post_id: postId, user_id: userId } });
-        if (!progress) {
-            progress = await CourseProgress.create({
-                progress_id: v4(),
-                post_id: postId,
-                user_id: userId,
-                current_part: 1,
-                completed_parts: [],
-                part_scores: {},
-                final_test_score: null,
-                is_completed: false
-            });
-            // Auto-mark linked knowledge graph node as in_progress
-            const linkedNode = await KnowledgeNodes.findOne({ where: { post_id: postId } });
-            if (linkedNode) {
-                await UserNodeProgress.update(
-                    { status: 'in_progress' },
-                    { where: { user_id: userId, node_id: linkedNode.node_id, status: { [Op.in]: ['locked', 'available'] } } }
-                );
-            }
-        }
-        res.json({ success: true, progress });
-    } catch (error) {
-        console.error(new Date().toISOString(), '/course_progress error:', error);
-        res.status(500).json({ success: false, error: error.message });
-    }
-});
-
-router.post('/update_course_progress', authenticateCheck, async (req, res) => {
-    try {
-        const { postId, currentPart, completedPart, partScore, questionResults } = req.body;
-        const userId = req.session.user_id;
-        if (!userId) return res.status(401).json({ success: false, error: 'Not authenticated' });
-        let progress = await CourseProgress.findOne({ where: { post_id: postId, user_id: userId } });
-        if (!progress) {
-            return res.status(404).json({ success: false, error: 'Progress not found' });
-        }
-        const updates = {};
-        if (currentPart !== undefined) updates.current_part = currentPart;
-        if (completedPart !== undefined) {
-            const completedParts = Array.isArray(progress.completed_parts) ? [...progress.completed_parts] : [];
-            if (!completedParts.includes(completedPart)) {
-                completedParts.push(completedPart);
-            }
-            updates.completed_parts = completedParts;
-        }
-        if (partScore !== undefined && completedPart !== undefined) {
-            const partScores = typeof progress.part_scores === 'object' && progress.part_scores !== null ? { ...progress.part_scores } : {};
-            partScores[String(completedPart)] = partScore;
-            updates.part_scores = partScores;
-        }
-        await progress.update(updates);
-        // Verify it was saved
-        await progress.reload();
-        // Update concept mastery when a part is completed with a score
-        if (partScore !== undefined && partScore.score !== undefined && partScore.total) {
-            updateConceptMastery(userId, postId, partScore.score, partScore.total, questionResults).catch(err =>
-                console.error(`[update_course_progress] mastery update failed:`, err.message)
-            );
-        }
-        res.json({ success: true, progress });
-    } catch (error) {
-        console.error(new Date().toISOString(), '/update_course_progress error:', error);
-        res.status(500).json({ success: false, error: error.message });
-    }
-});
-
-
-router.post('/submit_final_test', authenticateCheck, async (req, res) => {
-    try {
-        const { postId, score, total, questionResults } = req.body;
-        const userId = req.session.user_id;
-        if (!userId) return res.status(401).json({ success: false, error: 'Not authenticated' });
-        let progress = await CourseProgress.findOne({ where: { post_id: postId, user_id: userId } });
-        if (!progress) {
-            return res.status(404).json({ success: false, error: 'Progress not found' });
-        }
-        await progress.update({
-            final_test_score: { score, total },
-            is_completed: true
-        });
-        // Save to lesson_scores and update mastery
-        if (score !== undefined && total) {
-            const existing = await LessonScores.findOne({ where: { post_id: postId, user_id: userId } });
-            if (existing) {
-                await existing.update({ score, total, completed_at: new Date() });
-            } else {
-                await LessonScores.create({ score_id: v4(), post_id: postId, user_id: userId, score, total, completed_at: new Date() });
-            }
-            updateConceptMastery(userId, postId, score, total, questionResults).catch(err =>
-                console.error(`[submit_final_test] mastery update failed:`, err.message)
-            );
-        }
-        // Auto-complete knowledge graph node if this lesson is linked to one
-        const linkedNode = await KnowledgeNodes.findOne({ where: { post_id: postId } });
-        if (linkedNode) {
-            await UserNodeProgress.update(
-                { status: 'completed', completed_at: new Date(), score: score || null },
-                { where: { user_id: userId, node_id: linkedNode.node_id } }
-            );
-            // Unlock dependent nodes
-            const allNodes = await KnowledgeNodes.findAll({ where: { graph_id: linkedNode.graph_id } });
-            const allProgress = await UserNodeProgress.findAll({ where: { user_id: userId, graph_id: linkedNode.graph_id } });
-            const progressByNode = {};
-            for (const p of allProgress) progressByNode[p.node_id] = p.status;
-            for (const dep of allNodes) {
-                if (!Array.isArray(dep.prerequisites) || !dep.prerequisites.includes(linkedNode.node_id)) continue;
-                const allPrereqsMet = dep.prerequisites.every(pid => progressByNode[pid] === 'completed');
-                if (allPrereqsMet) {
-                    await UserNodeProgress.update({ status: 'available' }, { where: { user_id: userId, node_id: dep.node_id, status: 'locked' } });
-                }
-            }
-        }
-        // Record in lesson history
-        await UserLessonHistory.create({
-            history_id: v4(),
-            user_id: userId,
-            post_id: postId,
-            node_id: linkedNode?.node_id || null,
-            graph_id: linkedNode?.graph_id || null,
-            action: 'completed'
-        });
-        res.json({ success: true, progress });
-    } catch (error) {
-        console.error(new Date().toISOString(), '/submit_final_test error:', error);
-        res.status(500).json({ success: false, error: error.message });
-    }
-});
 
 router.post('/assess_answer', authenticateCheck, higherLimiter, async (req, res) => {
     try {
@@ -2112,10 +1979,38 @@ router.post('/submit_lesson_score', authenticateCheck, async (req, res) => {
                 completed_at: new Date()
             });
         }
-        // Update concept mastery in background (non-blocking) — per-concept if available
+        // Update concept mastery in background (non-blocking)
         updateConceptMastery(userId, postId, score, total, questionResults).catch(err =>
             console.error(`[submit_lesson_score] mastery update failed:`, err.message)
         );
+        // Complete knowledge graph node and unlock dependents
+        const linkedNode = await KnowledgeNodes.findOne({ where: { post_id: postId } });
+        if (linkedNode) {
+            await UserNodeProgress.update(
+                { status: 'completed', completed_at: new Date(), score: score || null },
+                { where: { user_id: userId, node_id: linkedNode.node_id } }
+            );
+            const allNodes = await KnowledgeNodes.findAll({ where: { graph_id: linkedNode.graph_id } });
+            const allProgress = await UserNodeProgress.findAll({ where: { user_id: userId, graph_id: linkedNode.graph_id } });
+            const progressByNode = {};
+            for (const p of allProgress) progressByNode[p.node_id] = p.status;
+            for (const dep of allNodes) {
+                if (!Array.isArray(dep.prerequisites) || !dep.prerequisites.includes(linkedNode.node_id)) continue;
+                const allPrereqsMet = dep.prerequisites.every(pid => progressByNode[pid] === 'completed');
+                if (allPrereqsMet) {
+                    await UserNodeProgress.update({ status: 'available' }, { where: { user_id: userId, node_id: dep.node_id, status: 'locked' } });
+                }
+            }
+        }
+        // Record completion in lesson history
+        await UserLessonHistory.create({
+            history_id: v4(),
+            user_id: userId,
+            post_id: postId,
+            node_id: linkedNode?.node_id || null,
+            graph_id: linkedNode?.graph_id || null,
+            action: 'completed'
+        });
         res.json({ success: true });
     } catch (error) {
         console.error(new Date().toISOString(), '/submit_lesson_score error:', error);

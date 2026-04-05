@@ -574,26 +574,10 @@ router.post('/deep_feed_posts', standardLimiter, authenticateCheck, async (req, 
         const status = algorithmResult.status;
         const message = algorithmResult.message;
 
-        // For the lessons feed, attach course progress and apply adaptive priority scoring
+        // Adaptive priority scoring for lessons feed
         if ((deepFeedId === 'following' || deepFeedId === 'lessons') && userId && posts.length) {
             const lessonPostIds = posts.filter(p => p.is_lesson).map(p => p.post_id);
             if (lessonPostIds.length) {
-                const progressRows = await CourseProgress.findAll({
-                    where: { user_id: userId, post_id: { [Op.in]: lessonPostIds } },
-                    attributes: ['progress_id', 'post_id', 'user_id', 'current_part', 'completed_parts', 'part_scores', 'final_test_score', 'is_completed'],
-                    raw: true
-                });
-                const progressMap = new Map(progressRows.map(p => [p.post_id, p]));
-                posts = posts.map(p => {
-                    const progress = progressMap.get(p.post_id);
-                    if (progress) {
-                        return { ...p, course_progress: progress };
-                    }
-                    return p;
-                });
-                // Remove completed lessons
-                posts = posts.filter(p => !p.course_progress?.is_completed);
-                // Adaptive priority scoring: sort by concept mastery gaps instead of chronological
                 try {
                     posts = await scoreLessonPriority(posts, userId);
                 } catch (err) {
