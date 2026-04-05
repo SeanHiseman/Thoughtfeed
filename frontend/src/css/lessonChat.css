@@ -20,14 +20,14 @@
 }
 .lesson-chat-toggle.active {
     background: var(--dark);
-    border: 1px solid var(--border);
+    border: 1px solid var(--medium);
     color: var(--lightest);
 }
 
 .lesson-chat {
     display: flex;
     flex-direction: column;
-    border: 1px solid var(--border);
+    border: 1px solid var(--medium);
     border-radius: 12px;
     background: var(--darkest);
     overflow: hidden;
@@ -118,7 +118,7 @@
 
 /* Input area */
 .lesson-chat-input-area {
-    border-top: 1px solid var(--border);
+    border-top: 1px solid var(--medium);
     padding: var(--medium-margin);
     background: var(--dark);
 }
@@ -132,7 +132,7 @@
     max-width: 80px;
     max-height: 60px;
     border-radius: 6px;
-    border: 1px solid var(--border);
+    border: 1px solid var(--medium);
 }
 .lesson-chat-remove-image {
     position: absolute;
@@ -172,7 +172,7 @@
 .lesson-chat-input {
     flex: 1;
     background: var(--darkest);
-    border: 1px solid var(--border);
+    border: 1px solid var(--medium);
     border-radius: 8px;
     color: var(--lightest);
     padding: 10px 12px;
@@ -240,7 +240,7 @@
 /* Chat diagrams */
 .chat-diagram-wrapper {
     background: var(--darkest);
-    border: 1px solid var(--border);
+    border: 1px solid var(--medium);
     border-radius: 8px;
     padding: 12px;
     margin: 6px 0;

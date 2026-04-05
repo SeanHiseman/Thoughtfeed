@@ -42,7 +42,7 @@
 
 .conv-widget-input {
     background: var(--darkest);
-    border: 1px solid var(--border);
+    border: 1px solid var(--medium);
     border-radius: 8px;
     color: var(--lightest);
     flex: 1;
@@ -61,7 +61,7 @@
 }
 
 .conv-widget-input-area {
-    border-top: 1px solid var(--border);
+    border-top: 1px solid var(--medium);
     margin-top: var(--medium-margin);
     padding-top: var(--medium-margin);
 }
@@ -127,7 +127,7 @@
 }
 
 .conv-widget-result {
-    border-top: 1px solid var(--border);
+    border-top: 1px solid var(--medium);
     margin-top: var(--medium-margin);
     padding-top: var(--medium-margin);
 }

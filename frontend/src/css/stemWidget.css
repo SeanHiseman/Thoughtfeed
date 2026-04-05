@@ -41,7 +41,7 @@
 
 .stem-widget-input {
     background: var(--darkest);
-    border: 1px solid var(--border);
+    border: 1px solid var(--medium);
     border-radius: 6px;
     color: var(--lightest);
     font-family: inherit;
@@ -73,7 +73,7 @@
 }
 
 .stem-widget-result {
-    border-top: 1px solid var(--border);
+    border-top: 1px solid var(--medium);
     margin-top: var(--medium-margin);
     padding-top: var(--medium-margin);
 }
@@ -92,7 +92,7 @@
 }
 
 .stem-widget-step {
-    border: 1px solid var(--border);
+    border: 1px solid var(--medium);
     border-radius: 6px;
     margin-bottom: var(--medium-margin);
     padding: var(--medium-margin);

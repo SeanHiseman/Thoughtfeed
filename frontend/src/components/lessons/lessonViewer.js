@@ -216,7 +216,7 @@ const SectionRenderer = ({ sections, lessonTitle, answers, setAnswers, writtenAn
     return (
         <div className="lesson-sections">
             {displaySections.map((section, idx) => (
-                <div key={idx} className="lesson-section">
+                <div key={idx} className={`lesson-section lesson-section--${section.type}`}>
                     {section.type === 'content' && (
                         <div className="lesson-content-section">
                             <h2 className="lesson-section-title">{section.title}</h2>
@@ -519,13 +519,14 @@ const SectionRenderer = ({ sections, lessonTitle, answers, setAnswers, writtenAn
                     {section.type === 'takeaways' && Array.isArray(section.items) && (
                         <div className="lesson-takeaways">
                             <h3 className="lesson-takeaways-title">Key Takeaways</h3>
-                            <ul className="lesson-takeaways-list">
+                            <div className="lesson-takeaways-list">
                                 {section.items.map((item, i) => (
-                                    <li key={i} className="lesson-takeaway-item">
-                                        <MathText text={item} />
-                                    </li>
+                                    <div key={i} className="lesson-takeaway-item">
+                                        <span className="lesson-takeaway-num">{i + 1}</span>
+                                        <span><MathText text={item} /></span>
+                                    </div>
                                 ))}
-                            </ul>
+                            </div>
                         </div>
                     )}
                 </div>
@@ -1031,9 +1032,6 @@ const LessonContent = ({ lessonContent, postId, channelId, feedId, initialChatMe
     }
     return (
             <div className="lesson-container">
-                <div className="lesson-progress-bar">
-                    <div className="lesson-progress-fill" style={{ width: `${requiredQuizzes > 0 ? (requiredAnswered / requiredQuizzes) * 100 : 0}%` }} />
-                </div>
                 <h1 className="lesson-title">{lessonContent?.title}</h1>
                 {lessonContent?.is_review && lessonContent?.review_summary && (
                     <div className="lesson-review-summary">

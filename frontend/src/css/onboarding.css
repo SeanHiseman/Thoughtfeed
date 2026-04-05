@@ -35,7 +35,7 @@
 .onboarding-search {
     align-items: center;
     background: var(--dark);
-    border: 1px solid var(--border);
+    border: 1px solid var(--medium);
     border-radius: var(--medium-margin);
     display: flex;
     gap: var(--small-margin);
@@ -68,7 +68,7 @@
 .onboarding-subject-card {
     align-items: center;
     background: var(--dark);
-    border: 1px solid var(--border);
+    border: 1px solid var(--medium);
     border-radius: calc(var(--medium-margin) + clamp(3px, 0.8vw, 8px));
     cursor: pointer;
     display: flex;
@@ -135,7 +135,7 @@
 .onboarding-tutorial-step {
     align-items: flex-start;
     background: var(--dark);
-    border: 1px solid var(--border);
+    border: 1px solid var(--medium);
     border-radius: var(--medium-margin);
     display: flex;
     gap: var(--large-margin);
@@ -172,7 +172,7 @@
 /* Actions */
 .onboarding-actions {
     align-items: center;
-    border-top: 1px solid var(--border);
+    border-top: 1px solid var(--medium);
     display: flex;
     flex-shrink: 0;
     gap: var(--medium-margin);
@@ -197,7 +197,7 @@
 }
 .onboarding-back-btn {
     background: none;
-    border: 1px solid var(--border);
+    border: 1px solid var(--medium);
     border-radius: var(--medium-margin);
     color: var(--lightest);
     cursor: pointer;

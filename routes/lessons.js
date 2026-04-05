@@ -1250,7 +1250,7 @@ router.post('/generate_lesson', authenticateCheck, fileUpload.single('attachment
         const tone = 'Formal';
         const lessonLength = 'Long';
         const sectionLength = 'Long';
-        const courseLength = 'Medium';
+        const courseLength = null;
         const addToSubject = raw.addToSubject === 'false' || raw.addToSubject === false ? false : true;
         const feed_id = raw.feed_id;
         const channel_id = raw.channel_id;

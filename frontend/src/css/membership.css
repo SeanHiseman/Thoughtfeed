@@ -44,7 +44,7 @@
 .crown-icon {
     width: calc(2 * var(--xl-margin));
     height: calc(2 * var(--xl-margin));
-    background-color: var(--border);
+    background-color: var(--medium);
     border-radius: 50%;
     display: flex;
     align-items: center;
@@ -78,7 +78,7 @@
 }
 .feature-card {
     background-color: var(--dark);
-    border: 1px solid var(--border);
+    border: 1px solid var(--medium);
     border-radius: var(--medium-margin);
     padding: var(--large-margin);
     transition: var(--transition-regular);
@@ -133,7 +133,7 @@
 .membership-card {
     margin: 0 auto;
     background-color: var(--dark);
-    border: 1px solid var(--border);
+    border: 1px solid var(--medium);
     border-radius: var(--large-margin);
     padding: var(--large-margin);
     text-align: center;
@@ -176,7 +176,7 @@
 }
 .plan-card {
     background-color: var(--dark);
-    border: 2px solid var(--border);
+    border: 2px solid var(--medium);
     border-radius: var(--large-margin);
     padding: var(--large-margin);
     position: relative;
@@ -234,7 +234,7 @@
     font-weight: 700;
 }
 .status-card {
-    background-color: var(--border);
+    background-color: var(--medium);
     border-radius: var(--medium-margin);
     padding: var(--large-margin);
     margin-bottom: var(--large-margin);

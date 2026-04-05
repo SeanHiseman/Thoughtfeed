@@ -92,7 +92,7 @@
     border-bottom: 1px solid var(--light);
 }
 .content-item.lesson + .content-item.lesson {
-    border-top: 1px solid var(--border);
+    border-top: 1px solid var(--light);
 }
 .content-item.thread-top {
 	border-bottom-left-radius: 0;
@@ -323,7 +323,7 @@
     min-height: calc(12 * var(--medium-margin));
     padding: var(--medium-margin);
     padding-bottom: var(--xl-margin);
-    border: 1px solid var(--border);
+    border: 1px solid var(--light);
     border-radius: var(--medium-margin);
     background-color: var(--darkest);
     cursor: pointer;

@@ -53,7 +53,7 @@
 }
 .change-name-area, .change-text-area {
   background-color: var(--darkest);
-  border: 1px solid var(--border);
+  border: 1px solid var(--light);
   border-radius: var(--medium-margin);
   color: var(--lightest);
   font-family: Arial, sans-serif;
@@ -103,7 +103,7 @@
 }
 .channel-link {
   align-items: center;
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid var(--light);
   display: flex;
   justify-content: space-between;
   padding: var(--medium-margin);
@@ -135,7 +135,7 @@
 }
 .chat-channel-button, .conversation-button, .posts-channel-button {
   background-color: var(--darkest);
-  border: 1px solid var(--border);
+  border: 1px solid var(--light);
   color: var(--lightest);
   font-size: large;
   margin: 10px;
@@ -391,7 +391,7 @@ main {
 .sidebar-search-form {
   display: flex;
   align-items: center;
-  border: 1px solid var(--border);
+  border: 1px solid var(--light);
   border-radius: 8px;
   background: var(--dark);
   padding: 0 var(--small-margin);
@@ -435,7 +435,7 @@ main {
   min-width: 0;
   display: flex;
   align-items: center;
-  border: 1px solid var(--border);
+  border: 1px solid var(--light);
   border-radius: 12px;
   background: var(--dark);
   padding: 4px;
@@ -476,7 +476,7 @@ main {
   gap: 6px;
   padding: 3px 8px 3px 10px;
   background: var(--darkest);
-  border: 1px solid var(--border);
+  border: 1px solid var(--light);
   border-radius: 8px;
   max-width: fit-content;
   z-index: 10;
@@ -643,12 +643,11 @@ main {
   top: calc(100% + 8px);
   right: 0;
   background: var(--darkest);
-  border: 1px solid var(--border);
+  border: 1px solid var(--light);
   border-radius: 10px;
   padding: var(--medium-margin);
   width: 260px;
   z-index: 3000;
-  box-shadow: 0 8px 24px rgba(0,0,0,0.4);
 }
 .learn-setting-row {
   display: flex;
@@ -657,7 +656,7 @@ main {
   padding: 6px 0;
 }
 .learn-setting-row + .learn-setting-row {
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--light);
 }
 .learn-content-types-toggle {
   display: flex;
@@ -666,7 +665,7 @@ main {
   width: 100%;
   padding: 6px 0;
   border: none;
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--light);
   background: none;
   color: var(--light);
   font-size: var(--small-text);
@@ -694,7 +693,7 @@ main {
 }
 .learn-setting-row select {
   background: var(--dark);
-  border: 1px solid var(--border);
+  border: 1px solid var(--light);
   border-radius: 6px;
   color: var(--lightest);
   font-size: 12px;
@@ -704,7 +703,7 @@ main {
 }
 .learn-toggle {
   padding: 4px 14px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--light);
   border-radius: 6px;
   background: var(--dark);
   color: var(--light);
@@ -714,7 +713,7 @@ main {
   transition: all 0.15s;
 }
 .learn-setting-divider {
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--light);
   margin-top: 6px;
   padding-top: 10px;
 }
@@ -828,7 +827,7 @@ ul {
   background-color: var(--light);
 }
 .vote-disabled, .vote-disabled:hover {
-  background-color: var(--border) !important;
+  background-color: var(--medium) !important;
 }
 
 
@@ -965,14 +964,12 @@ ul {
     display: flex;
     flex-direction: column;
 }
-
 .subject-graphs-grid {
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: var(--medium-margin);
     padding: var(--medium-margin);
 }
-
 .subject-graph-card {
     display: flex;
     flex-direction: column;
@@ -980,31 +977,25 @@ ul {
     gap: 8px;
     padding: var(--medium-margin);
     background: var(--secondary-bg);
-    border: 1px solid var(--border-color);
+    border: 1px solid var(--light);
     border-radius: 10px;
     cursor: pointer;
     text-align: left;
     color: var(--primary-text);
-    transition: border-color 0.15s, transform 0.15s, box-shadow 0.15s;
 }
-
 .subject-graph-card:hover {
     border-color: var(--primary-text);
     transform: translateY(-2px);
-    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
 }
-
 .subject-graph-card-title {
     font-size: var(--small-text);
     font-weight: 600;
     line-height: 1.35;
 }
-
 .subject-graph-card-meta {
     font-size: var(--tiny-text);
     color: var(--secondary-text);
 }
-
 .subject-graph-card-arrow {
     font-size: var(--small-text);
     color: var(--secondary-text);

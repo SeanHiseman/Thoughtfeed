@@ -39,7 +39,7 @@ const sectionSchemaExamples = () => `{ "type": "content", "title": "...", "body"
 // ============================================================
 
 const LESSON_LENGTH_MAP = { Short: 3, Medium: 5, Long: 8 };
-const SECTION_LENGTH_MAP = { Short: '1-2 short paragraphs (2-3 sentences each)', Medium: '1-2 paragraphs (3-4 sentences each)', Long: '2-3 paragraphs (3-4 sentences each)' };
+const SECTION_LENGTH_MAP = { Short: '2-3 sentences maximum', Medium: '1 short paragraph (3-4 sentences)', Long: '1-2 short paragraphs (3-4 sentences each)' };
 const COURSE_LENGTH_MAP = { Short: 3, Medium: 5, Long: 8 };
 
 // Per-section token cost covers: content body text + quiz bank (3 questions × ~75 tokens = ~225) + amortised visual overhead

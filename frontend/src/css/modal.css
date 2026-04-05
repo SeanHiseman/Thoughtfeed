@@ -18,9 +18,8 @@
 /* ── Panel ── */
 .modal-panel {
     background: var(--dark);
-    border: 1px solid var(--border);
+    border: 1px solid var(--medium);
     border-radius: 10px;
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
     display: flex;
     flex-direction: column;
     max-height: 85vh;
@@ -34,7 +33,7 @@
 /* ── Header ── */
 .modal-head {
     align-items: center;
-    border-bottom: 1px solid var(--border);
+    border-bottom: 1px solid var(--medium);
     display: flex;
     flex-shrink: 0;
     justify-content: space-between;
@@ -75,7 +74,7 @@
 
 /* ── Footer ── */
 .modal-foot {
-    border-top: 1px solid var(--border);
+    border-top: 1px solid var(--medium);
     display: flex;
     flex-shrink: 0;
     gap: var(--small-margin);
@@ -99,7 +98,7 @@
 }
 .modal-btn-ghost {
     background: transparent;
-    border: 1px solid var(--border);
+    border: 1px solid var(--medium);
     color: var(--lightest);
 }
 .modal-btn-ghost:hover:not(:disabled) {
@@ -123,7 +122,7 @@
 /* ── Inputs ── */
 .modal-input {
     background: var(--darkest);
-    border: 1px solid var(--border);
+    border: 1px solid var(--medium);
     border-radius: 6px;
     color: var(--lightest);
     font-family: inherit;
@@ -233,7 +232,7 @@ textarea.modal-input {
 .modal-tag {
     align-items: center;
     background: var(--darkest);
-    border: 1px solid var(--border);
+    border: 1px solid var(--medium);
     border-radius: 4px;
     color: var(--lightest);
     display: inline-flex;
@@ -252,7 +251,7 @@ textarea.modal-input {
 
 /* ── Quote preview ── */
 .modal-quote-preview {
-    border: 1px solid var(--border);
+    border: 1px solid var(--medium);
     border-radius: 6px;
     padding: var(--medium-margin);
 }
