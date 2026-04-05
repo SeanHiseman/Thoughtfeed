@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api from '../../api';
+import { RichText } from '../../components/mathText';
 
 const NODE_W = 160;
 const NODE_H = 64;
@@ -573,7 +574,7 @@ const GraphViewer = ({ graph, setGraph, progress, setProgress, feedName: feedNam
                     ? <p style={{ fontSize: '11px', color: 'var(--light)' }}>Loading preview...</p>
                     : lessonPreview?.preview && (
                         <p style={{ fontSize: '12px', color: 'var(--light)', borderTop: '1px solid var(--border)', paddingTop: '8px', lineHeight: 1.5 }}>
-                            {lessonPreview.preview}
+                            <RichText text={lessonPreview.preview} />
                         </p>
                     )
             )}
