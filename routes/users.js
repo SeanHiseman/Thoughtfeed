@@ -291,13 +291,18 @@ const buildXPStats = async (userId) => {
     const xpForNextLevel = level * level * 25;
     const subjectRows = await UserSubjectXP.findAll({
         where: { user_id: userId },
-        include: [{ model: Feeds, as: 'subject', attributes: ['feed_id', 'feed_name', 'feed_photo'] }],
         order: [['xp', 'DESC']]
     });
+    // Fetch feeds separately to avoid cross-collation JOIN errors
+    const feedIds = subjectRows.map(r => r.feed_id).filter(Boolean);
+    const feedRows = feedIds.length
+        ? await Feeds.findAll({ where: { feed_id: feedIds }, attributes: ['feed_id', 'feed_name', 'feed_photo'] })
+        : [];
+    const feedMap = Object.fromEntries(feedRows.map(f => [f.feed_id, f]));
     const subjects = subjectRows.map(row => ({
         feed_id: row.feed_id,
-        feed_name: row.subject?.feed_name || null,
-        feed_photo: row.subject?.feed_photo || null,
+        feed_name: feedMap[row.feed_id]?.feed_name || null,
+        feed_photo: feedMap[row.feed_id]?.feed_photo || null,
         xp: row.xp
     }));
     return { totalXp, level, xpForLevel, xpForNextLevel, subjects };

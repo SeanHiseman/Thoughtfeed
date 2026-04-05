@@ -1,6 +1,7 @@
 -- Migration: Add XP and levelling system
 -- Adds total_xp and level to users, creates xp_events and user_subject_xp tables
--- NOTE: collation must match existing tables (utf8mb4_unicode_ci)
+-- NOTE: these tables are intentionally created without a collation clause.
+-- Cross-table JOINs are avoided in application code to sidestep collation mismatches.
 
 -- 1. Add XP fields to users
 ALTER TABLE users
@@ -20,7 +21,7 @@ CREATE TABLE `xp_events` (
     INDEX `idx_xpe_user`      (`user_id`),
     INDEX `idx_xpe_user_feed` (`user_id`, `feed_id`),
     INDEX `idx_xpe_created`   (`created_at`)
-) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+);
 
 -- 3. Cumulative XP per user per subject
 CREATE TABLE `user_subject_xp` (
@@ -32,4 +33,4 @@ CREATE TABLE `user_subject_xp` (
     PRIMARY KEY (`id`),
     UNIQUE INDEX `idx_usxp_user_feed` (`user_id`, `feed_id`),
     INDEX        `idx_usxp_user`      (`user_id`)
-) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+);
