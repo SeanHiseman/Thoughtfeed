@@ -51,9 +51,12 @@ router.post('/search', standardLimiter, async (req, res) => {
         const userId = req.session.user_id || null;
         const searcherId = req.session.viewer_id || null;
         const feeds = await Feeds.findAll({
-            where: Sequelize.literal(
-                `MATCH (feed_name, description) AGAINST (${Feeds.sequelize.escape(keyword)} IN NATURAL LANGUAGE MODE)`
-            ),
+            where: {
+                [Op.or]: [
+                    { feed_name: { [Op.like]: `%${trimmedKeyword}%` } },
+                    { description: { [Op.like]: `%${trimmedKeyword}%` } }
+                ]
+            },
             limit,
             offset: feedOffset
         });
