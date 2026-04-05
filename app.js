@@ -1,4 +1,3 @@
-import ask from './routes/ask.js';
 import authentication from './routes/authentication.js';
 import content from './routes/content.js';
 import { connectRequestsSocket } from './routes/directMessages.js';
@@ -80,7 +79,6 @@ app.use(session({
 app.use(passport.initialize());
 app.use(passport.session());
 
-app.use('/api/', ask);
 app.use('/api/', authentication);
 app.use('/api/', content);
 app.use('/api/', directMessages);
