@@ -508,15 +508,6 @@
 .lesson-action-button.review:hover {
     background: var(--dark);
 }
-.lesson-action-button.practice {
-    background: var(--color-accent-blue-a15);
-    color: var(--color-accent-blue-light);
-    border-color: var(--color-accent-blue-a30);
-}
-.lesson-action-button.practice:hover {
-    background: var(--color-accent-blue-a25);
-    box-shadow: 0 4px 12px var(--color-accent-blue-a15);
-}
 .lesson-action-button.practice:disabled {
     opacity: 0.6;
     cursor: not-allowed;

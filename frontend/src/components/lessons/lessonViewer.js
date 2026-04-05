@@ -907,28 +907,6 @@ const LessonContent = ({ lessonContent, postId, channelId, feedId, initialChatMe
     const [showAudio, setShowAudio] = useState(false);
     const [showFlashcards, setShowFlashcards] = useState(false);
     const [sourcesOpen, setSourcesOpen] = useState(false);
-    const [practiceLoading, setPracticeLoading] = useState(false);
-    const [practiceError, setPracticeError] = useState('');
-
-    const handlePractice = async () => {
-        if (!feedId || !channelId) return;
-        setPracticeLoading(true);
-        setPracticeError('');
-        try {
-            const res = await api.post('/generate_review_lesson', {
-                feed_id: feedId,
-                channel_id: channelId
-            });
-            if (res.data?.success) {
-                const baseUrl = '/' + window.location.pathname.split('/').slice(1, 4).join('/');
-                navigate(`${baseUrl}/${res.data.post_id}`);
-            }
-        } catch (err) {
-            setPracticeError(err.response?.data?.error || 'Could not create practice session');
-        } finally {
-            setPracticeLoading(false);
-        }
-    };
 
     // For flat lessons — use state so interactive HTML can be patched in
     const [sections, setSections] = useState(lessonContent?.sections || []);
@@ -1086,12 +1064,6 @@ const LessonContent = ({ lessonContent, postId, channelId, feedId, initialChatMe
                                     <FaRedo />
                                     <span>Redo lesson</span>
                                 </button>
-                                {feedId && channelId && (
-                                    <button className="lesson-action-button practice" onClick={handlePractice} disabled={practiceLoading}>
-                                        <span>{practiceLoading ? 'Building...' : 'Practice weak areas'}</span>
-                                    </button>
-                                )}
-                                {practiceError && <p className="small-text" style={{ color: 'var(--error-color, #e74c3c)', marginTop: '8px' }}>{practiceError}</p>}
                             </div>
                             {isKnowledgeGraph && nextLessons.length > 0 && (
                                 <div className="lesson-next-options">
