@@ -234,7 +234,10 @@ const SectionRenderer = ({ sections, lessonTitle, postId, answers, setAnswers, w
 
                     {section.type === 'quiz' && (
                         <div className="lesson-quiz-section">
-                            <p className="lesson-question"><MathText text={section.question} /></p>
+                            <p className="lesson-question">
+                                <MathText text={section.question} />
+                                {answers[idx] === undefined && <span className="xp-hint">+5 XP</span>}
+                            </p>
                             <div className="lesson-options">
                                 {(section.options || []).map((option, i) => {
                                     const answered = answers[idx] !== undefined;
@@ -274,7 +277,10 @@ const SectionRenderer = ({ sections, lessonTitle, postId, answers, setAnswers, w
 
                     {section.type === 'written' && (
                         <div className="lesson-quiz-section">
-                            <p className="lesson-question"><MathText text={section.question} /></p>
+                            <p className="lesson-question">
+                                <MathText text={section.question} />
+                                {answers[idx] === undefined && <span className="xp-hint">Up to +10 XP</span>}
+                            </p>
                             {!user ? (
                                 <p className="lesson-gate-message">Sign in to answer written questions.</p>
                             ) : !user.has_membership ? (

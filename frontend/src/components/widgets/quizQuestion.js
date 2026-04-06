@@ -28,7 +28,10 @@ const QuizQuestion = ({ question, options, correct, explanation, concepts, onAns
 
     return (
         <div className="lesson-quiz-section">
-            <p className="lesson-question"><MathText text={question} /></p>
+            <p className="lesson-question">
+                <MathText text={question} />
+                {!answered && <span className="xp-hint">+5 XP</span>}
+            </p>
             <div className="lesson-options">
                 {shuffled.options.map((option, i) => {
                     const isSelected = answer === i;

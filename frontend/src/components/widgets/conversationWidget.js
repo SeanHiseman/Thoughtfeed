@@ -251,7 +251,7 @@ const ConversationWidget = ({ widget, onComplete }) => {
                             onClick={handleFinish}
                             disabled={submitting || streaming}
                         >
-                            {submitting ? 'Grading...' : 'Finish conversation'}
+                            {submitting ? 'Grading...' : <span>Finish conversation <span className="xp-hint">+5 XP</span></span>}
                         </button>
                     )}
                     <p className="conv-widget-turn-count">

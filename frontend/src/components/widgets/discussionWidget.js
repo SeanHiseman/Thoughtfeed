@@ -132,7 +132,7 @@ const DiscussionWidget = ({ widget, onComplete }) => {
                             onClick={handleSubmit}
                             disabled={submitting || !canSubmit}
                         >
-                            {submitting ? 'Grading...' : 'Submit'}
+                            {submitting ? 'Grading...' : <span>Submit <span className="xp-hint">+5 XP</span></span>}
                         </button>
                     </div>
                 </div>

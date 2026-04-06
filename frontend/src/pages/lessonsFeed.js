@@ -5,6 +5,7 @@ import { Link } from 'react-router-dom';
 import RepostIndicator from '../components/content/repostIndicator';
 import SwipeableAside from '../components/swipeableAside';
 import WidgetCard from '../components/widgets/widgetCard';
+import { FaCircleNotch } from 'react-icons/fa';
 import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocation, useNavigate, useOutletContext } from 'react-router-dom';
@@ -118,15 +119,22 @@ const LessonsFeed = () => {
                 const newItem = {
                     feed_item_type: 'lesson',
                     is_lesson: true,
+                    parent_id: null,
                     post_id: d.post_id,
-                    title: d.title,
+                    title: d.title || '',
                     feed_id: d.feed_id,
-                    feed_name: d.feed_name,
-                    feed_photo: d.feed_photo || null,
                     channel_id: d.channel_id,
-                    channel_name: d.channel_name,
-                    is_subject: d.is_subject,
-                    poster_id: d.poster_id || null,
+                    poster_id: null,
+                    parentChannel: {
+                        channel_id: d.channel_id,
+                        channel_name: d.channel_name,
+                        feed: {
+                            feed_id: d.feed_id,
+                            feed_name: d.feed_name,
+                            feed_photo: d.feed_photo || null,
+                            is_group: d.is_subject,
+                        },
+                    },
                 };
                 queryClient.setQueryData(['lessonsFeed'], (old) => {
                     const current = Array.isArray(old) ? old : [];
@@ -395,7 +403,10 @@ const LessonsFeed = () => {
                     </div>
                     <div ref={endSentinelRef} style={{ padding: '24px 0', textAlign: 'center' }}>
                         {generatingMore && (
-                            <p className="small-text faded-text">Creating more lessons...</p>
+                            <p className="small-text faded-text" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 'var(--small-margin)' }}>
+                                <FaCircleNotch className="spinner" />
+                                Creating more lessons...
+                            </p>
                         )}
                         {noMoreNodes && !generatingMore && (
                             <p className="small-text faded-text">You're up to date. Check back later for more lessons.</p>

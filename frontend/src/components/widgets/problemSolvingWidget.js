@@ -158,7 +158,7 @@ const ProblemSolvingWidget = ({ widget, onComplete }) => {
                     onClick={handleSubmit}
                     disabled={submitting || !answers.some(a => a.trim())}
                 >
-                    {submitting ? 'Grading...' : 'Submit answers'}
+                    {submitting ? 'Grading...' : <span>Submit answers <span className="xp-hint">+5 XP</span></span>}
                 </button>
             )}
             {showMembershipModal && (

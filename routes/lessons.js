@@ -1630,9 +1630,11 @@ You MUST follow the exact structure in the user message — do not add or remove
                 res.status(201).json({
                     success: true,
                     post_id: postId,
+                    title: title || 'Untitled Lesson',
                     feed_id: effectiveFeedId,
                     feed_name: feedRecord?.feed_name,
                     feed_photo: feedRecord?.feed_photo || null,
+                    channel_id: effectiveChannelId,
                     channel_name: channelRecord?.channel_name,
                     is_subject: feedRecord?.is_group || false,
                     is_private: isPrivateLesson
