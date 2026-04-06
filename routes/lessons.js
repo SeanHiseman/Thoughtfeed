@@ -41,7 +41,7 @@ import { standardLimiter, higherLimiter } from '../functions/checks/limiters.js'
 import { UploadToS3 } from '../functions/media_handling/s3Handling.js';
 import { v4 } from 'uuid';
 import { addSectionsText, extractLessonText, extractPartText, generateLessonAudio, generateLessonFlashcards } from '../functions/lessons/audioFlashcards.js';
-import { generateDiagramSectionsBackground, generateInteractiveSectionsBackground } from '../functions/lessons/diagramGeneration.js';
+import { /* generateDiagramSectionsBackground, generateInteractiveSectionsBackground */ } from '../functions/lessons/diagramGeneration.js';
 import { fetchOpenverseImage, resolveAllSections, resolveSourcesBackground, titleRelevance, WIKI_HEADERS } from '../functions/lessons/mediaFetchers.js';
 import { CONCEPTS_RULE, COURSE_LENGTH_MAP, estimateTokenBudget, LATEX_RULE, LESSON_LENGTH_MAP, NO_EMOJI_RULE, SECTION_LENGTH_MAP, SECTION_TYPES_DOC, sectionSchemaExamples, SOURCES_RULE, STRUCTURE_RULES, TOKENS_PER_SECTION, VISUAL_MIX_DOC, WIKIPEDIA_LINKS_RULE, WRITING_STYLE_DOC } from '../functions/lessons/lessonPrompts.js';
 
@@ -1319,10 +1319,10 @@ router.post('/generate_lesson', authenticateCheck, fileUpload.single('attachment
         const includeQuiz = true;
         const includeWritten = true;
         const includeImages = true;
-        const includeCharts = true;
+        // const includeCharts = false; // charts/diagrams disabled
         const includeVideo = true;
-        const includeInteractive = false; // temporarily disabled
-        //const includeInteractive = true;
+        const includeInteractive = false; // interactives disabled
+        // const includeInteractive = true;
         // Extract content from attached file (PDF or image)
         let attachmentContext = '';
         let attachmentType = '';
@@ -1438,9 +1438,11 @@ router.post('/generate_lesson', authenticateCheck, fileUpload.single('attachment
         if (includeQuiz || includeWritten) quizWrittenRule += '\n- Quiz and written questions must ONLY test knowledge explicitly taught in sections that appear BEFORE the question — never reference concepts from later sections or content not yet covered';
         if (includeQuiz) quizWrittenRule += '\n- Each quiz section must contain a question_bank of exactly 3 different questions testing the same concept from different angles. All 3 questions must ONLY use information from preceding content sections. Each question must have exactly one correct answer and three plausible distractors that reflect realistic misunderstandings. Questions should test deeper understanding — apply concepts to new scenarios, ask "why" or "what would happen if", require combining ideas, or test common misconceptions';
         if (!includeImages) quizWrittenRule += '\n- Do NOT include any image sections';
-        if (!includeCharts) quizWrittenRule += '\n- Do NOT include any chart or diagram sections';
+        quizWrittenRule += '\n- Do NOT include any chart or diagram sections'; // charts/diagrams disabled
+        // if (!includeCharts) quizWrittenRule += '\n- Do NOT include any chart or diagram sections';
         if (!includeVideo) quizWrittenRule += '\n- Do NOT include any video sections';
-        if (!includeInteractive) quizWrittenRule += '\n- Do NOT include any interactive sections';
+        quizWrittenRule += '\n- Do NOT include any interactive sections'; // interactives disabled
+        // if (!includeInteractive) quizWrittenRule += '\n- Do NOT include any interactive sections';
         // Build filtered section types and visual mix docs
         let sectionTypesDoc = SECTION_TYPES_DOC;
         let visualMixDoc = VISUAL_MIX_DOC;
@@ -1448,21 +1450,26 @@ router.post('/generate_lesson', authenticateCheck, fileUpload.single('attachment
             sectionTypesDoc = sectionTypesDoc.replace(/^- image:.*$/m, '');
             visualMixDoc = visualMixDoc.replace(/include at least 1 image/g, '');
         }
-        if (!includeCharts) {
-            sectionTypesDoc = sectionTypesDoc.replace(/^- chart:.*$/m, '');
-            sectionTypesDoc = sectionTypesDoc.replace(/^- diagram:.*$/m, '');
-            visualMixDoc = visualMixDoc.replace(/Add charts when data exists\. /g, '');
-            visualMixDoc = visualMixDoc.replace(/Use diagrams for processes\. /g, '');
-        }
+        // charts/diagrams disabled — strip from docs unconditionally
+        sectionTypesDoc = sectionTypesDoc.replace(/^- chart:.*$/m, '').replace(/^- diagram:.*$/m, '');
+        // if (!includeCharts) {
+        //     sectionTypesDoc = sectionTypesDoc.replace(/^- chart:.*$/m, '');
+        //     sectionTypesDoc = sectionTypesDoc.replace(/^- diagram:.*$/m, '');
+        //     visualMixDoc = visualMixDoc.replace(/Add charts when data exists\. /g, '');
+        //     visualMixDoc = visualMixDoc.replace(/Use diagrams for processes\. /g, '');
+        // }
         if (!includeVideo) {
             sectionTypesDoc = sectionTypesDoc.replace(/^- video:.*$/m, '');
             visualMixDoc = visualMixDoc.replace(/include at least 1 image and 1 video/g, 'include at least 1 image');
             visualMixDoc = visualMixDoc.replace(/and 1 video /g, '');
         }
-        if (!includeInteractive) {
-            sectionTypesDoc = sectionTypesDoc.replace(/^- interactive:.*$/m, '');
-            visualMixDoc = visualMixDoc.replace(/Use interactive only for technical hands-on concepts \(max 1\)\. /g, '');
-        }
+        // interactives disabled — strip from docs unconditionally
+        sectionTypesDoc = sectionTypesDoc.replace(/^- interactive:.*$/m, '');
+        visualMixDoc = visualMixDoc.replace(/Use interactive only for technical hands-on concepts \(max 1\)\. /g, '');
+        // if (!includeInteractive) {
+        //     sectionTypesDoc = sectionTypesDoc.replace(/^- interactive:.*$/m, '');
+        //     visualMixDoc = visualMixDoc.replace(/Use interactive only for technical hands-on concepts \(max 1\)\. /g, '');
+        // }
         sectionTypesDoc = sectionTypesDoc.replace(/\n{2,}/g, '\n').trim();
         visualMixDoc = visualMixDoc.replace(/\s{2,}/g, ' ').trim();
         // For PDFs: inject extracted text into system prompt
@@ -1477,9 +1484,11 @@ router.post('/generate_lesson', authenticateCheck, fileUpload.single('attachment
         // Pre-compute disabled types set (needed for both streaming and non-streaming paths)
         const disabledTypes = new Set();
         if (!includeImages) disabledTypes.add('image');
-        if (!includeCharts) { disabledTypes.add('chart'); disabledTypes.add('diagram'); }
+        disabledTypes.add('chart'); disabledTypes.add('diagram'); // charts/diagrams disabled
+        // if (!includeCharts) { disabledTypes.add('chart'); disabledTypes.add('diagram'); }
         if (!includeVideo) disabledTypes.add('video');
-        if (!includeInteractive) disabledTypes.add('interactive');
+        disabledTypes.add('interactive'); // interactives disabled
+        // if (!includeInteractive) disabledTypes.add('interactive');
         const filterSections = (sections) => sections ? sections.filter(s => !disabledTypes.has(s.type)) : sections;
         // Enforce max 1 of a given type across the whole lesson/course
         const capSectionType = (lessonObj, type) => {
@@ -1500,14 +1509,14 @@ router.post('/generate_lesson', authenticateCheck, fileUpload.single('attachment
             }
             return lessonObj;
         };
-        const capInteractiveSections = (lessonObj) => capSectionType(lessonObj, 'interactive');
-        const capDiagramSections = (lessonObj) => capSectionType(lessonObj, 'diagram');
-        // Move any diagram/interactive out of first position by swapping with the next non-diagram/interactive section
+        // const capInteractiveSections = (lessonObj) => capSectionType(lessonObj, 'interactive'); // interactives disabled
+        // const capDiagramSections = (lessonObj) => capSectionType(lessonObj, 'diagram'); // charts/diagrams disabled
+        // Move any interactive out of first position by swapping with the next non-interactive section
         const fixFirstSection = (lessonObj) => {
             const fix = (sections) => {
                 if (!Array.isArray(sections) || sections.length < 2) return sections;
-                if (sections[0].type !== 'diagram' && sections[0].type !== 'interactive') return sections;
-                const swapIdx = sections.findIndex((s, i) => i > 0 && s.type !== 'diagram' && s.type !== 'interactive' && s.type !== 'takeaways');
+                if (sections[0].type !== 'interactive') return sections;
+                const swapIdx = sections.findIndex((s, i) => i > 0 && s.type !== 'interactive' && s.type !== 'takeaways');
                 if (swapIdx === -1) return sections;
                 const result = [...sections];
                 [result[0], result[swapIdx]] = [result[swapIdx], result[0]];
@@ -1554,11 +1563,11 @@ ${visualMixDoc}
 ${sectionTypesDoc}
 ${SOURCES_RULE}
 For image and video search_query fields: use 2-4 specific words that uniquely identify the subject. Include disambiguating context (e.g. "minesweeper video game" not just "minesweeper"). Avoid generic descriptive phrases.
-Part 1 must NOT contain any diagram sections — diagrams may only appear in parts 2 onwards.
+// Part 1 must NOT contain any diagram sections — diagrams may only appear in parts 2 onwards. (charts/diagrams disabled)
 You MUST follow the exact structure in the user message — do not add or remove parts.${attachmentInstruction}`;
 
             // Build explicit part keys so the model knows exactly how many to generate
-            const partKeys = Array.from({ length: partCount }, (_, i) => `"${i + 1}":{"title":"...","sections":[<${sectionCount} sections: mix of content, visual (image/video/diagram/chart where appropriate), quiz — LAST section MUST be takeaways>],"sources":[]}`).join(',');
+            const partKeys = Array.from({ length: partCount }, (_, i) => `"${i + 1}":{"title":"...","sections":[<${sectionCount} sections: mix of content, visual (image/video where appropriate), quiz — LAST section MUST be takeaways>],"sources":[]}`).join(',');
             const outlineKeys = Array.from({ length: partCount }, (_, i) => `{"part_number":${i + 1},"title":"..."}`).join(',');
             const userPrompt = `Course: "${prompt}"
 {"title":"...","outline":[${outlineKeys}],"parts":{${partKeys}},"concepts":["specific concept 1","specific concept 2","..."]}`;
@@ -1585,7 +1594,7 @@ You MUST follow the exact structure in the user message — do not add or remove
                     _streaming: true,
                     difficulty,
                     section_length: paragraphLength,
-                    includeQuiz, includeWritten, includeImages, includeCharts, includeVideo, includeInteractive,
+                    includeQuiz, includeWritten, includeImages, /* includeCharts, */ includeVideo, /* includeInteractive, */
                     ...(hasMembership ? { audio_auto_generated: true } : {})
                 };
                 clearTimeout(timeout);
@@ -1597,7 +1606,7 @@ You MUST follow the exact structure in the user message — do not add or remove
                         for (const p of section.body.split('\n\n')) htmlParts.push(`<p>${p}</p>`);
                     } else if (section.type === 'image' && section.url) {
                         htmlParts.push(`<img src="${section.url}" alt="${section.alt || section.title || ''}" style="max-width:100%;height:auto;" />`);
-                    } else if (section.type === 'chart' || section.type === 'diagram' || section.type === 'video' || section.type === 'interactive') {
+                    } else if (/* section.type === 'chart' || section.type === 'diagram' || section.type === 'interactive' || */ section.type === 'video') {
                         htmlParts.push(`<p><strong>[${section.type}: ${section.title || 'Untitled'}]</strong></p>`);
                     }
                 }
@@ -1700,27 +1709,26 @@ You MUST follow the exact structure in the user message — do not add or remove
                         content.outline = fullParsed.outline || content.outline;
                         delete content._streaming;
                         content._final_test_pending = true;
-                        // Enforce max 1 interactive and max 1 diagram across the whole course
-                        capInteractiveSections(content);
-                        capDiagramSections(content);
+                        // capInteractiveSections(content); // interactives disabled
+                        // capDiagramSections(content); // charts/diagrams disabled
                         fixFirstSection(content);
                         fixTakeawaysOrder(content);
-                        const courseHasInteractive = Object.values(content.parts || {}).some(p =>
-                            (p?.sections || []).some(s => s.type === 'interactive')
-                        );
-                        if (courseHasInteractive) content._interactive_pending = true;
-                        const courseHasDiagram = Object.values(content.parts || {}).some(p =>
-                            (p?.sections || []).some(s => s.type === 'diagram' && !s.html && !s.url)
-                        );
-                        if (courseHasDiagram) content._diagram_pending = true;
+                        // const courseHasInteractive = Object.values(content.parts || {}).some(p =>
+                        //     (p?.sections || []).some(s => s.type === 'interactive')
+                        // );
+                        // if (courseHasInteractive) content._interactive_pending = true;
+                        // const courseHasDiagram = Object.values(content.parts || {}).some(p =>
+                        //     (p?.sections || []).some(s => s.type === 'diagram' && !s.html && !s.url)
+                        // );
+                        // if (courseHasDiagram) content._diagram_pending = true;
                         await Posts.update({ lesson_content: content }, { where: { post_id: postId } });
                         log(`[bg] Course complete`);
-                        if (courseHasInteractive) {
-                            generateInteractiveSectionsBackground(postId, content.title || '');
-                        }
-                        if (courseHasDiagram) {
-                            generateDiagramSectionsBackground(postId, content.title || '');
-                        }
+                        // if (courseHasInteractive) {
+                        //     generateInteractiveSectionsBackground(postId, content.title || '');
+                        // }
+                        // if (courseHasDiagram) {
+                        //     generateDiagramSectionsBackground(postId, content.title || '');
+                        // }
                         generateFinalTestBackground(postId, title, partCount, includeQuiz, includeWritten, difficulty, paragraphLength, tone, sessionData.has_membership);
                         if (usage) {
                             await trackUsage({ usage: { prompt_tokens: usage.prompt_tokens, completion_tokens: usage.completion_tokens } }, sessionData);
@@ -1787,9 +1795,9 @@ You MUST follow the exact structure in the user message — do not add or remove
             lesson.includeQuiz = includeQuiz;
             lesson.includeWritten = includeWritten;
             lesson.includeImages = includeImages;
-            lesson.includeCharts = includeCharts;
+            // lesson.includeCharts = includeCharts;
             lesson.includeVideo = includeVideo;
-            lesson.includeInteractive = includeInteractive;
+            // lesson.includeInteractive = includeInteractive;
             if (!lesson.final_test) lesson.final_test = null;
             const generatedPartKeys = Object.keys(lesson.parts || {});
             log(`Parsed: "${lesson.title}" (${generatedPartKeys.length} parts)`);
@@ -1811,7 +1819,7 @@ For image and video search_query fields: use 2-4 specific words that uniquely id
 further_learning: include 3-5 topics the learner could explore next to deepen or broaden their understanding. Each needs a short title and a 1-2 sentence description of what it covers and why it follows naturally from this lesson.${attachmentInstruction}`;
 
             const userPrompt = `"${prompt}"
-{"title":"...","sections":[<${sectionCount} sections: mix of content, visual (image/video/diagram/chart where appropriate), quiz — LAST section MUST be takeaways>],"sources":[],"further_learning":[{"title":"...","description":"..."}],"concepts":["specific concept 1","specific concept 2","..."]}`;
+{"title":"...","sections":[<${sectionCount} sections: mix of content, visual (image/video where appropriate), quiz — LAST section MUST be takeaways>],"sources":[],"further_learning":[{"title":"...","description":"..."}],"concepts":["specific concept 1","specific concept 2","..."]}`;
 
             const lessonTokenBudget = estimateTokenBudget(sectionCount, sectionLength, 0);
             log(`Calling Grok (${lessonTokenBudget} tokens)`);
@@ -1828,9 +1836,8 @@ further_learning: include 3-5 topics the learner could explore next to deepen or
                 }
             }
         }
-        // Enforce max 1 interactive and max 1 diagram across the whole lesson
-        capInteractiveSections(lesson);
-        capDiagramSections(lesson);
+        // capInteractiveSections(lesson); // interactives disabled
+        // capDiagramSections(lesson); // charts/diagrams disabled
         fixFirstSection(lesson);
         fixTakeawaysOrder(lesson);
         // Build an HTML summary from lesson content (part 1 for courses, all sections for lessons)
@@ -1843,8 +1850,8 @@ further_learning: include 3-5 topics the learner could explore next to deepen or
                 for (const p of paragraphs) {
                     htmlParts.push(`<p>${p}</p>`);
                 }
-            } else if (section.type === 'chart') {
-                htmlParts.push(`<p><strong>[Chart: ${section.title || 'Untitled'}]</strong></p>`);
+            // } else if (section.type === 'chart') {
+            //     htmlParts.push(`<p><strong>[Chart: ${section.title || 'Untitled'}]</strong></p>`);
             } else if (section.type === 'image') {
                 if (section.url) {
                     htmlParts.push(`<img src="${section.url}" alt="${section.alt || section.title || ''}" style="max-width:100%;height:auto;" />`);
@@ -1853,10 +1860,10 @@ further_learning: include 3-5 topics the learner could explore next to deepen or
                 }
             } else if (section.type === 'video') {
                 htmlParts.push(`<p><strong>[Video: ${section.title || 'Untitled'}]</strong></p>`);
-            } else if (section.type === 'diagram') {
-                htmlParts.push(`<p><strong>[Diagram: ${section.title || 'Untitled'}]</strong></p>`);
-            } else if (section.type === 'interactive') {
-                htmlParts.push(`<p><strong>[Interactive: ${section.title || 'Untitled'}]</strong></p>`);
+            // } else if (section.type === 'diagram') {
+            //     htmlParts.push(`<p><strong>[Diagram: ${section.title || 'Untitled'}]</strong></p>`);
+            // } else if (section.type === 'interactive') {
+            //     htmlParts.push(`<p><strong>[Interactive: ${section.title || 'Untitled'}]</strong></p>`);
             }
         }
         const finalHtml = htmlParts.join('\n');
@@ -1879,10 +1886,10 @@ further_learning: include 3-5 topics the learner could explore next to deepen or
         ]);
         // Create post + fetch feed/channel names in parallel
         if (hasMembership) lesson.audio_auto_generated = true;
-        const hasInteractive = (lesson.sections || []).some(s => s.type === 'interactive');
-        if (hasInteractive) lesson._interactive_pending = true;
-        const hasDiagram = (lesson.sections || []).some(s => s.type === 'diagram' && !s.html && !s.url);
-        if (hasDiagram) lesson._diagram_pending = true;
+        // const hasInteractive = (lesson.sections || []).some(s => s.type === 'interactive');
+        // if (hasInteractive) lesson._interactive_pending = true;
+        // const hasDiagram = (lesson.sections || []).some(s => s.type === 'diagram' && !s.html && !s.url);
+        // if (hasDiagram) lesson._diagram_pending = true;
         const postId = v4();
         const [,, feedRecord, channelRecord] = await Promise.all([
             Posts.create({
@@ -1927,12 +1934,12 @@ further_learning: include 3-5 topics the learner could explore next to deepen or
             await KnowledgeNodes.update({ post_id: postId, is_generating: false }, { where: { node_id: graphNodeId } });
             await UserNodeProgress.upsert({ progress_id: v4(), user_id: userId, node_id: graphNodeId, graph_id: graphId, status: 'in_progress' });
         }
-        if (hasInteractive) {
-            generateInteractiveSectionsBackground(postId, lesson.title || '');
-        }
-        if (hasDiagram) {
-            generateDiagramSectionsBackground(postId, lesson.title || '');
-        }
+        // if (hasInteractive) {
+        //     generateInteractiveSectionsBackground(postId, lesson.title || '');
+        // }
+        // if (hasDiagram) {
+        //     generateDiagramSectionsBackground(postId, lesson.title || '');
+        // }
         if (hasMembership) {
             generateLessonAudio(postId, lesson, lesson.title || '').catch(err =>
                 console.error(`[lesson_audio_bg] Flat lesson audio failed for ${postId}:`, err.message)
@@ -2206,5 +2213,5 @@ router.post('/lesson_flashcards/:postId', authenticateCheck, standardLimiter, as
     }
 });
 
-export { SECTION_TYPES_DOC, VISUAL_MIX_DOC, STRUCTURE_RULES, CONCEPTS_RULE, sectionSchemaExamples, callGrok, fetchOpenverseImage, resolveAllSections, extractAndStoreConceptsBackground, generateLessonAudio, generateLessonFlashcards, generateInteractiveSectionsBackground, generateDiagramSectionsBackground };
+export { SECTION_TYPES_DOC, VISUAL_MIX_DOC, STRUCTURE_RULES, CONCEPTS_RULE, sectionSchemaExamples, callGrok, fetchOpenverseImage, resolveAllSections, extractAndStoreConceptsBackground, generateLessonAudio, generateLessonFlashcards /*, generateInteractiveSectionsBackground, generateDiagramSectionsBackground */ };
 export default router;

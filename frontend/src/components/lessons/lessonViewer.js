@@ -122,13 +122,12 @@ const SectionRenderer = ({ sections, lessonTitle, postId, answers, setAnswers, w
         // Apply user content type filters from lesson settings
         let userSettings = {};
         try { userSettings = JSON.parse(localStorage.getItem('user'))?.lesson_settings || {}; } catch {}
-        const hiddenTypes = new Set();
+        const hiddenTypes = new Set(['chart', 'diagram', 'interactive']); // charts, diagrams, and interactives are disabled
         if (userSettings.includeQuiz === false) hiddenTypes.add('quiz');
         if (userSettings.includeWritten === false) hiddenTypes.add('written');
         if (userSettings.includeImages === false) hiddenTypes.add('image');
-        if (userSettings.includeCharts === false || !user?.has_membership) { hiddenTypes.add('chart'); hiddenTypes.add('diagram'); }
         if (userSettings.includeVideo === false) hiddenTypes.add('video');
-        if (userSettings.includeInteractive === false || !user?.has_membership) hiddenTypes.add('interactive');
+        // if (userSettings.includeInteractive === false || !user?.has_membership) hiddenTypes.add('interactive');
 
         const processed = sections.filter(s => {
             if (!s || !s.type) return false;
@@ -514,6 +513,7 @@ const SectionRenderer = ({ sections, lessonTitle, postId, answers, setAnswers, w
                         </div>
                     )}
 
+                    {/* interactive sections disabled
                     {section.type === 'interactive' && (
                         <div className="lesson-content-section">
                             <h2 className="lesson-section-title">{section.title}</h2>
@@ -525,6 +525,7 @@ const SectionRenderer = ({ sections, lessonTitle, postId, answers, setAnswers, w
                             </div>
                         </div>
                     )}
+                    */}
 
                     {section.type === 'takeaways' && Array.isArray(section.items) && (
                         <div className="lesson-takeaways">
@@ -924,27 +925,27 @@ const LessonContent = ({ lessonContent, postId, channelId, feedId, initialChatMe
         if (lessonContent?.sections) setSections(lessonContent.sections);
     }, [lessonContent]);
 
-    // Poll while interactive or diagram sections are still being built in the background
-    const [interactivePending, setInteractivePending] = useState(lessonContent?._interactive_pending === true);
+    // Poll while diagram sections are still being built in the background
+    // const [interactivePending, setInteractivePending] = useState(lessonContent?._interactive_pending === true); // interactives disabled
     const [diagramPending, setDiagramPending] = useState(lessonContent?._diagram_pending === true);
     useEffect(() => {
-        if ((!interactivePending && !diagramPending) || !postId) return;
+        if (!diagramPending || !postId) return;
         const interval = setInterval(async () => {
             try {
                 const { data } = await api.get(`/lesson_content/${postId}`);
                 if (data.success && data.lesson_content) {
                     const lc = data.lesson_content;
                     if (lc.sections) setSections(lc.sections);
-                    if (!lc._interactive_pending) setInteractivePending(false);
+                    // if (!lc._interactive_pending) setInteractivePending(false); // interactives disabled
                     if (!lc._diagram_pending) setDiagramPending(false);
-                    if (!lc._interactive_pending && !lc._diagram_pending) clearInterval(interval);
+                    if (!lc._diagram_pending) clearInterval(interval);
                 }
             } catch (err) {
                 console.error('[LessonContent] Background poll error:', err);
             }
         }, 3000);
         return () => clearInterval(interval);
-    }, [interactivePending, diagramPending, postId]);
+    }, [diagramPending, postId]);
     const requiredQuizzes = sections.filter(s => s.type === 'quiz').length;
     const requiredAnswered = sections.reduce((count, s, idx) => count + (s.type === 'quiz' && answers[idx] !== undefined ? 1 : 0), 0);
     const allAnswered = requiredQuizzes === 0 || requiredAnswered === requiredQuizzes;
