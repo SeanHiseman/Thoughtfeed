@@ -79,11 +79,17 @@ const awardXP = async (userId, xpAmount, postId, source) => {
     }
 };
 
+const convXP = (turns, score = 1.0) => {
+    const t = parseInt(turns) || 0;
+    const base = t >= 8 ? 15 : t >= 6 ? 12 : t >= 4 ? 8 : 5;
+    return Math.max(1, Math.round(base * Math.min(1.0, Math.max(0.0, parseFloat(score) || 0.5))));
+};
+
 // Award XP for a single question answer or widget completion
 router.post('/award_question_xp', authenticateCheck, async (req, res) => {
     try {
-        const { correct, postId, source = 'quiz_question' } = req.body;
-        const xpEarned = correct ? 5 : 1;
+        const { correct, postId, source = 'quiz_question', turns, score } = req.body;
+        const xpEarned = source === 'conversation' ? convXP(turns, score) : (correct ? 5 : 1);
         await awardXP(req.session.user_id, xpEarned, postId || null, source);
         res.json({ success: true, xpEarned });
     } catch (error) {

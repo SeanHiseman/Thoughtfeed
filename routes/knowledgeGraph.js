@@ -548,6 +548,11 @@ router.get('/knowledge/lessons_queue', authenticateCheck, async (req, res) => {
         }
 
         // 9. Interleave widgets into the lesson feed
+        // Shuffle widgets so all types are distributed evenly rather than by insertion order
+        for (let i = widgets.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [widgets[i], widgets[j]] = [widgets[j], widgets[i]];
+        }
         // console.log(`[lessons_queue] total widgets: ${widgets.length} (by type: ${[...new Set(widgets.map(w => w.widget_type))].map(t => `${t}=${widgets.filter(w => w.widget_type === t).length}`).join(', ') || 'none'})`);
         // Insert a widget after every 2 lessons
         const feedItems = [];

@@ -1,7 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk/index.mjs';
 import authenticateCheck from '../functions/checks/authenticateCheck.js';
 import { standardLimiter } from '../functions/checks/limiters.js';
-import { Concepts, FeedChannels, Feeds, FeedWidgets, LearningInsights, LessonConversations, UserConceptMastery, Users, WidgetResults } from '../models/relationships.js';
+import { Concepts, FeedChannels, Feeds, FeedWidgets, LearningInsights, LessonConversations, UserConceptMastery, Users, UserSubjectXP, WidgetResults, XPEvents } from '../models/relationships.js';
 import multer from 'multer';
 import OpenAI from 'openai';
 import { Op } from 'sequelize';
@@ -178,6 +178,75 @@ router.get('/lesson_chat/insights/:channelId', authenticateCheck, async (req, re
 });
 
 // ============================================================
+// POST /widget/translate — Translate a widget message to English and deduct 1 XP
+// ============================================================
+router.post('/widget/translate', authenticateCheck, async (req, res) => {
+    try {
+        const userId = req.session.user_id;
+        if (!userId) return res.status(401).json({ success: false, error: 'Not authenticated' });
+        const { text, widgetId } = req.body;
+        if (!text || !widgetId) return res.status(400).json({ success: false, error: 'text and widgetId required' });
+        const response = await claude.messages.create({
+            model: 'claude-haiku-4-5-20251001',
+            max_tokens: 200,
+            system: 'Translate the following text to English. Return only the translation, nothing else.',
+            messages: [{ role: 'user', content: text }]
+        });
+        const translation = response.content[0]?.text?.trim() || '';
+        // Deduct 1 XP
+        const updated = await Users.findOne({ where: { user_id: userId }, attributes: ['total_xp', 'level'], raw: true });
+        const newTotal = Math.max(0, (updated?.total_xp || 0) - 1);
+        const newLevel = Math.max(1, Math.floor(Math.sqrt(newTotal / 25)) + 1);
+        await Users.update({ total_xp: newTotal, level: newLevel }, { where: { user_id: userId } });
+        await XPEvents.create({ xp_id: v4(), user_id: userId, feed_id: null, post_id: null, source: 'translation_penalty', xp_earned: -1 });
+        res.json({ success: true, translation });
+    } catch (error) {
+        console.error('/widget/translate error:', error);
+        res.status(500).json({ success: false, error: 'Translation failed' });
+    }
+});
+
+// POST /widget/chat/start — Generate the opening message in the target language
+// ============================================================
+router.post('/widget/chat/start', authenticateCheck, async (req, res) => {
+    try {
+        const userId = req.session.user_id;
+        if (!userId) return res.status(401).json({ success: false, error: 'Not authenticated' });
+        const { widgetId } = req.body;
+        if (!widgetId) return res.status(400).json({ success: false, error: 'widgetId required' });
+        const widget = await FeedWidgets.findOne({ where: { widget_id: widgetId, user_id: userId } });
+        if (!widget) return res.status(404).json({ success: false, error: 'Widget not found' });
+        const data = widget.widget_data;
+        // If a saved conversation already exists, return its first message
+        if (data.messages?.length) {
+            return res.json({ success: true, starter: data.messages[0].content });
+        }
+        // Determine target language from the subject feed
+        const feed = widget.feed_id ? await Feeds.findByPk(widget.feed_id, { attributes: ['feed_name'] }) : null;
+        const language = feed?.feed_name || null;
+        let starterContent = data.starter_message;
+        if (language) {
+            try {
+                const response = await claude.messages.create({
+                    model: 'claude-haiku-4-5-20251001',
+                    max_tokens: 120,
+                    system: `You are playing a role in a language practice scenario. Generate a short, natural opening line in ${language} only — no English, no emojis. 1-2 sentences maximum.\n\nRole: ${data.system_prompt}\nScenario: ${data.scenario}`,
+                    messages: [{ role: 'user', content: 'Begin.' }]
+                });
+                starterContent = response.content[0]?.text?.trim() || data.starter_message;
+            } catch (err) {
+                console.error('/widget/chat/start generation error:', err.message);
+            }
+        }
+        // Save as first message so future loads skip this step
+        await widget.update({ widget_data: { ...data, messages: [{ role: 'assistant', content: starterContent }] } });
+        res.json({ success: true, starter: starterContent });
+    } catch (error) {
+        console.error('/widget/chat/start error:', error);
+        res.status(500).json({ success: false, error: 'Failed to start widget' });
+    }
+});
+
 // POST /widget/chat — Streamed AI conversation for widget practice (SSE)
 // ============================================================
 router.post('/widget/chat', authenticateCheck, standardLimiter, chatUpload.single('image'), async (req, res) => {
@@ -193,8 +262,8 @@ router.post('/widget/chat', authenticateCheck, standardLimiter, chatUpload.singl
         const templateData = widget.widget_data;
         const parsedHistory = typeof history === 'string' ? JSON.parse(history) : (history || []);
         // Build system prompt from template
-        const languageContext = subjectName ? `The student is learning ${subjectName}. Conduct this conversation in ${subjectName} as much as possible, adapting to the student's level. If they respond in English, gently encourage them to try in ${subjectName}.` : '';
-        const systemPrompt = `${templateData.system_prompt}\n\nScenario: ${templateData.scenario}\n${languageContext}\n\nAfter ${templateData.min_turns || 4} exchanges, you may naturally wrap up the conversation. Keep responses to 1-3 sentences.`;
+        const languageContext = subjectName ? `IMPORTANT: You MUST speak ONLY in ${subjectName}. Never use English. Every single message you send must be entirely in ${subjectName}. If the student writes in English, respond in ${subjectName} and briefly encourage them to try in ${subjectName}.` : '';
+        const systemPrompt = `${languageContext ? languageContext + '\n\n' : ''}${templateData.system_prompt}\n\nScenario: ${templateData.scenario}\n\nAfter ${templateData.min_turns || 4} exchanges, you may naturally wrap up the conversation. Keep responses to 1-3 sentences. Never use emojis.`;
         const claudeMessages = [];
         for (const msg of parsedHistory.slice(-10)) {
             claudeMessages.push({ role: msg.role, content: msg.content });

@@ -238,3 +238,28 @@
     0%, 60%, 100% { opacity: 0.4; transform: translateY(0); }
     30% { opacity: 1; transform: translateY(-5px); }
 }
+.conv-widget-translate-btn {
+    background: none;
+    border: none;
+    color: var(--light);
+    cursor: pointer;
+    font-size: var(--tiny-text);
+    margin-top: 4px;
+    padding: 0;
+    text-decoration: underline;
+}
+.conv-widget-translate-btn:hover:not(:disabled) {
+    color: var(--lightest);
+}
+.conv-widget-translate-btn:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
+.conv-widget-translation {
+    border-left: 2px solid var(--medium);
+    color: var(--light);
+    font-size: var(--tiny-text);
+    font-style: italic;
+    margin: 4px 0 0 0;
+    padding-left: 8px;
+}

@@ -29,10 +29,12 @@ const WidgetCard = ({ widget }) => {
     const [completed, setCompleted] = useState(false);
     const [quizCorrect, setQuizCorrect] = useState(false);
 
-    const handleConversationComplete = useCallback(() => {
+    const handleConversationComplete = useCallback((result) => {
+        const turns = result?.turnCount || 0;
+        const score = result?.score ?? 0.5;
         setCompleted(true);
         window.dispatchEvent(new CustomEvent('lessonInteraction', { detail: { post_id: widget.widget_id } }));
-        api.post('/award_question_xp', { correct: true, postId: null, source: 'widget_complete' })
+        api.post('/award_question_xp', { correct: true, postId: null, source: 'conversation', turns, score })
             .then(res => { if (res.data?.xpEarned) window.dispatchEvent(new CustomEvent('xpEarned', { detail: { amount: res.data.xpEarned } })); })
             .catch(() => {});
     }, [widget.widget_id]);

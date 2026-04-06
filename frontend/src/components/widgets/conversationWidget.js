@@ -4,6 +4,14 @@ import { FaCheckCircle, FaMicrophone, FaPaperPlane, FaStop } from 'react-icons/f
 import { useCallback, useEffect, useRef, useState } from 'react';
 import '../../css/conversationWidget.css';
 
+const convXP = (turns) => {
+    const t = parseInt(turns) || 0;
+    if (t >= 8) return 15;
+    if (t >= 6) return 12;
+    if (t >= 4) return 8;
+    return 5;
+};
+
 const ConversationWidget = ({ widget, onComplete }) => {
     const data = widget.widget_data;
     const user = JSON.parse(localStorage.getItem('user') || '{}');
@@ -14,9 +22,23 @@ const ConversationWidget = ({ widget, onComplete }) => {
     const [isRecording, setIsRecording] = useState(false);
     const [isTranscribing, setIsTranscribing] = useState(false);
     const [showMembershipModal, setShowMembershipModal] = useState(false);
+    const [starterLoading, setStarterLoading] = useState(!data.messages?.length);
     const [messages, setMessages] = useState(
-        data.messages?.length ? data.messages : [{ role: 'assistant', content: data.starter_message }]
+        data.messages?.length ? data.messages : []
     );
+    const [translations, setTranslations] = useState({});
+    const [translating, setTranslating] = useState({});
+
+    useEffect(() => {
+        if (data.messages?.length) return;
+        api.post('/widget/chat/start', { widgetId: widget.widget_id })
+            .then(res => {
+                if (res.data?.starter) setMessages([{ role: 'assistant', content: res.data.starter }]);
+                else setMessages([{ role: 'assistant', content: data.starter_message }]);
+            })
+            .catch(() => setMessages([{ role: 'assistant', content: data.starter_message }]))
+            .finally(() => setStarterLoading(false));
+    }, [widget.widget_id]);
     const [streaming, setStreaming] = useState(false);
     const [submitting, setSubmitting] = useState(false);
     const mediaRecorderRef = useRef(null);
@@ -113,7 +135,7 @@ const ConversationWidget = ({ widget, onComplete }) => {
             if (res.data?.success) {
                 setCompleted(true);
                 setGrading(res.data.grading);
-                if (onComplete) onComplete({ score: res.data.score, grading: res.data.grading });
+                if (onComplete) onComplete({ score: res.data.score, grading: res.data.grading, turnCount });
             }
         } catch (err) {
             console.error('Widget complete error:', err);
@@ -167,6 +189,22 @@ const ConversationWidget = ({ widget, onComplete }) => {
         }
     }, [isRecording, doSend]);
 
+    const handleTranslate = useCallback(async (idx, text) => {
+        if (translating[idx] || translations[idx]) return;
+        setTranslating(prev => ({ ...prev, [idx]: true }));
+        try {
+            const res = await api.post('/widget/translate', { text, widgetId: widget.widget_id });
+            if (res.data?.translation) {
+                setTranslations(prev => ({ ...prev, [idx]: res.data.translation }));
+                window.dispatchEvent(new CustomEvent('xpEarned', { detail: { amount: -1 } }));
+            }
+        } catch (err) {
+            console.error('Translation error:', err);
+        } finally {
+            setTranslating(prev => ({ ...prev, [idx]: false }));
+        }
+    }, [translating, translations, widget.widget_id]);
+
     // Stop recording on unmount
     useEffect(() => {
         return () => { mediaRecorderRef.current?.stop(); };
@@ -176,9 +214,24 @@ const ConversationWidget = ({ widget, onComplete }) => {
         <div className="conv-widget">
             <p className="conv-widget-scenario">{data.scenario}</p>
             <div className="conv-widget-messages" ref={messagesRef}>
-                {messages.map((msg, i) => (
+                {starterLoading ? (
+                    <div className="conv-widget-typing"><span /><span /><span /></div>
+                ) : messages.map((msg, i) => (
                     <div key={i} className={`conv-widget-msg ${msg.role}`}>
                         <div className="conv-widget-msg-text">{msg.content}</div>
+                        {widget.widget_type === 'conversation_practice' && msg.role === 'assistant' && !completed && (
+                            translations[i] ? (
+                                <p className="conv-widget-translation">{translations[i]}</p>
+                            ) : (
+                                <button
+                                    className="conv-widget-translate-btn"
+                                    onClick={() => handleTranslate(i, msg.content)}
+                                    disabled={translating[i]}
+                                >
+                                    {translating[i] ? 'Translating...' : 'See translation (-1 XP)'}
+                                </button>
+                            )
+                        )}
                     </div>
                 ))}
                 {streaming && (
@@ -233,9 +286,9 @@ const ConversationWidget = ({ widget, onComplete }) => {
                             value={input}
                             onChange={e => setInput(e.target.value)}
                             onKeyDown={handleKeyDown}
-                            placeholder={maxReached ? 'Max turns reached' : isRecording ? 'Recording...' : 'Type your reply...'}
+                            placeholder={maxReached ? 'Max turns reached' : isRecording ? 'Recording...' : starterLoading ? 'Loading...' : 'Type your reply...'}
                             rows={1}
-                            disabled={isRecording || isTranscribing || maxReached || completed}
+                            disabled={isRecording || isTranscribing || maxReached || completed || starterLoading}
                         />
                         <button
                             className="conv-widget-send-btn"
@@ -251,12 +304,13 @@ const ConversationWidget = ({ widget, onComplete }) => {
                             onClick={handleFinish}
                             disabled={submitting || streaming}
                         >
-                            {submitting ? 'Grading...' : <span>Finish conversation <span className="xp-hint">+5 XP</span></span>}
+                            {submitting ? 'Grading...' : <span>Finish conversation <span className="xp-hint">up to +{convXP(turnCount)} XP</span></span>}
                         </button>
                     )}
                     <p className="conv-widget-turn-count">
                         {turnCount}/{data.max_turns || 10} turns
                         {!canFinish && ` (${(data.min_turns || 2) - turnCount} more needed)`}
+                        {' · '}<span className="xp-hint">up to +{convXP(data.max_turns || 10)} XP</span>
                     </p>
                 </div>
             )}
