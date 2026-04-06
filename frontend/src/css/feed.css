@@ -350,6 +350,7 @@
     align-items: center;
     justify-content: space-between;
     z-index: 900;
+    transition: transform 0.25s ease, opacity 0.25s ease;
 }
 .mobile-feed-header.hidden {
     transform: translateY(-100%);
@@ -384,6 +385,6 @@
     }
     /* Add padding for mobile header only when it's present */
     .has-mobile-header .channel-feed {
-        padding-top: calc(var(--header-height) + var(--large-margin));
+        padding-top: calc(var(--mobile-feed-header-height) + var(--small-margin));
     }
 }

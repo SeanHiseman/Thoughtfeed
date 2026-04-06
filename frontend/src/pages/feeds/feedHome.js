@@ -97,7 +97,6 @@ const FeedHome = () => {
     const [ownerSiteRole, setOwnerSiteRole] = useState(null);
     const [showRoleDropdown, setShowRoleDropdown] = useState(false);
     const lastScrollY = useRef(0);
-    const channelFeedRef = useRef(null);
     const { isAuthenticated, user, viewer } = useContext(AuthContext);
     const location = useLocation();
     const { feed_name, channel_name, post_id } = useParams();
@@ -124,29 +123,19 @@ const FeedHome = () => {
     //Handle scroll behavior for mobile header
     useEffect(() => {
         if (!isMobile()) return;
-        //Find the channel-feed element
-        const channelFeed = document.querySelector('.channel-feed');
-        if (!channelFeed) return;
-        channelFeedRef.current = channelFeed;
         const handleScroll = (e) => {
+            if (!e.target.classList?.contains('channel-feed')) return;
             const currentScrollY = e.target.scrollTop;
-            //Show header when scrolling up or at the top
             if (currentScrollY < lastScrollY.current || currentScrollY < 10) {
                 setShowMobileHeader(true);
-            }
-            //Hide header when scrolling down (and not at the top)
-            else if (currentScrollY > lastScrollY.current && currentScrollY > 10) {
+            } else if (currentScrollY > lastScrollY.current && currentScrollY > 10) {
                 setShowMobileHeader(false);
             }
             lastScrollY.current = currentScrollY;
         };
-        channelFeed.addEventListener('scroll', handleScroll, { passive: true });
-        return () => {
-            if (channelFeedRef.current) {
-                channelFeedRef.current.removeEventListener('scroll', handleScroll);
-            }
-        };
-    }, [loading, feed_name, channel_name]);
+        document.addEventListener('scroll', handleScroll, { passive: true, capture: true });
+        return () => document.removeEventListener('scroll', handleScroll, { capture: true });
+    }, []);
 
     //Show mobile header when sidebar closes
     useEffect(() => {

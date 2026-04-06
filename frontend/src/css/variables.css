@@ -6,6 +6,7 @@
     --lightest: #dddddd;
 
     --header-height: clamp(60px, 14vw, 70px);
+    --mobile-feed-header-height: 72px;
     --xl-margin: clamp(24px, 8vw, 40px);
     --large-margin: clamp(12px, 4vw, 20px);
     --medium-margin: clamp(6px, 2vw, 10px);
