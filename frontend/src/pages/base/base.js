@@ -51,6 +51,9 @@ const BaseLayout = () => {
     const [feedLimitReached, setFeedLimitReached] = useState(false);
 	const [feeds, setFeeds] = useState([]);
 	const [headerErrorMessage, setHeaderErrorMessage] = useState("");
+    const [headerXP, setHeaderXP] = useState(() => {
+        try { return JSON.parse(localStorage.getItem('xpStats') || 'null'); } catch { return null; }
+    });
     const [isLinkedInInApp, setIsLinkedInInApp] = useState(false);
     const location = useLocation();
 	const [mobileOpen, setMobileOpen] = useState(null);
@@ -100,6 +103,23 @@ const BaseLayout = () => {
 			setIsLinkedInInApp(true);
 		}
 	}, []);
+
+    useEffect(() => {
+        const handler = (e) => {
+            const amount = e.detail?.amount;
+            if (!amount) return;
+            setHeaderXP(prev => {
+                if (!prev) return prev;
+                const newTotal = (prev.totalXp || 0) + amount;
+                const newLevel = Math.floor(Math.sqrt(newTotal / 25)) + 1;
+                const updated = { ...prev, totalXp: newTotal, level: newLevel };
+                localStorage.setItem('xpStats', JSON.stringify(updated));
+                return updated;
+            });
+        };
+        window.addEventListener('xpEarned', handler);
+        return () => window.removeEventListener('xpEarned', handler);
+    }, []);
 
 	// Close settings dropdown when clicking outside (but not when a modal is open)
 	useEffect(() => {
@@ -876,6 +896,14 @@ const BaseLayout = () => {
                                 >
                                     {isRecording ? <FaStop /> : <FaMicrophone />}
                                 </button>}
+                                {headerXP && (
+                                    <Link to="/progress" className="toolbar-xp learn-mobile-only">
+                                        <span className="level-badge">Lv.{headerXP.level}</span>
+                                        <div className="toolbar-xp-bar">
+                                            <div className="toolbar-xp-fill" style={{ width: `${Math.min(100, Math.round((((headerXP.totalXp || 0) - (headerXP.level - 1) ** 2 * 25) / (headerXP.level ** 2 * 25 - (headerXP.level - 1) ** 2 * 25)) * 100))}%` }} />
+                                        </div>
+                                    </Link>
+                                )}
                                 {isAuthenticated && <div className="learn-settings-wrapper" ref={settingsRef}>
                                     <button type="button" className="learn-settings-btn" onClick={() => setShowSettings(!showSettings)} title="Content filters">
                                         <FaCog />

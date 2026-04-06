@@ -93,7 +93,7 @@ const SourcesPanel = ({ sources, open }) => {
     );
 };
 
-const SectionRenderer = ({ sections, lessonTitle, answers, setAnswers, writtenAnswers, setWrittenAnswers, assessments, setAssessments, assessing, setAssessing, score, setScore, user, displaySectionsRef }) => {
+const SectionRenderer = ({ sections, lessonTitle, postId, answers, setAnswers, writtenAnswers, setWrittenAnswers, assessments, setAssessments, assessing, setAssessing, score, setScore, user, displaySectionsRef }) => {
 
     // Track attempt number — increments when answers are fully cleared (redo)
     const [attemptKey, setAttemptKey] = useState(0);
@@ -184,6 +184,9 @@ const SectionRenderer = ({ sections, lessonTitle, answers, setAnswers, writtenAn
         const isCorrect = optionIdx === section.correct;
         setAnswers(prev => ({ ...prev, [sectionIdx]: optionIdx }));
         if (isCorrect) setScore(prev => prev + 1);
+        api.post('/award_question_xp', { correct: isCorrect, postId: postId || null, source: 'quiz_question' })
+            .then(res => { if (res.data?.xpEarned) window.dispatchEvent(new CustomEvent('xpEarned', { detail: { amount: res.data.xpEarned } })); })
+            .catch(() => {});
     }, [answers, displaySections, setAnswers, setScore]);
 
     const handleWrittenSubmit = async (sectionIdx) => {
@@ -1046,6 +1049,7 @@ const LessonContent = ({ lessonContent, postId, channelId, feedId, initialChatMe
                 <SectionRenderer
                     sections={sections}
                     lessonTitle={lessonContent?.title}
+                    postId={postId}
                     answers={answers} setAnswers={setAnswers}
                     writtenAnswers={writtenAnswers} setWrittenAnswers={setWrittenAnswers}
                     assessments={assessments} setAssessments={setAssessments}

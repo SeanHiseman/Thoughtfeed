@@ -1,12 +1,20 @@
 import api from '../api';
 import { AuthContext } from '../components/authContext';
 import ContentWidget from '../components/content/contentWidget';
+import { Link } from 'react-router-dom';
 import RepostIndicator from '../components/content/repostIndicator';
 import SwipeableAside from '../components/swipeableAside';
 import WidgetCard from '../components/widgets/widgetCard';
 import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocation, useNavigate, useOutletContext } from 'react-router-dom';
+
+const calcXPProgress = (totalXp, level) => {
+    const xpForLevel = (level - 1) * (level - 1) * 25;
+    const xpForNextLevel = level * level * 25;
+    const span = xpForNextLevel - xpForLevel;
+    return span > 0 ? Math.min(100, Math.round(((totalXp - xpForLevel) / span) * 100)) : 100;
+};
 
 const LessonsFeed = () => {
     const { isAuthenticated, user } = useContext(AuthContext);
@@ -55,6 +63,38 @@ const LessonsFeed = () => {
     const [generatingMore, setGeneratingMore] = useState(false);
     const [noMoreNodes, setNoMoreNodes] = useState(false);
     const generateMoreTriggeredRef = useRef(false);
+
+    const [xpStats, setXpStats] = useState(() => {
+        try { return JSON.parse(localStorage.getItem('xpStats') || 'null'); } catch { return null; }
+    });
+
+    useEffect(() => {
+        api.get('/my_xp_stats').then(res => {
+            if (res.data?.success) {
+                setXpStats(res.data);
+                localStorage.setItem('xpStats', JSON.stringify(res.data));
+            }
+        }).catch(() => {});
+    }, []);
+
+    useEffect(() => {
+        const handler = (e) => {
+            const amount = e.detail?.amount;
+            if (!amount) return;
+            setXpStats(prev => {
+                if (!prev) return prev;
+                const newTotal = (prev.totalXp || 0) + amount;
+                const newLevel = Math.floor(Math.sqrt(newTotal / 25)) + 1;
+                const xpForLevel = (newLevel - 1) * (newLevel - 1) * 25;
+                const xpForNextLevel = newLevel * newLevel * 25;
+                const updated = { ...prev, totalXp: newTotal, level: newLevel, xpForLevel, xpForNextLevel };
+                localStorage.setItem('xpStats', JSON.stringify(updated));
+                return updated;
+            });
+        };
+        window.addEventListener('xpEarned', handler);
+        return () => window.removeEventListener('xpEarned', handler);
+    }, []);
     const endSentinelRef = useRef(null);
 
     const generateMore = useCallback(async () => {
@@ -372,6 +412,18 @@ const LessonsFeed = () => {
                         <p className="large-text bold">Lessons</p>
                     </div>
                 </div>
+                {xpStats && (
+                    <Link to="/progress" className="lessons-xp-panel">
+                        <div className="lessons-xp-top">
+                            <span className="level-badge">Lv.{xpStats.level}</span>
+                            <span className="small-text faded-text">{xpStats.totalXp.toLocaleString()} XP</span>
+                        </div>
+                        <div className="progress-xp-bar">
+                            <div className="progress-xp-fill" style={{ width: `${calcXPProgress(xpStats.totalXp, xpStats.level)}%` }} />
+                        </div>
+                        <p className="tiny-text faded-text">View progress</p>
+                    </Link>
+                )}
             </SwipeableAside>
         </div></>
     );

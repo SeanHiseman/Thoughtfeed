@@ -32,6 +32,9 @@ const WidgetCard = ({ widget }) => {
     const handleConversationComplete = useCallback(() => {
         setCompleted(true);
         window.dispatchEvent(new CustomEvent('lessonInteraction', { detail: { post_id: widget.widget_id } }));
+        api.post('/award_question_xp', { correct: true, postId: null, source: 'widget_complete' })
+            .then(res => { if (res.data?.xpEarned) window.dispatchEvent(new CustomEvent('xpEarned', { detail: { amount: res.data.xpEarned } })); })
+            .catch(() => {});
     }, [widget.widget_id]);
 
     const handleQuizAnswer = useCallback(async (result) => {
@@ -39,12 +42,16 @@ const WidgetCard = ({ widget }) => {
         setQuizCorrect(result.correct);
         window.dispatchEvent(new CustomEvent('lessonInteraction', { detail: { post_id: widget.widget_id } }));
         try {
-            await api.post('/widget/submit', {
-                widget_id: widget.widget_id,
-                score: result.correct ? 1 : 0,
-                total: 1,
-                questionResults: [{ concepts: result.concepts, correct: result.correct }]
-            });
+            const [submitRes] = await Promise.all([
+                api.post('/award_question_xp', { correct: result.correct, postId: null, source: 'widget_quiz' }),
+                api.post('/widget/submit', {
+                    widget_id: widget.widget_id,
+                    score: result.correct ? 1 : 0,
+                    total: 1,
+                    questionResults: [{ concepts: result.concepts, correct: result.correct }]
+                })
+            ]);
+            if (submitRes.data?.xpEarned) window.dispatchEvent(new CustomEvent('xpEarned', { detail: { amount: submitRes.data.xpEarned } }));
         } catch (err) {
             console.error('[widgetCard] submit error:', err.message);
         }

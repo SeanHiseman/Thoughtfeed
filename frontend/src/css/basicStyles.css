@@ -254,6 +254,44 @@ h1, h2, h3, h4, h5, h6 {
     flex-shrink: 0;
 }
 
+
+/* XP panel in lessons aside (desktop) */
+.lessons-xp-panel {
+    border-top: 1px solid var(--medium);
+    display: flex;
+    flex-direction: column;
+    gap: var(--small-margin);
+    margin-top: var(--medium-margin);
+    padding: var(--medium-margin) 0;
+}
+.lessons-xp-top {
+    align-items: center;
+    display: flex;
+    gap: var(--small-margin);
+}
+/* XP bar in lessons feed (mobile only, fixed below base header) */
+.lessons-xp-mobile {
+    display: none;
+}
+@media (max-width: 768px) {
+    .lessons-xp-mobile {
+        background-color: var(--dark);
+        border-bottom: 1px solid var(--medium);
+        display: flex;
+        flex-direction: column;
+        gap: var(--small-margin);
+        left: 0;
+        padding: var(--medium-margin) var(--large-margin);
+        position: fixed;
+        right: 0;
+        top: var(--header-height);
+        z-index: 900;
+    }
+    .has-mobile-xp .channel-feed {
+        padding-top: calc(52px + var(--large-margin));
+    }
+}
+
 /* XP toast notifications */
 .xp-toast-container {
     bottom: var(--large-margin);

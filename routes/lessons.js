@@ -79,6 +79,19 @@ const awardXP = async (userId, xpAmount, postId, source) => {
     }
 };
 
+// Award XP for a single question answer or widget completion
+router.post('/award_question_xp', authenticateCheck, async (req, res) => {
+    try {
+        const { correct, postId, source = 'quiz_question' } = req.body;
+        const xpEarned = correct ? 5 : 1;
+        await awardXP(req.session.user_id, xpEarned, postId || null, source);
+        res.json({ success: true, xpEarned });
+    } catch (error) {
+        console.error(new Date().toISOString(), '/award_question_xp error:', error);
+        res.status(500).json({ success: false });
+    }
+});
+
 // ============================================================
 // Concept mastery helpers
 // ============================================================
@@ -1997,7 +2010,6 @@ router.post('/submit_lesson_score', authenticateCheck, async (req, res) => {
         if (!postId || score === undefined || !total) {
             return res.status(400).json({ success: false, error: 'postId, score, and total are required' });
         }
-        let quizXP = 0;
         // Upsert lesson score
         const existing = await LessonScores.findOne({ where: { post_id: postId, user_id: userId } });
         if (existing) {
@@ -2011,13 +2023,6 @@ router.post('/submit_lesson_score', authenticateCheck, async (req, res) => {
                 total,
                 completed_at: new Date()
             });
-            // Award quiz XP on first completion only: 5 per correct, 1 per wrong
-            if (total > 0) {
-                const correct = score || 0;
-                const wrong = total - correct;
-                quizXP = correct * 5 + wrong * 1;
-                awardXP(userId, quizXP, postId, 'quiz_complete').catch(() => {});
-            }
         }
         // Update concept mastery in background (non-blocking)
         updateConceptMastery(userId, postId, score, total, questionResults).catch(err =>
@@ -2051,7 +2056,7 @@ router.post('/submit_lesson_score', authenticateCheck, async (req, res) => {
             graph_id: linkedNode?.graph_id || null,
             action: 'completed'
         });
-        res.json({ success: true, xpEarned: quizXP });
+        res.json({ success: true });
     } catch (error) {
         console.error(new Date().toISOString(), '/submit_lesson_score error:', error);
         res.status(500).json({ success: false, error: error.message });

@@ -544,6 +544,27 @@ main {
   margin-left: auto;
   position: relative;
 }
+.toolbar-xp {
+  align-items: center;
+  display: flex;
+  flex: 1;
+  gap: var(--small-margin);
+  min-width: 0;
+  padding: 0 var(--small-margin);
+}
+.toolbar-xp-bar {
+  background-color: var(--medium);
+  border-radius: 4px;
+  flex: 1;
+  height: 6px;
+  min-width: 0;
+  overflow: hidden;
+}
+.toolbar-xp-fill {
+  background-color: var(--color-accent-orange);
+  border-radius: 4px;
+  height: 100%;
+}
 .learn-settings-btn {
   display: flex;
   align-items: center;
