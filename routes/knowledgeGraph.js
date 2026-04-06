@@ -339,6 +339,14 @@ router.get('/knowledge/lessons_queue', authenticateCheck, async (req, res) => {
         }
         // 8. Generate standalone quiz widgets from completed lessons
         const widgets = [];
+        // Pre-fetch all bank content_ids the user already has a row for (any status) — used to avoid duplicate assignments
+        const assignedBankIds = new Set(
+            (await FeedWidgets.findAll({
+                where: { user_id: userId, content_id: { [Op.ne]: null } },
+                attributes: ['content_id'],
+                raw: true
+            })).map(w => w.content_id)
+        );
         try {
             // Find existing pending standalone_quiz widgets for this user
             const existingWidgets = await FeedWidgets.findAll({
@@ -487,12 +495,14 @@ router.get('/knowledge/lessons_queue', authenticateCheck, async (req, res) => {
                         // Validate answer correctness in background — don't await so feed loads fast
                         validateQuizBankEntries(newBankEntries.map(b => b.bank_id)).catch(() => {});
                     }
+                    // Exclude bank entries the user already has a row for (mastered or pending from a prior run)
+                    const unassignedWidgets = newWidgets.filter(w => !assignedBankIds.has(w.content_id));
                     // Shuffle and cap at 20 widgets
-                    for (let i = newWidgets.length - 1; i > 0; i--) {
+                    for (let i = unassignedWidgets.length - 1; i > 0; i--) {
                         const j = Math.floor(Math.random() * (i + 1));
-                        [newWidgets[i], newWidgets[j]] = [newWidgets[j], newWidgets[i]];
+                        [unassignedWidgets[i], unassignedWidgets[j]] = [unassignedWidgets[j], unassignedWidgets[i]];
                     }
-                    const capped = newWidgets.slice(0, 20);
+                    const capped = unassignedWidgets.slice(0, 20);
                     if (capped.length > 0) {
                         await FeedWidgets.bulkCreate(capped);
                         for (const w of capped) {
@@ -556,15 +566,15 @@ router.get('/knowledge/lessons_queue', authenticateCheck, async (req, res) => {
                     ])
                 ];
                 if (engagedPostIds.length > 0) {
-                    // Find bank entries for these lessons (category widget types only)
-                    const bankEntries = await WidgetBank.findAll({
+                    // Find bank entries for these lessons (category widget types only), excluding already-assigned ones
+                    const bankEntries = (await WidgetBank.findAll({
                         where: {
                             source_post_id: { [Op.in]: engagedPostIds },
                             widget_type: { [Op.in]: [...CATEGORY_WIDGET_TYPES] }
                         },
                         raw: true
-                    });
-                    // Shuffle and assign up to 10, avoiding duplicates across users (each user gets their own assignment)
+                    })).filter(b => !assignedBankIds.has(b.bank_id));
+                    // Shuffle and assign up to 10
                     for (let i = bankEntries.length - 1; i > 0; i--) {
                         const j = Math.floor(Math.random() * (i + 1));
                         [bankEntries[i], bankEntries[j]] = [bankEntries[j], bankEntries[i]];
@@ -692,24 +702,25 @@ router.post('/knowledge/generate_more', authenticateCheck, async (req, res) => {
             raw: true
         });
         const generatingIds = new Set(generatingNodes.map(n => n.node_id));
-        // Pick 1 node total — lessons are generated one at a time and inserted immediately
+        // Pick up to 5 nodes across all graphs (shallowest first per graph)
+        const TARGET = 5;
         const result = [];
         const subjectMap = {};
         for (const s of subjects) subjectMap[s.feed_id] = s;
         for (const graph of graphs) {
-            if (result.length >= 1) break;
+            if (result.length >= TARGET) break;
             const emptyNodes = (graph.nodes || []).filter(n => !generatingIds.has(n.node_id));
             if (!emptyNodes.length) continue;
-            // Pick the shallowest empty node
             emptyNodes.sort((a, b) => (a.depth || 0) - (b.depth || 0));
-            const node = emptyNodes[0];
-            result.push({
-                node_id: node.node_id,
-                graph_id: graph.graph_id,
-                title: node.title,
-                feed_id: graph.feed_id,
-                feed_name: subjectMap[graph.feed_id]?.feed_name || null
-            });
+            for (const node of emptyNodes.slice(0, TARGET - result.length)) {
+                result.push({
+                    node_id: node.node_id,
+                    graph_id: graph.graph_id,
+                    title: node.title,
+                    feed_id: graph.feed_id,
+                    feed_name: subjectMap[graph.feed_id]?.feed_name || null
+                });
+            }
         }
         res.json({ success: true, nodes: result });
     } catch (error) {
@@ -729,10 +740,11 @@ router.post('/widget/submit', authenticateCheck, async (req, res) => {
         if (!widget_id) return res.status(400).json({ success: false, error: 'widget_id is required' });
         const widget = await FeedWidgets.findOne({ where: { widget_id, user_id: userId } });
         if (!widget) return res.status(404).json({ success: false, error: 'Widget not found' });
-        // Update widget status
+        // Update widget status — mastered if correct, pending (review) if wrong
+        const widgetScore = (score || 0) / (total || 1);
         await widget.update({
-            status: 'completed',
-            score: score || 0,
+            status: widgetScore >= 1.0 ? 'mastered' : 'pending',
+            score: widgetScore,
             completed_at: new Date()
         });
         // Record result

@@ -394,9 +394,9 @@ Respond in JSON: { "scores": { "category": score }, "overall": score, "feedback"
             if (jsonMatch) grading = JSON.parse(jsonMatch[0]);
         } catch {}
         const score = Math.min(1, Math.max(0, grading.overall || 0.5));
-        // Update widget as completed
+        // Mastered if score is good, otherwise reset to pending for review
         await widget.update({
-            status: 'completed',
+            status: score >= 0.7 ? 'mastered' : 'pending',
             score,
             completed_at: new Date(),
             widget_data: { ...data, grading, messages }
@@ -664,9 +664,9 @@ router.post('/widget/grade_response', authenticateCheck, async (req, res) => {
 
         const score = Math.min(1, Math.max(0, gradingResult.overall || 0.5));
 
-        // Update widget as completed
+        // Mastered if score is good, otherwise reset to pending for review
         await widget.update({
-            status: 'completed',
+            status: score >= 0.7 ? 'mastered' : 'pending',
             score,
             completed_at: new Date(),
             widget_data: { ...data, grading: gradingResult, student_answers: answers || null, student_response: studentResponse || null }

@@ -62,6 +62,7 @@ const LessonsFeed = () => {
     });
 
     const [generatingMore, setGeneratingMore] = useState(false);
+    const [generatingMoreProgress, setGeneratingMoreProgress] = useState(null);
     const [noMoreNodes, setNoMoreNodes] = useState(false);
     const generateMoreTriggeredRef = useRef(false);
 
@@ -110,44 +111,49 @@ const LessonsFeed = () => {
                 generateMoreTriggeredRef.current = false;
                 return;
             }
-            const n = nodes[0];
-            const lessonRes = await api.post('/generate_lesson', {
-                graphNodeId: n.node_id, graphId: n.graph_id, prompt: n.title, addToSubject: true
-            }).catch(() => null);
-            if (lessonRes?.data?.post_id) {
-                const d = lessonRes.data;
-                const newItem = {
-                    feed_item_type: 'lesson',
-                    is_lesson: true,
-                    parent_id: null,
-                    post_id: d.post_id,
-                    title: d.title || '',
-                    feed_id: d.feed_id,
-                    channel_id: d.channel_id,
-                    poster_id: null,
-                    parentChannel: {
+            const total = nodes.length;
+            for (let i = 0; i < total; i++) {
+                setGeneratingMoreProgress({ current: i + 1, total });
+                const n = nodes[i];
+                const lessonRes = await api.post('/generate_lesson', {
+                    graphNodeId: n.node_id, graphId: n.graph_id, prompt: n.title, addToSubject: true
+                }).catch(() => null);
+                if (lessonRes?.data?.post_id) {
+                    const d = lessonRes.data;
+                    const newItem = {
+                        feed_item_type: 'lesson',
+                        is_lesson: true,
+                        parent_id: null,
+                        post_id: d.post_id,
+                        title: d.title || '',
+                        feed_id: d.feed_id,
                         channel_id: d.channel_id,
-                        channel_name: d.channel_name,
-                        feed: {
-                            feed_id: d.feed_id,
-                            feed_name: d.feed_name,
-                            feed_photo: d.feed_photo || null,
-                            is_group: d.is_subject,
+                        poster_id: null,
+                        parentChannel: {
+                            channel_id: d.channel_id,
+                            channel_name: d.channel_name,
+                            feed: {
+                                feed_id: d.feed_id,
+                                feed_name: d.feed_name,
+                                feed_photo: d.feed_photo || null,
+                                is_group: d.is_subject,
+                            },
                         },
-                    },
-                };
-                queryClient.setQueryData(['lessonsFeed'], (old) => {
-                    const current = Array.isArray(old) ? old : [];
-                    const updated = [...current, newItem];
-                    localStorage.setItem('lessonsFeedItems', JSON.stringify(updated));
-                    return updated;
-                });
+                    };
+                    queryClient.setQueryData(['lessonsFeed'], (old) => {
+                        const current = Array.isArray(old) ? old : [];
+                        const updated = [...current, newItem];
+                        localStorage.setItem('lessonsFeedItems', JSON.stringify(updated));
+                        return updated;
+                    });
+                }
             }
             generateMoreTriggeredRef.current = false;
         } catch {
             generateMoreTriggeredRef.current = false;
         } finally {
             setGeneratingMore(false);
+            setGeneratingMoreProgress(null);
         }
     }, [generatingMore, noMoreNodes, queryClient]);
 
@@ -405,7 +411,9 @@ const LessonsFeed = () => {
                         {generatingMore && (
                             <p className="small-text faded-text" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 'var(--small-margin)' }}>
                                 <FaCircleNotch className="spinner" />
-                                Creating more lessons...
+                                {generatingMoreProgress
+                                    ? `Creating lesson ${generatingMoreProgress.current} of ${generatingMoreProgress.total}...`
+                                    : 'Creating more lessons...'}
                             </p>
                         )}
                         {noMoreNodes && !generatingMore && (

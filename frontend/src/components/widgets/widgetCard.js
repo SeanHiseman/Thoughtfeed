@@ -27,12 +27,14 @@ const PROBLEM_TYPES      = new Set(['business_case', 'problem_solving', 'tech_pr
 
 const WidgetCard = ({ widget }) => {
     const [completed, setCompleted] = useState(false);
+    const [needsReview, setNeedsReview] = useState(false);
     const [quizCorrect, setQuizCorrect] = useState(false);
 
     const handleConversationComplete = useCallback((result) => {
         const turns = result?.turnCount || 0;
         const score = result?.score ?? 0.5;
         setCompleted(true);
+        setNeedsReview(score < 0.7);
         window.dispatchEvent(new CustomEvent('lessonInteraction', { detail: { post_id: widget.widget_id } }));
         api.post('/award_question_xp', { correct: true, postId: null, source: 'conversation', turns, score })
             .then(res => { if (res.data?.xpEarned) window.dispatchEvent(new CustomEvent('xpEarned', { detail: { amount: res.data.xpEarned } })); })
@@ -42,6 +44,7 @@ const WidgetCard = ({ widget }) => {
     const handleQuizAnswer = useCallback(async (result) => {
         setCompleted(true);
         setQuizCorrect(result.correct);
+        setNeedsReview(!result.correct);
         window.dispatchEvent(new CustomEvent('lessonInteraction', { detail: { post_id: widget.widget_id } }));
         try {
             const [submitRes] = await Promise.all([
@@ -62,8 +65,8 @@ const WidgetCard = ({ widget }) => {
     const data = widget.widget_data;
     const typeLabel = WIDGET_TYPE_LABELS[widget.widget_type] || widget.widget_type;
     const isQuiz = widget.widget_type === 'standalone_quiz';
-    const showSuccess = completed && (!isQuiz || quizCorrect);
-    const showIncorrect = isQuiz && completed && !quizCorrect;
+    const showSuccess = completed && !needsReview;
+    const showIncorrect = completed && needsReview;
 
     return (
         <div className={`widget-card ${showSuccess ? 'widget-completed' : showIncorrect ? 'widget-incorrect' : ''}`}>
@@ -82,6 +85,9 @@ const WidgetCard = ({ widget }) => {
                 {showSuccess && <FaCheckCircle className="widget-card-done-icon" />}
                 {showIncorrect && <FaTimesCircle className="widget-card-done-icon" style={{ color: 'var(--color-error)' }} />}
             </div>
+            {completed && needsReview && (
+                <p className="widget-card-review-notice">You'll see this again to help you improve.</p>
+            )}
             {data.template_title && (
                 <p className="widget-card-source">{data.template_title}</p>
             )}

@@ -45,3 +45,8 @@
     color: var(--light);
     font-size: var(--tiny-text);
 }
+.widget-card-review-notice {
+    color: var(--color-accent-orange);
+    font-size: var(--tiny-text);
+    margin: var(--small-margin) 0 0;
+}
