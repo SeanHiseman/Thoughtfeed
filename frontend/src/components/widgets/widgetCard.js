@@ -115,6 +115,7 @@ const WidgetCard = ({ widget }) => {
                         onAnswer={handleQuizAnswer}
                         options={data.options}
                         question={data.question}
+                        sourceContent={data.source_content || null}
                     />
                 )}
             </div>

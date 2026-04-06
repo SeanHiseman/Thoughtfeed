@@ -238,6 +238,18 @@
     0%, 60%, 100% { opacity: 0.4; transform: translateY(0); }
     30% { opacity: 1; transform: translateY(-5px); }
 }
+.conv-widget-audio-btn {
+    background: none;
+    border: none;
+    color: var(--light);
+    cursor: pointer;
+    font-size: 11px;
+    margin-top: 4px;
+    padding: 0;
+}
+.conv-widget-audio-btn:hover:not(:disabled) { color: var(--lightest); }
+.conv-widget-audio-btn:disabled { opacity: 0.4; cursor: default; }
+
 .conv-widget-translate-btn {
     background: none;
     border: none;

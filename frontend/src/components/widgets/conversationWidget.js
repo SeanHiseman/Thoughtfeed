@@ -1,6 +1,6 @@
 import api from '../../api';
 import MembershipModal from '../modals/membershipModal';
-import { FaCheckCircle, FaMicrophone, FaPaperPlane, FaStop } from 'react-icons/fa';
+import { FaCheckCircle, FaMicrophone, FaPaperPlane, FaStop, FaVolumeUp } from 'react-icons/fa';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import '../../css/conversationWidget.css';
 
@@ -26,6 +26,8 @@ const ConversationWidget = ({ widget, onComplete }) => {
     const [messages, setMessages] = useState(
         data.messages?.length ? data.messages : []
     );
+    const [audioUrls, setAudioUrls] = useState({});
+    const [audioLoading, setAudioLoading] = useState({});
     const [translations, setTranslations] = useState({});
     const [translating, setTranslating] = useState({});
 
@@ -205,6 +207,23 @@ const ConversationWidget = ({ widget, onComplete }) => {
         }
     }, [translating, translations, widget.widget_id]);
 
+    const handlePlayAudio = useCallback(async (idx) => {
+        if (audioLoading[idx]) return;
+        if (audioUrls[idx]) { new Audio(audioUrls[idx]).play(); return; }
+        setAudioLoading(prev => ({ ...prev, [idx]: true }));
+        try {
+            const res = await api.post('/widget/tts', { widgetId: widget.widget_id, messageIndex: idx });
+            if (res.data?.audio_url) {
+                setAudioUrls(prev => ({ ...prev, [idx]: res.data.audio_url }));
+                new Audio(res.data.audio_url).play();
+            }
+        } catch (err) {
+            console.error('TTS error:', err);
+        } finally {
+            setAudioLoading(prev => ({ ...prev, [idx]: false }));
+        }
+    }, [audioLoading, audioUrls, widget.widget_id]);
+
     // Stop recording on unmount
     useEffect(() => {
         return () => { mediaRecorderRef.current?.stop(); };
@@ -219,6 +238,16 @@ const ConversationWidget = ({ widget, onComplete }) => {
                 ) : messages.map((msg, i) => (
                     <div key={i} className={`conv-widget-msg ${msg.role}`}>
                         <div className="conv-widget-msg-text">{msg.content}</div>
+                        {msg.role === 'assistant' && msg.content && (
+                            <button
+                                className="conv-widget-audio-btn"
+                                onClick={() => handlePlayAudio(i)}
+                                disabled={audioLoading[i]}
+                                title="Play audio"
+                            >
+                                <FaVolumeUp />
+                            </button>
+                        )}
                         {widget.widget_type === 'conversation_practice' && msg.role === 'assistant' && !completed && (
                             translations[i] ? (
                                 <p className="conv-widget-translation">{translations[i]}</p>

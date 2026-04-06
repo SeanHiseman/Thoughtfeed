@@ -4,8 +4,9 @@ import { useCallback, useMemo, useState } from 'react';
 import '../../css/lessonViewer.css';
 
 // Reusable quiz question component used by both lessonViewer and standalone widgets
-const QuizQuestion = ({ question, options, correct, explanation, concepts, onAnswer }) => {
+const QuizQuestion = ({ concepts, correct, explanation, onAnswer, options, question, sourceContent }) => {
     const [answer, setAnswer] = useState(null);
+    const [showContext, setShowContext] = useState(false);
     const answered = answer !== null;
 
     // Fisher-Yates shuffle options once on mount
@@ -28,6 +29,14 @@ const QuizQuestion = ({ question, options, correct, explanation, concepts, onAns
 
     return (
         <div className="lesson-quiz-section">
+            {sourceContent && (
+                <div className="quiz-context">
+                    <button className="quiz-context-toggle" onClick={() => setShowContext(v => !v)}>
+                        {showContext ? 'Hide context' : 'Review context'}
+                    </button>
+                    {showContext && <p className="quiz-context-text">{sourceContent}</p>}
+                </div>
+            )}
             <p className="lesson-question">
                 <MathText text={question} />
                 {!answered && <span className="xp-hint">+5 XP</span>}

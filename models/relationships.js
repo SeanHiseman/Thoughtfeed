@@ -4,7 +4,7 @@ import { DeepFeeds, DeepFeedContent, Feeds, FeedChannels, FeedChannelMessages, F
 import { KnowledgeGraphs, KnowledgeNodes, UserNodeProgress, UserLessonHistory } from "./knowledgeGraph.js";
 import { Chats, ConnectRequests, Connections, FeedChats, Messages } from "./messages.js";
 import { Feedback, Users } from "./users.js";
-import { FeedWidgets, WidgetResults } from "./feedWidgets.js";
+import { FeedWidgets, WidgetBank, WidgetResults } from "./feedWidgets.js";
 import { LearningInsights, LessonConversations } from "./lessons.js";
 import { UserSubjectXP, XPEvents } from "./xp.js";
 import { WidgetTemplates } from "./widgetTemplates.js";
@@ -180,6 +180,10 @@ WidgetResults.belongsTo(Concepts, { foreignKey: 'concept_id', as: 'concept' });
 FeedWidgets.belongsTo(WidgetTemplates, { foreignKey: 'template_id', as: 'template' });
 WidgetTemplates.hasMany(FeedWidgets, { foreignKey: 'template_id', as: 'widgets' });
 
+// Widget bank associations
+FeedWidgets.belongsTo(WidgetBank, { foreignKey: 'content_id', as: 'bankContent' });
+WidgetBank.hasMany(FeedWidgets, { foreignKey: 'content_id', as: 'assignments' });
+
 // XP associations
 Users.hasMany(XPEvents, { foreignKey: 'user_id', as: 'xpEvents', onDelete: 'CASCADE' });
 XPEvents.belongsTo(Users, { foreignKey: 'user_id' });
@@ -203,6 +207,7 @@ export {
     FeedChats,
     Feeds,
     FeedWidgets,
+    WidgetBank,
     FeedChannels,
     FeedChannelMessages,
     FeedChannelViews,

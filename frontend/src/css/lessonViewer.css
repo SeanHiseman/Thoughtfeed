@@ -175,6 +175,28 @@
 /* ============================================================
    QUIZ — multiple choice
    ============================================================ */
+.quiz-context {
+    margin-bottom: var(--small-margin);
+}
+.quiz-context-toggle {
+    background: none;
+    border: none;
+    color: var(--color-accent-blue);
+    cursor: pointer;
+    font-size: var(--tiny-text);
+    padding: 0;
+    text-decoration: underline;
+}
+.quiz-context-text {
+    background: var(--darkest);
+    border-left: 3px solid var(--medium);
+    color: var(--light);
+    font-size: var(--tiny-text);
+    line-height: 1.6;
+    margin-top: 6px;
+    padding: 8px 12px;
+    white-space: pre-wrap;
+}
 .xp-hint {
     color: var(--color-accent-orange);
     font-size: var(--tiny-text);

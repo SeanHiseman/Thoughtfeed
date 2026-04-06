@@ -19,6 +19,16 @@ const getCreateGraphForFeed = async () => {
     }
     return _createGraphForFeed;
 };
+
+// Lazy import of lessonChat helpers
+let _generateLessonWidgetBank;
+const getGenerateLessonWidgetBank = async () => {
+    if (!_generateLessonWidgetBank) {
+        const mod = await import('./lessonChat.js');
+        _generateLessonWidgetBank = mod.generateLessonWidgetBank;
+    }
+    return _generateLessonWidgetBank;
+};
 import multer from 'multer';
 import path from 'path';
 import { createRequire } from 'module';
@@ -1728,6 +1738,12 @@ You MUST follow the exact structure in the user message — do not add or remove
                         resolveSourcesBackground(postId, title, true);
                         extractAndStoreConceptsBackground(postId, content, effectiveChannelId);
                         linkLessonToGraphNode(postId, effectiveChannelId, matchedNodeId, title);
+                        // Populate widget bank for this lesson in the background
+                        getGenerateLessonWidgetBank().then(fn => fn(
+                            postId, content, effectiveFeedId, effectiveChannelId,
+                            feedRecord?.feed_name || '', channelRecord?.channel_name || '',
+                            feedRecord?.category || null
+                        )).catch(err => console.error('[widget_bank_bg] course:', err.message));
                     } catch (err) {
                         console.error('[generate_lesson:bg] Error:', err);
                         try {
@@ -1930,6 +1946,12 @@ further_learning: include 3-5 topics the learner could explore next to deepen or
         resolveSourcesBackground(postId, lesson.title || '', false);
         extractAndStoreConceptsBackground(postId, lesson, effectiveChannelId);
         linkLessonToGraphNode(postId, effectiveChannelId, matchedNodeId, lesson.title || '');
+        // Populate widget bank for this lesson in the background
+        getGenerateLessonWidgetBank().then(fn => fn(
+            postId, lesson, effectiveFeedId, effectiveChannelId,
+            feedRecord?.feed_name || '', channelRecord?.channel_name || '',
+            feedRecord?.category || null
+        )).catch(err => console.error('[widget_bank_bg] flat lesson:', err.message));
     } catch (error) {
         clearTimeout(timeout);
         // Clear generating lock on graph node if applicable

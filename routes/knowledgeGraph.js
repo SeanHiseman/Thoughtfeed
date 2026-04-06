@@ -1,8 +1,9 @@
 import authenticateCheck from '../functions/checks/authenticateCheck.js';
 import { getSiteRole, isSiteMod } from '../functions/checks/permissionCheck.js';
 import { standardLimiter } from '../functions/checks/limiters.js';
-import { Concepts, Feeds, FeedChannels, FeedWidgets, Followers, KnowledgeGraphs, KnowledgeNodes, LessonScores, Posts, PostVotes, UserConceptMastery, UserLessonHistory, UserNodeProgress, Users, WidgetResults, WidgetTemplates } from '../models/relationships.js';
+import { Concepts, Feeds, FeedChannels, FeedWidgets, Followers, KnowledgeGraphs, KnowledgeNodes, LessonScores, Posts, PostVotes, UserConceptMastery, UserLessonHistory, UserNodeProgress, Users, WidgetBank, WidgetResults, WidgetTemplates } from '../models/relationships.js';
 import { callGrok } from './lessons.js';
+import { validateQuizBankEntries } from './lessonChat.js';
 import { Router } from 'express';
 import { v4 } from 'uuid';
 import { Op } from 'sequelize';
@@ -396,13 +397,19 @@ router.get('/knowledge/lessons_queue', authenticateCheck, async (req, res) => {
                         if (!lc) continue;
                         const collectQuizSections = (sections) => {
                             if (!sections) return;
-                            for (const s of sections) {
+                            for (let si = 0; si < sections.length; si++) {
+                                const s = sections[si];
                                 if (s.type === 'quiz' && Array.isArray(s.question_bank) && s.question_bank.length > 1) {
+                                    // Grab the preceding content section for source context
+                                    const prevSection = si > 0 ? sections[si - 1] : null;
+                                    const sourceContent = prevSection?.content
+                                        ? String(prevSection.content).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 600)
+                                        : null;
                                     for (const q of s.question_bank.slice(1)) {
                                         if (!q.question || !Array.isArray(q.options) || q.correct === undefined) continue;
                                         const slug = q.concepts?.[0]?.toLowerCase().trim().replace(/\s+/g, ' ') || null;
                                         if (slug) allConceptSlugs.add(slug);
-                                        rawQuestions.push({ q, slug, post: cp, lessonTitle: cp.title || lc.title });
+                                        rawQuestions.push({ q, slug, post: cp, lessonTitle: cp.title || lc.title, sourceContent });
                                     }
                                 }
                             }
@@ -425,25 +432,61 @@ router.get('/knowledge/lessons_queue', authenticateCheck, async (req, res) => {
                         });
                         for (const c of conceptRows) slugToId[c.slug] = c.concept_id;
                     }
-                    // Build widget objects
-                    const newWidgets = rawQuestions.map(({ q, slug, post, lessonTitle }) => ({
-                        widget_id: v4(),
-                        user_id: userId,
-                        widget_type: 'standalone_quiz',
-                        source_post_id: post.post_id,
-                        concept_id: slug ? (slugToId[slug] || null) : null,
-                        channel_id: post.channel_id,
-                        feed_id: post.feed_id,
-                        widget_data: {
-                            question: q.question,
-                            options: q.options,
-                            correct: q.correct,
-                            explanation: q.explanation,
-                            concepts: q.concepts || [],
-                            source_lesson_title: lessonTitle
-                        },
-                        status: 'pending'
-                    }));
+                    // Fetch existing bank entries for these source posts so we can reuse them
+                    const existingBankEntries = await WidgetBank.findAll({
+                        where: { source_post_id: { [Op.in]: sourcePostIds }, widget_type: 'standalone_quiz' },
+                        raw: true
+                    });
+                    const bankByKey = {};
+                    for (const b of existingBankEntries) {
+                        const key = `${b.source_post_id}:${b.widget_data?.question}`;
+                        bankByKey[key] = b;
+                    }
+                    // Build widget objects, creating bank entries for new questions
+                    const newBankEntries = [];
+                    const newWidgets = rawQuestions.map(({ q, slug, post, lessonTitle, sourceContent }) => {
+                        const bankKey = `${post.post_id}:${q.question}`;
+                        let bankItem = bankByKey[bankKey];
+                        if (!bankItem) {
+                            const bankId = v4();
+                            const bankData = {
+                                bank_id: bankId,
+                                source_post_id: post.post_id,
+                                widget_type: 'standalone_quiz',
+                                feed_id: post.feed_id,
+                                channel_id: post.channel_id,
+                                widget_data: {
+                                    question: q.question,
+                                    options: q.options,
+                                    correct: q.correct,
+                                    explanation: q.explanation,
+                                    concepts: q.concepts || [],
+                                    source_lesson_title: lessonTitle,
+                                    source_content: sourceContent || null
+                                }
+                            };
+                            newBankEntries.push(bankData);
+                            bankItem = bankData;
+                            bankByKey[bankKey] = bankData;
+                        }
+                        return {
+                            widget_id: v4(),
+                            user_id: userId,
+                            widget_type: 'standalone_quiz',
+                            source_post_id: post.post_id,
+                            content_id: bankItem.bank_id,
+                            concept_id: slug ? (slugToId[slug] || null) : null,
+                            channel_id: post.channel_id,
+                            feed_id: post.feed_id,
+                            widget_data: bankItem.widget_data,
+                            status: 'pending'
+                        };
+                    });
+                    if (newBankEntries.length > 0) {
+                        await WidgetBank.bulkCreate(newBankEntries, { ignoreDuplicates: true });
+                        // Validate answer correctness in background — don't await so feed loads fast
+                        validateQuizBankEntries(newBankEntries.map(b => b.bank_id)).catch(() => {});
+                    }
                     // Shuffle and cap at 20 widgets
                     for (let i = newWidgets.length - 1; i > 0; i--) {
                         const j = Math.floor(Math.random() * (i + 1));
@@ -472,79 +515,82 @@ router.get('/knowledge/lessons_queue', authenticateCheck, async (req, res) => {
         } catch (widgetErr) {
             console.error('[lessons_queue] widget generation error:', widgetErr.message);
         }
-        // 8b. Generate category-specific widgets for all subject categories
-        const CATEGORY_WIDGET_CONFIG = {
-            arts:            { widgetType: 'arts_critique',         picks: 2, cap: 10 },
-            business:        { widgetType: 'business_case',         picks: 2, cap: 10 },
-            geography:       { widgetType: 'geo_analysis',          picks: 2, cap: 10 },
-            health:          { widgetType: 'health_practice',       picks: 3, cap: 10 },
-            humanities:      { widgetType: 'discussion_prompt',     picks: 2, cap: 10 },
-            language:        { widgetType: 'conversation_practice', picks: 3, cap: 10 },
-            law:             { widgetType: 'law_analysis',          picks: 2, cap: 10 },
-            social_sciences: { widgetType: 'social_analysis',       picks: 2, cap: 10 },
-            stem:            { widgetType: 'problem_solving',       picks: 2, cap: 10 },
-            technology:      { widgetType: 'tech_problem',          picks: 2, cap: 10 },
-        };
-        for (const [category, config] of Object.entries(CATEGORY_WIDGET_CONFIG)) {
-            try {
-                const catSubjects = subjects.filter(s => s.category === category);
-                if (!catSubjects.length) continue;
-                // console.log(`[lessons_queue] ${category} subjects: ${catSubjects.length}`);
-                const catFeedIds = catSubjects.map(s => s.feed_id);
-                const existingWidgets = await FeedWidgets.findAll({
-                    where: { user_id: userId, widget_type: config.widgetType, feed_id: { [Op.in]: catFeedIds }, status: 'pending' },
-                    raw: true
-                });
-                console.log(`[lessons_queue] existing ${config.widgetType} widgets: ${existingWidgets.length}`);
-                if (existingWidgets.length > 0) {
-                    for (const w of existingWidgets) {
-                        const subject = subjectMap[w.feed_id];
-                        widgets.push({ feed_item_type: 'widget', widget_id: w.widget_id, widget_type: w.widget_type, widget_data: w.widget_data, concept_id: w.concept_id || null, feed_id: w.feed_id, feed_name: subject?.feed_name || null, feed_photo: subject?.feed_photo || null });
-                    }
-                } else {
-                    const templates = await WidgetTemplates.findAll({
-                        where: { widget_type: config.widgetType, category, is_active: true },
+        // 8b. Lesson-sourced category widgets — pulled from the widget bank populated at lesson creation time.
+        // Each lesson generates exactly one category widget (conversation/discussion/problem/etc.)
+        // tied to its specific content. We find bank entries for lessons this user has engaged with.
+        try {
+            const CATEGORY_WIDGET_TYPES = new Set([
+                'arts_critique', 'business_case', 'conversation_practice', 'discussion_prompt',
+                'geo_analysis', 'health_practice', 'law_analysis', 'problem_solving',
+                'social_analysis', 'tech_problem'
+            ]);
+            // Check for existing pending category widgets for this user
+            const existingCategoryWidgets = await FeedWidgets.findAll({
+                where: {
+                    user_id: userId,
+                    widget_type: { [Op.in]: [...CATEGORY_WIDGET_TYPES] },
+                    status: 'pending'
+                },
+                raw: true
+            });
+            if (existingCategoryWidgets.length > 0) {
+                for (const w of existingCategoryWidgets) {
+                    const subject = subjectMap[w.feed_id];
+                    widgets.push({ feed_item_type: 'widget', widget_id: w.widget_id, widget_type: w.widget_type, widget_data: w.widget_data, concept_id: w.concept_id || null, feed_id: w.feed_id, feed_name: subject?.feed_name || null, feed_photo: subject?.feed_photo || null });
+                }
+            } else {
+                // Find bank entries from lessons the user has engaged with
+                const engagedPostIds = [
+                    ...new Set([
+                        ...(await UserNodeProgress.findAll({
+                            where: { user_id: userId, status: { [Op.in]: ['in_progress', 'completed'] } },
+                            attributes: ['node_id'], raw: true
+                        }).then(async nodes => {
+                            if (!nodes.length) return [];
+                            return (await KnowledgeNodes.findAll({
+                                where: { node_id: { [Op.in]: nodes.map(n => n.node_id) }, post_id: { [Op.ne]: null } },
+                                attributes: ['post_id'], raw: true
+                            })).map(n => n.post_id);
+                        })),
+                        ...(await LessonScores.findAll({ where: { user_id: userId }, attributes: ['post_id'], raw: true })).map(s => s.post_id)
+                    ])
+                ];
+                if (engagedPostIds.length > 0) {
+                    // Find bank entries for these lessons (category widget types only)
+                    const bankEntries = await WidgetBank.findAll({
+                        where: {
+                            source_post_id: { [Op.in]: engagedPostIds },
+                            widget_type: { [Op.in]: [...CATEGORY_WIDGET_TYPES] }
+                        },
                         raw: true
                     });
-                    // console.log(`[lessons_queue] ${config.widgetType} templates found: ${templates.length}`);
-                    if (!templates.length) continue;
-                    const newWidgets = [];
-                    for (const subject of catSubjects) {
-                        const shuffled = [...templates];
-                        for (let i = shuffled.length - 1; i > 0; i--) {
-                            const j = Math.floor(Math.random() * (i + 1));
-                            [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
-                        }
-                        const subjectChannels = await FeedChannels.findAll({
-                            where: { feed_id: subject.feed_id, channel_name: { [Op.ne]: 'Main' } },
-                            attributes: ['channel_id'], limit: 1, raw: true
-                        });
-                        const channelId = subjectChannels[0]?.channel_id || null;
-                        for (const tmpl of shuffled.slice(0, config.picks)) {
-                            newWidgets.push({
-                                widget_id: v4(),
-                                user_id: userId,
-                                widget_type: config.widgetType,
-                                template_id: tmpl.template_id,
-                                channel_id: channelId,
-                                feed_id: subject.feed_id,
-                                widget_data: { ...tmpl.template_data, template_title: tmpl.title },
-                                status: 'pending'
-                            });
-                        }
+                    // Shuffle and assign up to 10, avoiding duplicates across users (each user gets their own assignment)
+                    for (let i = bankEntries.length - 1; i > 0; i--) {
+                        const j = Math.floor(Math.random() * (i + 1));
+                        [bankEntries[i], bankEntries[j]] = [bankEntries[j], bankEntries[i]];
                     }
-                    const capped = newWidgets.slice(0, config.cap);
-                    if (capped.length > 0) {
-                        await FeedWidgets.bulkCreate(capped);
-                        for (const w of capped) {
+                    const newCategoryWidgets = bankEntries.slice(0, 10).map(b => ({
+                        widget_id: v4(),
+                        user_id: userId,
+                        widget_type: b.widget_type,
+                        content_id: b.bank_id,
+                        source_post_id: b.source_post_id,
+                        channel_id: b.channel_id,
+                        feed_id: b.feed_id,
+                        widget_data: b.widget_data,
+                        status: 'pending'
+                    }));
+                    if (newCategoryWidgets.length > 0) {
+                        await FeedWidgets.bulkCreate(newCategoryWidgets);
+                        for (const w of newCategoryWidgets) {
                             const subject = subjectMap[w.feed_id];
-                            widgets.push({ feed_item_type: 'widget', widget_id: w.widget_id, widget_type: w.widget_type, widget_data: w.widget_data, concept_id: w.concept_id || null, feed_id: w.feed_id, feed_name: subject?.feed_name || null, feed_photo: subject?.feed_photo || null });
+                            widgets.push({ feed_item_type: 'widget', widget_id: w.widget_id, widget_type: w.widget_type, widget_data: w.widget_data, concept_id: null, feed_id: w.feed_id, feed_name: subject?.feed_name || null, feed_photo: subject?.feed_photo || null });
                         }
                     }
                 }
-            } catch (err) {
-                console.error(`[lessons_queue] ${category} widget generation error:`, err.message);
             }
+        } catch (err) {
+            console.error('[lessons_queue] category widget error:', err.message);
         }
 
         // 9. Interleave widgets into the lesson feed

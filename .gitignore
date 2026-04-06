@@ -4,6 +4,7 @@
 /media/feed_images
 /media/messages
 /media/audio
+/media/widget_audio
 /node_modules
 .env
 .qodo
