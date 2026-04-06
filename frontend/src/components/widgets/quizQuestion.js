@@ -34,7 +34,22 @@ const QuizQuestion = ({ concepts, correct, explanation, onAnswer, options, quest
                     <button className="quiz-context-toggle" onClick={() => setShowContext(v => !v)}>
                         {showContext ? 'Hide context' : 'Review context'}
                     </button>
-                    {showContext && <p className="quiz-context-text">{sourceContent}</p>}
+                    {showContext && (
+                        <p className="quiz-context-text">
+                            {sourceContent.split(/(https?:\/\/[^\s]+)/g).map((part, i) => {
+                                if (!/^https?:\/\//.test(part)) return part;
+                                let label = part;
+                                try {
+                                    const u = new URL(part);
+                                    const segment = u.pathname.split('/').filter(Boolean).pop();
+                                    label = segment
+                                        ? decodeURIComponent(segment).replace(/[_-]+/g, ' ').replace(/\.\w+$/, '')
+                                        : u.hostname.replace(/^www\./, '');
+                                } catch {}
+                                return <a key={i} href={part} target="_blank" rel="noopener noreferrer">{label}</a>;
+                            })}
+                        </p>
+                    )}
                 </div>
             )}
             <p className="lesson-question">

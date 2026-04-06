@@ -16,7 +16,7 @@ import SharePostModal from '../modals/sharePostModal';
 import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import useTimeAgo from '../../functions/useTimeAgo';
 
-const ContentWidget = ({ canRemove = false, collapsed = false, display = false, feed, isDraft = false, isQuoted = false, onPostRemoved, parent, post, showAsParent = false, sharedPost = false }) => {
+const ContentWidget = ({ canRemove = false, collapsed = false, display = false, feed, isDraft = false, isQuoted = false, onNextLesson, onPostRemoved, parent, post, showAsParent = false, sharedPost = false }) => {
 	const authContext = useContext(AuthContext);
 	const { isAuthenticated = false, viewer = null, user = null } = authContext || {};
 	const [canRemoveState, setCanRemoveState] = useState(canRemove);
@@ -410,7 +410,12 @@ const ContentWidget = ({ canRemove = false, collapsed = false, display = false, 
 	}, [])
 
 	const toggleReplies = () => {
+		const scroller = document.querySelector('.channel-feed');
+		const savedScrollTop = scroller?.scrollTop;
 		setShowReplies((prev) => !prev);
+		if (scroller && savedScrollTop !== undefined) {
+			requestAnimationFrame(() => { scroller.scrollTop = savedScrollTop; });
+		}
 	};
 
 	const handleContentHeightChange = (height) => {
@@ -489,7 +494,7 @@ const ContentWidget = ({ canRemove = false, collapsed = false, display = false, 
 						<span>{showFullLesson ? 'Show less' : 'Show more'}</span>
 					</button>
 					<div className={`lesson-clip ${showFullLesson ? 'lesson-clip-expanded' : ''}`}>
-						<LessonContent lessonContent={effectiveLessonContent} postId={post.post_id} channelId={post.channel_id} feedId={post.poster_id} initialChatMessages={post.chat_messages} nextLessons={post.next_lessons} />
+						<LessonContent lessonContent={effectiveLessonContent} postId={post.post_id} channelId={post.channel_id} feedId={post.poster_id} initialChatMessages={post.chat_messages} nextLessons={post.next_lessons} onNextLesson={onNextLesson} />
 						{!showFullLesson && <div className="lesson-clip-fade" />}
 					</div>
 				</div>

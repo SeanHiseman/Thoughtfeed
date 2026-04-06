@@ -18,7 +18,9 @@
 }
 .content-item {
     border: 1px solid var(--light);
+    border-radius: calc(var(--medium-margin) + clamp(3px, 0.8vw, 8px));
     cursor: pointer;
+    margin-bottom: var(--large-margin);
 }
 .content-item.private-post {
     border-color: var(--color-accent-purple);
@@ -49,10 +51,6 @@
 }
 .content-item, .content-list {
     box-sizing: border-box;
-}
-.content-item.lesson {
-    border-radius: 0;
-    margin-bottom: 0;
 }
 .content-item.lesson:last-child {
     border-bottom: 1px solid var(--light);

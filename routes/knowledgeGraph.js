@@ -187,6 +187,8 @@ router.get('/knowledge/lessons_queue', authenticateCheck, async (req, res) => {
         const userId = req.session.user_id;
         const viewerId = req.session.viewer_id;
         if (!userId) return res.status(401).json({ success: false, error: 'Not authenticated' });
+        const queueOffset = parseInt(req.query.offset, 10) || 0;
+        const QUEUE_LIMIT = 20;
         // 1. Get followed subjects
         const followedRows = await Followers.findAll({
             where: { follower_id: viewerId },
@@ -337,8 +339,13 @@ router.get('/knowledge/lessons_queue', authenticateCheck, async (req, res) => {
                 has_downvoted: post.votes?.[0]?.downvotes > 0 || false,
             });
         }
-        // 8. Generate standalone quiz widgets from completed lessons
+        // Paginate lesson items
+        const hasMoreQueue = lessonItems.length > queueOffset + QUEUE_LIMIT;
+        const pageLessons = lessonItems.slice(queueOffset, queueOffset + QUEUE_LIMIT);
+
+        // 8. Generate standalone quiz widgets from completed lessons — only on first page
         const widgets = [];
+        if (queueOffset === 0) {
         // Pre-fetch all bank content_ids the user already has a row for (any status) — used to avoid duplicate assignments
         const assignedBankIds = new Set(
             (await FeedWidgets.findAll({
@@ -602,6 +609,7 @@ router.get('/knowledge/lessons_queue', authenticateCheck, async (req, res) => {
         } catch (err) {
             console.error('[lessons_queue] category widget error:', err.message);
         }
+        } // end queueOffset === 0
 
         // 9. Interleave widgets into the lesson feed
         // Shuffle widgets so all types are distributed evenly rather than by insertion order
@@ -613,8 +621,8 @@ router.get('/knowledge/lessons_queue', authenticateCheck, async (req, res) => {
         // Insert a widget after every 2 lessons
         const feedItems = [];
         let widgetIdx = 0;
-        for (let i = 0; i < lessonItems.length; i++) {
-            feedItems.push(lessonItems[i]);
+        for (let i = 0; i < pageLessons.length; i++) {
+            feedItems.push(pageLessons[i]);
             if ((i + 1) % 2 === 0 && widgetIdx < widgets.length) {
                 feedItems.push(widgets[widgetIdx++]);
             }
@@ -625,7 +633,7 @@ router.get('/knowledge/lessons_queue', authenticateCheck, async (req, res) => {
         }
         // Backward-compatible: also return posts array (lessons only)
         const postsOnly = feedItems.filter(item => item.feed_item_type === 'lesson');
-        res.json({ success: true, feed_items: feedItems, posts: postsOnly, generated_at: Date.now() });
+        res.json({ success: true, feed_items: feedItems, posts: postsOnly, has_more: hasMoreQueue, generated_at: Date.now() });
     } catch (error) {
         console.error('/knowledge/lessons_queue error:', error);
         res.status(500).json({ success: false, error: error.message });
@@ -1067,8 +1075,8 @@ router.get('/knowledge/next_lessons/:postId', async (req, res) => {
         const graph = await KnowledgeGraphs.findByPk(currentNode.graph_id, { attributes: ['feed_id'] });
         let feedInfo = null;
         if (graph?.feed_id) {
-            const feed = await Feeds.findByPk(graph.feed_id, { attributes: ['feed_name', 'is_group'] });
-            if (feed) feedInfo = { feed_name: feed.feed_name, urlLetter: feed.is_group ? 'g' : 'u' };
+            const feed = await Feeds.findByPk(graph.feed_id, { attributes: ['feed_id', 'feed_name', 'feed_photo', 'is_group'] });
+            if (feed) feedInfo = { feed_id: graph.feed_id, feed_name: feed.feed_name, feed_photo: feed.feed_photo || null, is_group: feed.is_group, urlLetter: feed.is_group ? 'g' : 'u' };
         }
         // Build URLs using each successor node's topic_id
         const topicIds = [...new Set(successors.map(n => n.topic_id).filter(Boolean))];
@@ -1088,12 +1096,38 @@ router.get('/knowledge/next_lessons/:postId', async (req, res) => {
                 post_id: n.post_id,
                 is_generating: n.is_generating,
                 channel_url: channelUrl,
-                url: n.post_id && channelUrl ? `${channelUrl}/${n.post_id}` : null
+                url: n.post_id && channelUrl ? `${channelUrl}/${n.post_id}` : null,
+                feed_id: feedInfo?.feed_id || null,
+                feed_name: feedInfo?.feed_name || null,
+                feed_photo: feedInfo?.feed_photo || null,
+                channel_id: n.topic_id || null,
+                channel_name: channelName || null
             };
         });
         res.json({ success: true, next_lessons });
     } catch (err) {
         console.error('/knowledge/next_lessons error:', err);
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+// ============================================================
+// GET /knowledge/lesson_post/:postId — Full post data for feed insertion
+// ============================================================
+router.get('/knowledge/lesson_post/:postId', authenticateCheck, async (req, res) => {
+    try {
+        const viewerId = req.session.viewer_id;
+        const post = await Posts.findByPk(req.params.postId, {
+            include: [
+                { model: Feeds, as: 'poster' },
+                { model: FeedChannels, as: 'parentChannel', include: [{ model: Feeds }] },
+                { model: PostVotes, as: 'votes', required: false, where: { voter_id: viewerId } }
+            ]
+        });
+        if (!post) return res.status(404).json({ success: false });
+        res.json({ success: true, post: post.toJSON() });
+    } catch (err) {
+        console.error('/knowledge/lesson_post error:', err);
         res.status(500).json({ success: false, error: err.message });
     }
 });

@@ -35,12 +35,18 @@ const LessonsFeed = () => {
     ].filter(Boolean).join(" ");
 
     // Always fetch fresh from server; localStorage is only used for instant first render
+    const fetchOffsetRef = useRef(0);
+    const initialOffsetSetRef = useRef(false);
+
     const fetchFeedItems = async () => {
         const response = await api.get('/knowledge/lessons_queue');
         const feedItems = Array.isArray(response.data?.feed_items) ? response.data.feed_items : [];
         const items = feedItems.length
             ? feedItems
             : (response.data?.posts || []).map(p => ({ feed_item_type: 'lesson', ...p }));
+        fetchOffsetRef.current = items.filter(i => i.feed_item_type === 'lesson').length;
+        initialOffsetSetRef.current = true;
+        if (!response.data?.has_more) setNoMoreQueue(true);
         localStorage.setItem('lessonsFeedItems', JSON.stringify(items));
         return items;
     };
@@ -61,10 +67,20 @@ const LessonsFeed = () => {
         },
     });
 
+    // Set initial offset from cached data if fresh fetch hasn't run yet
+    useEffect(() => {
+        if (!initialOffsetSetRef.current && feedItems.length > 0) {
+            fetchOffsetRef.current = feedItems.filter(i => i.feed_item_type === 'lesson').length;
+        }
+    }, [feedItems]);
+
     const [generatingMore, setGeneratingMore] = useState(false);
     const [generatingMoreProgress, setGeneratingMoreProgress] = useState(null);
     const [noMoreNodes, setNoMoreNodes] = useState(false);
     const generateMoreTriggeredRef = useRef(false);
+    const [noMoreQueue, setNoMoreQueue] = useState(false);
+    const [fetchingMore, setFetchingMore] = useState(false);
+    const fetchMoreTriggeredRef = useRef(false);
 
     const [xpStats, setXpStats] = useState(() => {
         try { return JSON.parse(localStorage.getItem('xpStats') || 'null'); } catch { return null; }
@@ -98,6 +114,86 @@ const LessonsFeed = () => {
         return () => window.removeEventListener('xpEarned', handler);
     }, []);
     const endSentinelRef = useRef(null);
+    const scrollBehaviorRef = useRef('instant');
+
+    const handleNextLesson = useCallback(async (lesson, currentPostId) => {
+        const currentItems = queryClient.getQueryData(['lessonsFeed']) || [];
+        const currentIdx = currentItems.findIndex(item =>
+            item.feed_item_type === 'lesson' && item.post_id === currentPostId
+        );
+        if (currentIdx === -1) return;
+        const insertIdx = currentIdx + 1;
+        const currentItem = currentItems[currentIdx];
+
+        const buildFeedItem = (postId, d = {}) => ({
+            feed_item_type: 'lesson',
+            is_lesson: true,
+            parent_id: null,
+            post_id: postId,
+            title: d.title || lesson.title || '',
+            feed_id: d.feed_id || lesson.feed_id || currentItem.feed_id || null,
+            channel_id: d.channel_id || lesson.channel_id || currentItem.channel_id || null,
+            poster_id: d.feed_id || lesson.feed_id || currentItem.feed_id || null,
+            parentChannel: {
+                channel_id: d.channel_id || lesson.channel_id || currentItem.channel_id || null,
+                channel_name: d.channel_name || lesson.channel_name || currentItem.parentChannel?.channel_name || null,
+                feed: {
+                    feed_id: d.feed_id || lesson.feed_id || currentItem.feed_id || null,
+                    feed_name: d.feed_name || lesson.feed_name || currentItem.parentChannel?.feed?.feed_name || null,
+                    feed_photo: d.feed_photo || lesson.feed_photo || currentItem.parentChannel?.feed?.feed_photo || null,
+                    is_group: true,
+                },
+            },
+        });
+
+        if (lesson.post_id) {
+            const existingIdx = currentItems.findIndex(item => item.post_id === lesson.post_id);
+            let feedItem;
+            if (existingIdx !== -1) {
+                // Already in feed — move it
+                queryClient.setQueryData(['lessonsFeed'], (old) => {
+                    const items = Array.isArray(old) ? [...old] : [];
+                    const moved = items.splice(existingIdx, 1)[0];
+                    const target = existingIdx < insertIdx ? insertIdx - 1 : insertIdx;
+                    items.splice(Math.min(target, items.length), 0, moved);
+                    localStorage.setItem('lessonsFeedItems', JSON.stringify(items));
+                    return items;
+                });
+            } else {
+                // Fetch full post data so the card renders with all correct info
+                const postRes = await api.get(`/knowledge/lesson_post/${lesson.post_id}`).catch(() => null);
+                feedItem = postRes?.data?.post
+                    ? { ...postRes.data.post, feed_item_type: 'lesson' }
+                    : buildFeedItem(lesson.post_id);
+                queryClient.setQueryData(['lessonsFeed'], (old) => {
+                    const items = Array.isArray(old) ? [...old] : [];
+                    items.splice(insertIdx, 0, feedItem);
+                    localStorage.setItem('lessonsFeedItems', JSON.stringify(items));
+                    return items;
+                });
+            }
+        } else {
+            const lessonRes = await api.post('/generate_lesson', {
+                graphNodeId: lesson.node_id || undefined,
+                graphId: lesson.graph_id || undefined,
+                prompt: lesson.title,
+                addToSubject: !!lesson.graph_id,
+                feed_id: lesson.feed_id || currentItem.feed_id || undefined,
+                channel_id: lesson.channel_id || currentItem.channel_id || undefined,
+            }).catch(() => null);
+            if (!lessonRes?.data?.post_id) return;
+            const newItem = buildFeedItem(lessonRes.data.post_id, lessonRes.data);
+            queryClient.setQueryData(['lessonsFeed'], (old) => {
+                const items = Array.isArray(old) ? [...old] : [];
+                items.splice(insertIdx, 0, newItem);
+                localStorage.setItem('lessonsFeedItems', JSON.stringify(items));
+                return items;
+            });
+        }
+
+        scrollBehaviorRef.current = 'smooth';
+        newLessonRef.current = insertIdx;
+    }, [queryClient]);
 
     const generateMore = useCallback(async () => {
         if (generatingMore || noMoreNodes || generateMoreTriggeredRef.current) return;
@@ -156,6 +252,36 @@ const LessonsFeed = () => {
             setGeneratingMoreProgress(null);
         }
     }, [generatingMore, noMoreNodes, queryClient]);
+
+    const fetchMoreFromQueue = useCallback(async () => {
+        if (fetchingMore || noMoreQueue || fetchMoreTriggeredRef.current) return;
+        fetchMoreTriggeredRef.current = true;
+        setFetchingMore(true);
+        try {
+            const res = await api.get('/knowledge/lessons_queue', { params: { offset: fetchOffsetRef.current } });
+            const newItems = Array.isArray(res.data?.feed_items) ? res.data.feed_items : [];
+            const newLessons = newItems.filter(i => i.feed_item_type === 'lesson');
+            if (newLessons.length > 0) {
+                fetchOffsetRef.current += newLessons.length;
+                queryClient.setQueryData(['lessonsFeed'], (old) => {
+                    const updated = [...(Array.isArray(old) ? old : []), ...newItems];
+                    localStorage.setItem('lessonsFeedItems', JSON.stringify(updated));
+                    return updated;
+                });
+            }
+            if (!res.data?.has_more || newLessons.length === 0) setNoMoreQueue(true);
+        } catch {
+            // allow retry on next scroll
+        } finally {
+            setFetchingMore(false);
+            fetchMoreTriggeredRef.current = false;
+        }
+    }, [fetchingMore, noMoreQueue, queryClient]);
+
+    const handleEndReached = useCallback(() => {
+        if (!noMoreQueue) fetchMoreFromQueue();
+        else generateMore();
+    }, [noMoreQueue, fetchMoreFromQueue, generateMore]);
 
     // Scroll tracking and dismiss logic
     const itemRefs = useRef([]);
@@ -284,15 +410,15 @@ const LessonsFeed = () => {
         return () => observer.disconnect();
     }, [feedItems.length]);
 
-    // Observe end-of-feed sentinel to trigger lesson generation
+    // Observe end-of-feed sentinel to trigger fetch or generation
     useEffect(() => {
-        if (!endSentinelRef.current || noMoreNodes) return;
+        if (!endSentinelRef.current || (noMoreQueue && noMoreNodes)) return;
         const observer = new IntersectionObserver((entries) => {
-            if (entries[0]?.isIntersecting) generateMore();
-        }, { threshold: 0.1 });
+            if (entries[0]?.isIntersecting) handleEndReached();
+        }, { rootMargin: '0px 0px 800px 0px', threshold: 0 });
         observer.observe(endSentinelRef.current);
         return () => observer.disconnect();
-    }, [generateMore, noMoreNodes, feedItems.length]);
+    }, [handleEndReached, noMoreQueue, noMoreNodes, feedItems.length]);
 
     const wasAlreadyMounted = useRef(false);
     const hasRestoredScroll = useRef(false);
@@ -326,22 +452,27 @@ const LessonsFeed = () => {
         if (!feedItems.length) return;
         if (newLessonRef.current !== null) {
             const idx = newLessonRef.current;
+            const behavior = scrollBehaviorRef.current;
+            scrollBehaviorRef.current = 'instant';
             const el = itemRefs.current[idx];
             if (el) {
-                scrollToElement(el);
-                const container = scrollRef.current;
-                if (container) {
-                    const ro = new ResizeObserver(() => {
-                        const target = itemRefs.current[idx];
-                        if (target) scrollToElement(target);
-                    });
-                    Array.from(container.querySelectorAll('[data-index]')).forEach(child => {
-                        if (parseInt(child.dataset.index, 10) <= idx) ro.observe(child);
-                    });
-                    newLessonRef.current = null;
-                    return () => ro.disconnect();
-                }
+                scrollToElement(el, behavior);
                 newLessonRef.current = null;
+                // ResizeObserver keeps position pinned as lazy content loads above —
+                // only needed for instant restores, not smooth next-lesson scrolls
+                if (behavior !== 'smooth') {
+                    const container = scrollRef.current;
+                    if (container) {
+                        const ro = new ResizeObserver(() => {
+                            const target = itemRefs.current[idx];
+                            if (target) scrollToElement(target);
+                        });
+                        Array.from(container.querySelectorAll('[data-index]')).forEach(child => {
+                            if (parseInt(child.dataset.index, 10) <= idx) ro.observe(child);
+                        });
+                        return () => ro.disconnect();
+                    }
+                }
             }
             hasRestoredScroll.current = true;
             wasAlreadyMounted.current = true;
@@ -394,7 +525,7 @@ const LessonsFeed = () => {
                                             {item.parentPost && (
                                                 <ContentWidget post={item.parentPost} showAsParent />
                                             )}
-                                            <ContentWidget post={item} parent={item.parentPost || null} />
+                                            <ContentWidget post={item} parent={item.parentPost || null} onNextLesson={item.is_lesson ? (lesson) => handleNextLesson(lesson, item.post_id) : undefined} />
                                         </>
                                     )}
                                     <div
@@ -408,16 +539,22 @@ const LessonsFeed = () => {
                         })}
                     </div>
                     <div ref={endSentinelRef} style={{ padding: '24px 0', textAlign: 'center' }}>
-                        {generatingMore && (
+                        {fetchingMore && (
+                            <p className="small-text faded-text" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 'var(--small-margin)' }}>
+                                <FaCircleNotch className="spinner" />
+                                Loading more lessons...
+                            </p>
+                        )}
+                        {generatingMore && !fetchingMore && (
                             <p className="small-text faded-text" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 'var(--small-margin)' }}>
                                 <FaCircleNotch className="spinner" />
                                 {generatingMoreProgress
-                                    ? `Creating lesson ${generatingMoreProgress.current} of ${generatingMoreProgress.total}...`
+                                    ? `Creating lesson...`
                                     : 'Creating more lessons...'}
                             </p>
                         )}
-                        {noMoreNodes && !generatingMore && (
-                            <p className="small-text faded-text">You're up to date. Check back later for more lessons.</p>
+                        {noMoreQueue && noMoreNodes && !generatingMore && !fetchingMore && (
+                            <p className="small-text faded-text">You're up to date. Follow more subjects in the explore feed.</p>
                         )}
                     </div>
                     </>

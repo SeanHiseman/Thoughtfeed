@@ -3,7 +3,9 @@
 .widget-card {
     background: var(--darkest);
     border: 1px solid var(--light);
-    padding: var(--large-margin);
+    border-radius: calc(var(--medium-margin) + clamp(3px, 0.8vw, 8px));
+    margin-bottom: var(--large-margin);
+    padding: var(--medium-margin);
 }
 .widget-card.widget-completed {
     border-left-color: var(--color-success);

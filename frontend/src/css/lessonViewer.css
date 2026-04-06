@@ -106,8 +106,6 @@
 .lesson-section {
     font-family: 'Cormorant Garamond', Georgia, serif;
     padding: var(--medium-margin);
-    border-radius: 10px;
-    border: 1px solid var(--light);
     border-left: 3px solid var(--light);
 }
 .lesson-section--content { border-left-color: var(--light); }
@@ -190,12 +188,17 @@
 .quiz-context-text {
     background: var(--darkest);
     border-left: 3px solid var(--medium);
-    color: var(--light);
+    color: var(--lightest);
     font-size: var(--tiny-text);
     line-height: 1.6;
     margin-top: 6px;
     padding: 8px 12px;
     white-space: pre-wrap;
+}
+.quiz-context-text a {
+    color: var(--color-accent-blue);
+    text-decoration: underline;
+    word-break: break-all;
 }
 .xp-hint {
     color: var(--color-accent-orange);

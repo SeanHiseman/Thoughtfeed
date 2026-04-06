@@ -249,7 +249,7 @@ const SearchResults = () => {
 									item.type === 'post' ? (
 										renderPostWidget(item.data)
 									) : (
-										<div key={`feedtriplet-${idx}`} className="grid grid-cols-3 gap-3 w-full med-mar-bottom med-mar-top">
+										<div key={`feedtriplet-${idx}`} className="grid grid-cols-3 gap-3 w-full med-mar-bottom">
 											{item.data.map(feed => (
 												<FeedWidget key={feed.feed_id} feed={feed} isAuthenticated={isAuthenticated} updateFeeds={updateFeeds} viewerId={viewer?.feed_id} />
 											))}

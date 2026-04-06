@@ -848,7 +848,7 @@ const FlashcardsModal = ({ postId, user, onClose, initialFlashcards }) => {
     return ReactDOM.createPortal(modal, document.body);
 };
 
-const LessonContent = ({ lessonContent, postId, channelId, feedId, initialChatMessages, nextLessons: nextLessonsProp }) => {
+const LessonContent = ({ lessonContent, postId, channelId, feedId, initialChatMessages, nextLessons: nextLessonsProp, onNextLesson }) => {
     const { user, viewer } = useContext(AuthContext) || {};
     const navigate = useNavigate();
     const [generatingNode, setGeneratingNode] = useState(null);
@@ -976,6 +976,14 @@ const LessonContent = ({ lessonContent, postId, channelId, feedId, initialChatMe
     const [localNextLessons, setLocalNextLessons] = useState(nextLessonsProp || []);
     useEffect(() => { setLocalNextLessons(nextLessonsProp || []); }, [nextLessonsProp]);
 
+    // Lazily fetch next_lessons when not provided (e.g. lessons feed items)
+    useEffect(() => {
+        if (!postId || (nextLessonsProp && nextLessonsProp.length > 0)) return;
+        api.get(`/knowledge/next_lessons/${postId}`)
+            .then(res => { if (res.data?.next_lessons?.length) setLocalNextLessons(res.data.next_lessons); })
+            .catch(() => {});
+    }, [postId, nextLessonsProp]);
+
     // Poll for is_generating updates when any next lesson is still being created
     useEffect(() => {
         const anyGenerating = localNextLessons.some(l => l.is_generating);
@@ -1090,7 +1098,15 @@ const LessonContent = ({ lessonContent, postId, channelId, feedId, initialChatMe
                                                     key={lesson.node_id}
                                                     className={`lesson-next-item${!hasLesson ? ' lesson-next-generate' : ''}`}
                                                     disabled={isGenerating}
-                                                    onClick={() => hasLesson ? navigate(lesson.url) : handleGenerateLesson(lesson)}
+                                                    onClick={async () => {
+                                                        if (onNextLesson) {
+                                                            if (!hasLesson) setGeneratingNode(lesson.node_id);
+                                                            await onNextLesson(lesson);
+                                                            setGeneratingNode(null);
+                                                        } else {
+                                                            hasLesson ? navigate(lesson.url) : handleGenerateLesson(lesson);
+                                                        }
+                                                    }}
                                                 >
                                                     <div className="lesson-next-info">
                                                         <span className="lesson-next-title">{lesson.title}</span>
