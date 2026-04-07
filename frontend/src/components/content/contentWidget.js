@@ -4,7 +4,7 @@ import ContentDisplay from './contentDisplay';
 import ConfirmModal from '../modals/confirmModal';
 import LessonContent from '../lessons/lessonViewer';
 import LessonEditor from '../lessons/lessonEditor';
-import { FaArrowDown, FaArrowUp, FaArrowsAlt, FaBookmark, FaChevronDown, FaChevronUp, FaComments, FaCommentSlash, FaEdit, FaEllipsisV, FaCompress, FaExpand, FaGlobe, FaLock, FaQuoteRight, FaRegBookmark, FaReply, FaRetweet, FaShare, FaTrash } from 'react-icons/fa';
+import { FaArrowDown, FaArrowUp, FaArrowsAlt, FaBookmark, FaChevronDown, FaChevronUp, FaComments, FaCommentSlash, FaEdit, FaEllipsisV, FaCompress, FaExpand, FaGlobe, FaLock, FaQuoteRight, FaRegBookmark, FaReply, FaRetweet, FaShare, FaSync, FaTrash } from 'react-icons/fa';
 import { FormatNumber } from '../../functions/formatNumber';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import LoginModal from '../modals/loginModal';
@@ -64,6 +64,7 @@ const ContentWidget = ({ canRemove = false, collapsed = false, display = false, 
 	}, [post?.is_lesson, post?.lesson_content, post?.post_id, lazyLessonContent]);
 	const [editingLesson, setEditingLesson] = useState(false);
 	const [editableLessonContent, setEditableLessonContent] = useState(null);
+	const [regenerating, setRegenerating] = useState(false);
 	const rawLessonContent = editableLessonContent || post?.lesson_content || lazyLessonContent;
 	const effectiveLessonContent = typeof rawLessonContent === 'string' ? (() => { try { return JSON.parse(rawLessonContent); } catch { return null; } })() : rawLessonContent;
 	const dropdownRef = useRef(null);
@@ -151,6 +152,21 @@ const ContentWidget = ({ canRemove = false, collapsed = false, display = false, 
 		const item = isReply ? "reply" : isDraft ? "draft" : "post";
 		setPendingDeleteAction(item);
 		setShowDeleteConfirm(true);
+	};
+
+	const regenerateLesson = async () => {
+		setShowOptionsDropdown(false);
+		setRegenerating(true);
+		try {
+			await api.post(`/regenerate_lesson/${post?.post_id}`);
+			setEditableLessonContent({ _streaming: true, title: post?.title });
+			setShowFullLesson(true);
+		} catch (err) {
+			setPostErrorMessage(err.response?.data?.error || 'Failed to start regeneration');
+			setTimeout(() => setPostErrorMessage(''), 3000);
+		} finally {
+			setRegenerating(false);
+		}
 	};
 
 	const getReplies = useCallback(async (postId) => {
@@ -736,6 +752,29 @@ const ContentWidget = ({ canRemove = false, collapsed = false, display = false, 
 												onMouseLeave={(e) => e.currentTarget.style.backgroundColor = 'transparent'}
 											>
 												<FaArrowsAlt /> Move lesson
+											</button>
+										)}
+										{canEditLesson && (
+											<button
+												style={{
+													display: 'flex',
+													alignItems: 'center',
+													gap: '8px',
+													width: '100%',
+													padding: '12px 16px',
+													border: 'none',
+													background: 'none',
+													color: 'var(--lightest)',
+													cursor: regenerating ? 'not-allowed' : 'pointer',
+													fontSize: '14px',
+													textAlign: 'left',
+													opacity: regenerating ? 0.5 : 1
+												}}
+												onClick={regenerating ? undefined : regenerateLesson}
+												onMouseEnter={(e) => e.currentTarget.style.backgroundColor = 'var(--bg-hover)'}
+												onMouseLeave={(e) => e.currentTarget.style.backgroundColor = 'transparent'}
+											>
+												<FaSync /> {regenerating ? 'Regenerating...' : 'Regenerate lesson'}
 											</button>
 										)}
 										{canRemoveState && (
