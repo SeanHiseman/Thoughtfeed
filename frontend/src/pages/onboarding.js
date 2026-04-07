@@ -1,6 +1,7 @@
 import api from '../api';
 import { AuthContext } from '../components/authContext';
 import CreateSubjectModal from '../components/modals/createSubjectModal';
+import MembershipModal from '../components/modals/membershipModal';
 import { FaArrowRight, FaBookOpen, FaCheck, FaGraduationCap, FaPlus, FaRoute, FaSearch } from 'react-icons/fa';
 import { FormatNumber } from '../functions/formatNumber';
 import { useCallback, useContext, useEffect, useRef, useState } from 'react';
@@ -20,6 +21,7 @@ const Onboarding = () => {
     const [searchQuery, setSearchQuery] = useState('');
     const [searchResults, setSearchResults] = useState([]);
     const [showCreateModal, setShowCreateModal] = useState(false);
+    const [showMembershipModal, setShowMembershipModal] = useState(false);
     const [subjects, setSubjects] = useState([]);
     const [step, setStep] = useState('subjects');
     const searchTimerRef = useRef(null);
@@ -66,8 +68,14 @@ const Onboarding = () => {
         return () => observer.disconnect();
     }, [fetchSubjects, hasMore, loadingMore, searchQuery, step, subjects.length]);
 
+    const SUBJECT_FOLLOW_LIMIT = 20;
+
     const toggleFollow = async (feed) => {
         const isFollowing = followedIds.has(feed.feed_id);
+        if (!isFollowing && !hasMembership && followedIds.size >= SUBJECT_FOLLOW_LIMIT) {
+            setShowMembershipModal(true);
+            return;
+        }
         try {
             const url = isFollowing ? 'unfollow_feed' : 'follow_feed';
             await api.post(`/${url}`, { followerId: viewer?.feed_id, followedFeedId: feed.feed_id });
@@ -101,6 +109,10 @@ const Onboarding = () => {
     };
 
     const handleSubjectCreated = (created, description) => {
+        if (!hasMembership && followedIds.size >= SUBJECT_FOLLOW_LIMIT) {
+            setShowMembershipModal(true);
+            return;
+        }
         const newSubject = {
             feed_id: created?.feed_id,
             feed_name: created?.feed_name,
@@ -282,6 +294,11 @@ const Onboarding = () => {
                 </div>
             </div>
             <div className="right-aside" />
+            <MembershipModal
+                isOpen={showMembershipModal}
+                onClose={() => setShowMembershipModal(false)}
+                message={`Get membership for unlimited subjects.`}
+            />
             <CreateSubjectModal
                 isOpen={showCreateModal}
                 onClose={() => setShowCreateModal(false)}

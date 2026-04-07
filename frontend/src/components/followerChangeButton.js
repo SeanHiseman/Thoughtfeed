@@ -1,13 +1,19 @@
 import api from '../api';
+import { AuthContext } from './authContext';
 import { FaMinus, FaMinusCircle, FaPlusCircle } from 'react-icons/fa';
 import { FormatNumber } from '../functions/formatNumber';
-import { useEffect, useState } from 'react';
+import MembershipModal from './modals/membershipModal';
+import { useContext, useEffect, useState } from 'react';
+
+const SUBJECT_FOLLOW_LIMIT = 20;
 
 const FollowerChangeButton = ({ feed, showFollowers = true, showName, showVertical, updateFeeds, viewerId }) => {
+    const { user } = useContext(AuthContext);
     const [errorMessage, setErrorMessage] = useState('');
     const [follower, setFollower] = useState(false);
     const [followerCount, setFollowerCount] = useState(feed?.follower_count);
     const [request, setRequest] = useState(false);
+    const [showMembershipModal, setShowMembershipModal] = useState(false);
     const isPrivate = feed?.type === 'private';
 
     useEffect(() => {
@@ -22,6 +28,15 @@ const FollowerChangeButton = ({ feed, showFollowers = true, showName, showVertic
     }, [feed?.feed_id, feed?.isFollower, feed?.followRequest, feed?.follower_count]);
 
     const handleFollowerChange = async () => {
+        // Check subject follow limit for non-members
+        if (feed?.is_group && !follower && !user?.has_membership) {
+            const followedFeeds = JSON.parse(localStorage.getItem('followedFeeds') || '[]');
+            const subjectCount = followedFeeds.filter(f => f.is_group).length;
+            if (subjectCount >= SUBJECT_FOLLOW_LIMIT) {
+                setShowMembershipModal(true);
+                return;
+            }
+        }
         try {
             if (isPrivate && !follower && !request) {
                 await api.post('/send_follow_request', { receiverId: feed?.feed_id, senderId: viewerId });
@@ -78,6 +93,11 @@ const FollowerChangeButton = ({ feed, showFollowers = true, showName, showVertic
             </button>
             {errorMessage && <div className="error-message">{errorMessage}</div>}
         </div>
+        <MembershipModal
+            isOpen={showMembershipModal}
+            onClose={() => setShowMembershipModal(false)}
+            message={`Get membership for unlimited subjects.`}
+        />
         </>
     );
 }

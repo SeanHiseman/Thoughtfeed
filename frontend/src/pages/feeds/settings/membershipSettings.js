@@ -2,7 +2,7 @@ import api from '../../../api';
 import { AuthContext } from '../../../components/authContext';
 import ConfirmModal from '../../../components/modals/confirmModal';
 import { useContext, useEffect, useState } from 'react';
-import { Check, Crown, Headphones, ImagePlus, Languages, Layers, MessageSquare, Palette, Paperclip, Video } from 'lucide-react';
+import { BookMarked, Check, Crown, Headphones, ImagePlus, Languages, Layers, MessageSquare, Palette, Paperclip, Video } from 'lucide-react';
 import { useOutletContext } from 'react-router-dom';
 import '../../../css/membership.css';
 
@@ -15,6 +15,7 @@ const FEATURES = [
     { icon: <Paperclip className="feature-icon" />, text: 'Attach extra materials when creating lessons and subjects' },
     { icon: <Palette className="feature-icon" />, text: 'Custom colour themes' },
     { icon: <Video className="feature-icon" />, text: 'Share videos with others' },
+    { icon: <BookMarked className="feature-icon" />, text: 'Follow unlimited subjects' },
 ];
 
 const MembershipSettings = () => {
