@@ -158,7 +158,7 @@ const ContentWidget = ({ canRemove = false, collapsed = false, display = false, 
 		setShowOptionsDropdown(false);
 		setRegenerating(true);
 		try {
-			await api.post(`/regenerate_lesson/${post?.post_id}`);
+			await api.post('/generate_lesson', { postId: post?.post_id });
 			setEditableLessonContent({ _streaming: true, title: post?.title });
 			setShowFullLesson(true);
 		} catch (err) {

@@ -202,7 +202,7 @@
 }
 .xp-hint {
     color: var(--color-accent-orange);
-    font-size: var(--tiny-text);
+    font-size: var(--small-text);
     font-weight: 600;
     margin-left: var(--small-margin);
     white-space: nowrap;

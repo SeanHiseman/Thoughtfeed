@@ -27,7 +27,7 @@ import "../../css/membership.css";
 import "../../css/messages.css";
 import "../../css/output.css";
 
-const DEFAULT_LESSON_SETTINGS = { addToSubject: true, /* includeCharts: true, */ includeImages: true, includeInteractive: true, includeQuiz: true, includeVideo: true, includeWritten: true };
+const DEFAULT_LESSON_SETTINGS = { addToSubject: true, /* includeCharts: true, includeImages: true, includeInteractive: true, */ includeQuiz: true, includeVideo: true, includeWritten: true };
 
 const getLessonSettings = () => {
 	try {
@@ -931,7 +931,7 @@ const BaseLayout = () => {
                                                         {lessonSettings.includeWritten ? 'On' : 'Off'}
                                                     </button>
                                                 </div>
-                                                <div className="learn-setting-row">
+                                                {/*<div className="learn-setting-row">
                                                     <label>Images</label>
                                                     <button
                                                         type="button"
@@ -940,7 +940,7 @@ const BaseLayout = () => {
                                                     >
                                                         {(lessonSettings.includeImages ?? true) ? 'On' : 'Off'}
                                                     </button>
-                                                </div>
+                                                </div>*/}
                                                 {/* Charts & diagrams setting — disabled for now
                                                 <div className="learn-setting-row">
                                                     <label>Charts &amp; diagrams</label>

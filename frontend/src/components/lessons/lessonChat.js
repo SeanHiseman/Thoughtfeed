@@ -64,14 +64,12 @@ const LessonChat = ({ messages, setMessages, lessonTitle, sectionContent, sectio
 
     const doSend = useCallback(async (text) => {
         if (!text.trim() || streaming) return;
-
         const userMsg = { role: 'user', content: text.trim(), image: imagePreview };
         const currentMessages = [...messages, userMsg];
         setMessages(prev => [...prev, userMsg]);
         setInput('');
         setStreaming(true);
         setMessages(prev => [...prev, { role: 'assistant', content: '' }]);
-
         try {
             const formData = new FormData();
             formData.append('message', text.trim());
@@ -82,31 +80,25 @@ const LessonChat = ({ messages, setMessages, lessonTitle, sectionContent, sectio
             if (postId) formData.append('postId', postId);
             if (channelId) formData.append('channelId', channelId);
             if (image) formData.append('image', image);
-
             const response = await fetch('/api/lesson_chat', {
                 method: 'POST',
                 credentials: 'include',
                 body: formData
             });
-
             if (!response.ok) {
                 const err = await response.json().catch(() => ({}));
                 throw new Error(err.error || 'Chat failed');
             }
-
             const reader = response.body.getReader();
             const decoder = new TextDecoder();
             let buffer = '';
             let fullResponse = '';
-
             while (true) {
                 const { done, value } = await reader.read();
                 if (done) break;
-
                 buffer += decoder.decode(value, { stream: true });
                 const lines = buffer.split('\n');
                 buffer = lines.pop() || '';
-
                 for (const line of lines) {
                     if (!line.startsWith('data: ')) continue;
                     try {
@@ -161,11 +153,9 @@ const LessonChat = ({ messages, setMessages, lessonTitle, sectionContent, sectio
             const mediaRecorder = new MediaRecorder(stream);
             mediaRecorderRef.current = mediaRecorder;
             audioChunksRef.current = [];
-
             mediaRecorder.ondataavailable = (e) => {
                 if (e.data.size > 0) audioChunksRef.current.push(e.data);
             };
-
             mediaRecorder.onstop = async () => {
                 stream.getTracks().forEach(t => t.stop());
                 const blob = new Blob(audioChunksRef.current, { type: 'audio/webm' });
@@ -189,7 +179,6 @@ const LessonChat = ({ messages, setMessages, lessonTitle, sectionContent, sectio
                     setIsTranscribing(false);
                 }
             };
-
             mediaRecorder.start();
             setIsRecording(true);
         } catch (err) {

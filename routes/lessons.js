@@ -7,7 +7,7 @@ import dotenv from 'dotenv';
 import { fileURLToPath } from 'url';
 import fs from 'fs';
 import { GenerateFileName } from '../functions/media_handling/generateFileName.js';
-import { Concepts, CourseProgress, Feeds, FeedChannels, Followers, KnowledgeGraphs, KnowledgeNodes, LessonConcepts, LessonConversations, LessonScores, LessonSections, Posts, UserConceptMastery, UserLessonHistory, UserNodeProgress, UserSubjectXP, Users, XPEvents } from '../models/relationships.js';
+import { Concepts, Feeds, FeedChannels, Followers, KnowledgeGraphs, KnowledgeNodes, LessonConcepts, LessonConversations, LessonScores, LessonSections, Posts, UserConceptMastery, UserLessonHistory, UserNodeProgress, UserSubjectXP, Users, XPEvents } from '../models/relationships.js';
 import sequelize from '../databaseSetup.js';
 
 // Lazy import to avoid circular dependency with knowledgeGraph.js
@@ -40,10 +40,9 @@ import { Router } from 'express';
 import { standardLimiter, higherLimiter } from '../functions/checks/limiters.js';
 import { UploadToS3 } from '../functions/media_handling/s3Handling.js';
 import { v4 } from 'uuid';
-import { addSectionsText, extractLessonText, extractPartText, generateLessonAudio, generateLessonFlashcards } from '../functions/lessons/audioFlashcards.js';
-import { /* generateDiagramSectionsBackground, generateInteractiveSectionsBackground */ } from '../functions/lessons/diagramGeneration.js';
+import { generateLessonAudio, generateLessonFlashcards } from '../functions/lessons/audioFlashcards.js';
 import { fetchOpenverseImage, resolveAllSections, resolveSourcesBackground, titleRelevance, WIKI_HEADERS } from '../functions/lessons/mediaFetchers.js';
-import { CONCEPTS_RULE, COURSE_LENGTH_MAP, estimateTokenBudget, LATEX_RULE, LESSON_LENGTH_MAP, NO_EMOJI_RULE, SECTION_LENGTH_MAP, SECTION_TYPES_DOC, sectionSchemaExamples, SOURCES_RULE, STRUCTURE_RULES, TOKENS_PER_SECTION, VISUAL_MIX_DOC, WIKIPEDIA_LINKS_RULE, WRITING_STYLE_DOC } from '../functions/lessons/lessonPrompts.js';
+import { CONCEPTS_RULE, estimateTokenBudget, LATEX_RULE, LESSON_LENGTH_MAP, NO_EMOJI_RULE, SECTION_LENGTH_MAP, SECTION_TYPES_DOC, SOURCES_RULE, STRUCTURE_RULES, WIKIPEDIA_LINKS_RULE, WRITING_STYLE_DOC } from '../functions/lessons/lessonPrompts.js';
 
 dotenv.config();
 const __filename = fileURLToPath(import.meta.url);
@@ -1048,53 +1047,6 @@ const calcEffectiveMastery = (mastery, lastTestedAt) => {
 };
 
 
-/** Generate the final test for a course as a separate API call and save it to the post. */
-const generateFinalTestBackground = (postId, courseTitle, partCount, includeQuiz, includeWritten, difficulty, paragraphLength, tone, hasMembership) => {
-    (async () => {
-        try {
-            const questionCount = partCount + 2;
-            const finalTestType = includeQuiz && includeWritten ? 'quiz and written' : includeQuiz ? 'quiz' : 'written';
-            let rule = '';
-            if (includeQuiz && includeWritten) rule = 'Include both quiz and written response questions';
-            else if (includeQuiz) rule = 'Only quiz (multiple choice) questions — no written response';
-            else if (includeWritten) rule = 'Only written response questions — no multiple choice';
-            const systemPrompt = `Generate a JSON final test for an educational course. ${difficulty} difficulty. ${rule}. Return ONLY this JSON: {"title":"Final Test","sections":[...]}.
-Sections must use EXACTLY these schemas:
-- quiz: {"type":"quiz","question_bank":[{"question":"...","options":["option text 1","option text 2","option text 3","option text 4"],"correct":0,"explanation":"...","concepts":["concept name"]},{"question":"...","options":["...","...","...","..."],"correct":0,"explanation":"...","concepts":["concept name"]},{"question":"...","options":["...","...","...","..."],"correct":0,"explanation":"...","concepts":["concept name"]}]} — question_bank MUST contain exactly 3 different questions testing the same concept from different angles. Options must be 4 plain strings without letter prefixes (no "A.", "B." etc.), correct is 0-based index. "concepts" must list 1-2 specific concepts this question tests
-- written: {"type":"written","question":"...","expected_answer":"...","concepts":["concept name"]} — expected_answer is 1-3 sentences. "concepts" must list 1-2 specific concepts this question tests
-No other section types allowed. No content sections. All questions must ONLY reference material covered in the course.
-${NO_EMOJI_RULE}`;
-            const userPrompt = `Final test for the course "${courseTitle}". ${questionCount} questions covering all parts of the course.
-{"title":"Final Test","sections":[<${questionCount} ${finalTestType} questions>]}`;
-            const tokenBudget = questionCount * 450 + 300; // 3 questions per bank × ~150 tokens each
-            const completion = await grok.chat.completions.create({
-                model: 'grok-4-1-fast-non-reasoning',
-                max_tokens: tokenBudget,
-                response_format: { type: 'json_object' },
-                messages: [{ role: 'system', content: systemPrompt }, { role: 'user', content: userPrompt }]
-            });
-            const parsed = JSON.parse(safeJsonRepair(completion.choices[0].message.content.trim(), 'final_test'));
-            if (!parsed?.sections?.length) throw new Error('Empty final test returned');
-            const cur = await Posts.findByPk(postId, { attributes: ['lesson_content'] });
-            if (!cur) return;
-            const content = { ...cur.lesson_content, final_test: parsed };
-            delete content._final_test_pending;
-            await Posts.update({ lesson_content: content }, { where: { post_id: postId } });
-            console.log(`[final_test] Saved final test for post ${postId} (${parsed.sections.length} questions)`);
-        } catch (err) {
-            console.error(`[final_test] Failed for post ${postId}:`, err.message);
-            try {
-                const cur = await Posts.findByPk(postId, { attributes: ['lesson_content'] });
-                if (cur?.lesson_content) {
-                    const content = { ...cur.lesson_content };
-                    delete content._final_test_pending;
-                    await Posts.update({ lesson_content: content }, { where: { post_id: postId } });
-                }
-            } catch {}
-        }
-    })();
-};
-
 const trackUsage = async (completion, session) => {
     const inputTokens = completion.usage?.prompt_tokens || 0;
     const outputTokens = completion.usage?.completion_tokens || 0;
@@ -1108,9 +1060,8 @@ const trackUsage = async (completion, session) => {
     });
 };
 
-/** Call Grok, parse JSON response, resolve image + interactive sections. */
-const callGrok = async (systemPrompt, userPrompt, hasMembership, imageAttachment, maxTokensOverride, modelOverride) => {
-    // Build user message — either plain text or multimodal with image
+/** Call Grok and parse JSON response. */
+const callGrok = async (systemPrompt, userPrompt, hasMembership, imageAttachment, maxTokensOverride) => {
     let userContent;
     if (imageAttachment?.base64 && imageAttachment?.mime) {
         userContent = [
@@ -1121,7 +1072,7 @@ const callGrok = async (systemPrompt, userPrompt, hasMembership, imageAttachment
         userContent = userPrompt;
     }
     const tokens = maxTokensOverride || (hasMembership ? 16384 : 8192);
-    const model = modelOverride || 'grok-4-1-fast-non-reasoning';
+    const model = 'grok-4-1-fast-non-reasoning';
     console.log(`[grok] ${model} (${tokens} tokens)`);
     const completion = await grok.chat.completions.create({
         model,
@@ -1133,157 +1084,7 @@ const callGrok = async (systemPrompt, userPrompt, hasMembership, imageAttachment
         ]
     });
     const parsed = JSON.parse(safeJsonRepair(completion.choices[0].message.content.trim(), 'lesson'));
-    const title = parsed.title || '';
-    // Resolve all media sections (images, videos, interactives) in parallel
-    const resolvePromises = [];
-    if (parsed.sections) {
-        resolvePromises.push(
-            resolveAllSections(parsed.sections, title).then(s => { parsed.sections = s; })
-        );
-    }
-    if (parsed.parts) {
-        for (const key of Object.keys(parsed.parts)) {
-            if (parsed.parts[key]?.sections) {
-                resolvePromises.push(
-                    resolveAllSections(parsed.parts[key].sections, title).then(s => { parsed.parts[key].sections = s; })
-                );
-            }
-        }
-    }
-    await Promise.all(resolvePromises);
     return { parsed, completion };
-};
-
-/** Find the index of the matching closing bracket/brace starting from `start`. Returns -1 if not yet closed. */
-const findMatchingClose = (text, start) => {
-    const open = text[start];
-    const close = open === '{' ? '}' : open === '[' ? ']' : null;
-    if (!close) return -1;
-    let depth = 0, inStr = false, esc = false;
-    for (let i = start; i < text.length; i++) {
-        const c = text[i];
-        if (esc) { esc = false; continue; }
-        if (c === '\\' && inStr) { esc = true; continue; }
-        if (c === '"') { inStr = !inStr; continue; }
-        if (inStr) continue;
-        if (c === open) depth++;
-        if (c === close) { depth--; if (depth === 0) return i; }
-    }
-    return -1;
-};
-
-/** Try to extract a specific part number from partial streaming JSON text. */
-const tryExtractPart = (text, partNumber) => {
-    const partsKeyIdx = text.indexOf('"parts"');
-    if (partsKeyIdx === -1) return null;
-    const partsObjStart = text.indexOf('{', partsKeyIdx + 7);
-    if (partsObjStart === -1) return null;
-    const key = `"${partNumber}"`;
-    const keyIdx = text.indexOf(key, partsObjStart);
-    if (keyIdx === -1) return null;
-    const colonIdx = text.indexOf(':', keyIdx + key.length);
-    if (colonIdx === -1) return null;
-    let braceStart = -1;
-    for (let i = colonIdx + 1; i < text.length; i++) {
-        const c = text[i];
-        if (c === '{') { braceStart = i; break; }
-        if (c !== ' ' && c !== '\n' && c !== '\r' && c !== '\t') return null;
-    }
-    if (braceStart === -1) return null;
-    const braceEnd = findMatchingClose(text, braceStart);
-    if (braceEnd === -1) return null;
-    try { return JSON.parse(text.substring(braceStart, braceEnd + 1)); }
-    catch { return null; }
-};
-
-/** Extract title and outline from partial streaming JSON (available before parts). */
-const tryExtractMeta = (text) => {
-    const partsIdx = text.indexOf('"parts"');
-    if (partsIdx === -1) return null;
-    let title = '';
-    const titleMatch = text.substring(0, partsIdx).match(/"title"\s*:\s*"((?:[^"\\]|\\.)*)"/);
-    if (titleMatch) try { title = JSON.parse('"' + titleMatch[1] + '"'); } catch { title = titleMatch[1]; }
-    let outline = null;
-    const outlineIdx = text.indexOf('"outline"');
-    if (outlineIdx !== -1 && outlineIdx < partsIdx) {
-        const arrStart = text.indexOf('[', outlineIdx);
-        if (arrStart !== -1) {
-            const arrEnd = findMatchingClose(text, arrStart);
-            if (arrEnd !== -1) try { outline = JSON.parse(text.substring(arrStart, arrEnd + 1)); } catch {}
-        }
-    }
-    return { title, outline };
-};
-
-/** Streaming Grok call for courses.
- *  Returns { firstPartPromise, completePromise, getText(), isDone() }.
- *  firstPartPromise resolves when part 1 is detected.
- *  getText()/isDone() let the caller poll for subsequent parts during streaming. */
-const callGrokStreaming = async (systemPrompt, userPrompt, hasMembership, imageAttachment, maxTokensOverride, modelOverride) => {
-    let userContent;
-    if (imageAttachment?.base64 && imageAttachment?.mime) {
-        userContent = [
-            { type: 'image_url', image_url: { url: `data:${imageAttachment.mime};base64,${imageAttachment.base64}` } },
-            { type: 'text', text: userPrompt }
-        ];
-    } else {
-        userContent = userPrompt;
-    }
-    const tokens = maxTokensOverride || (hasMembership ? 16384 : 8192);
-    const model = modelOverride || 'grok-4-1-fast-non-reasoning';
-    console.log(`[grok] ${model} streaming (${tokens} tokens)`);
-    let stream;
-    try {
-        stream = await grok.chat.completions.create({
-            model, max_tokens: tokens,
-            response_format: { type: 'json_object' },
-            messages: [{ role: 'system', content: systemPrompt }, { role: 'user', content: userContent }],
-            stream: true,
-            stream_options: { include_usage: true }
-        });
-    } catch {
-        stream = await grok.chat.completions.create({
-            model, max_tokens: tokens,
-            response_format: { type: 'json_object' },
-            messages: [{ role: 'system', content: systemPrompt }, { role: 'user', content: userContent }],
-            stream: true
-        });
-    }
-    let fullText = '';
-    let streamDone = false;
-    let resolveFirstPart;
-    let firstPartResolved = false;
-    const firstPartPromise = new Promise(resolve => { resolveFirstPart = resolve; });
-    let usage = null;
-    const completePromise = (async () => {
-        for await (const chunk of stream) {
-            const delta = chunk.choices?.[0]?.delta?.content;
-            if (delta) fullText += delta;
-            if (chunk.usage) usage = chunk.usage;
-            if (!firstPartResolved) {
-                const meta = tryExtractMeta(fullText);
-                if (meta) {
-                    const part1 = tryExtractPart(fullText, 1);
-                    if (part1) {
-                        firstPartResolved = true;
-                        resolveFirstPart({ type: 'partial', data: { ...meta, part1 } });
-                    }
-                }
-            }
-        }
-        streamDone = true;
-        const parsed = JSON.parse(safeJsonRepair(fullText.trim(), 'course_stream'));
-        if (!firstPartResolved) {
-            resolveFirstPart({ type: 'complete', data: { parsed, usage } });
-        }
-        return { parsed, usage };
-    })();
-    return {
-        firstPartPromise,
-        completePromise,
-        getText: () => fullText,
-        isDone: () => streamDone
-    };
 };
 
 // ============================================================
@@ -1293,48 +1094,108 @@ const callGrokStreaming = async (systemPrompt, userPrompt, hasMembership, imageA
 // In-memory lock: prevents a user from triggering concurrent /generate_lesson calls
 const _generatingUsers = new Set();
 
+const fixTakeawaysOrder = (sections) => {
+    if (!Array.isArray(sections)) return sections;
+    const takeaways = sections.filter(s => s.type === 'takeaways');
+    const rest = sections.filter(s => s.type !== 'takeaways');
+    return takeaways.length ? [...rest, ...takeaways] : rest;
+};
+
 router.post('/generate_lesson', authenticateCheck, fileUpload.single('attachment'), standardLimiter, async (req, res) => {
     let graphNodeId = null;
+    let timeout;
     try {
         const startTime = Date.now();
         const log = (step) => console.log(`[generate_lesson] ${step} — ${Date.now() - startTime}ms`);
         const userId = req.session.user_id;
+        const raw = req.body;
+        const regenPostId = raw.postId || null;
+
+        // === Regeneration path ===
+        if (regenPostId) {
+            const siteRole = await getSiteRole(userId);
+            if (!isSiteMod(siteRole)) return res.status(403).json({ success: false, error: 'Not authorized' });
+            const post = await Posts.findByPk(regenPostId);
+            if (!post || !post.is_lesson) return res.status(404).json({ success: false, error: 'Lesson not found' });
+            const title = post.title || '';
+            const feedId = post.feed_id;
+            const channelId = post.channel_id;
+            const sessionData = { has_membership: req.session.has_membership, user_id: req.session.user_id };
+            await Promise.all([
+                LessonConcepts.destroy({ where: { post_id: regenPostId } }),
+                LessonConversations.destroy({ where: { post_id: regenPostId } }),
+                LessonScores.destroy({ where: { post_id: regenPostId } }),
+                LessonSections.destroy({ where: { post_id: regenPostId } }),
+            ]);
+            await Posts.update({ lesson_content: { _streaming: true, title } }, { where: { post_id: regenPostId } });
+            res.json({ success: true });
+            (async () => {
+                try {
+                    const sectionCount = LESSON_LENGTH_MAP['Long'];
+                    const paragraphLength = SECTION_LENGTH_MAP['Long'];
+                    const systemPrompt = `Generate educational JSON lessons. The JSON response MUST include a top-level "concepts" array — this is mandatory, not optional. Advanced difficulty. Body: ${paragraphLength}, plain text, no markdown except Wikipedia links.
+${CONCEPTS_RULE}
+Stay strictly within the practical domain of the topic — teach only what is directly relevant and useful to the learner for that subject.
+${LATEX_RULE}
+${WIKIPEDIA_LINKS_RULE}
+${NO_EMOJI_RULE}
+${WRITING_STYLE_DOC['Formal']}
+${STRUCTURE_RULES}
+${SECTION_TYPES_DOC}
+${SOURCES_RULE}
+For video search_query fields: use 2-4 specific words that uniquely identify the subject. Include disambiguating context.
+further_learning: include 3-5 topics the learner could explore next to deepen or broaden their understanding. Each needs a short title and a 1-2 sentence description.`;
+                    const userPrompt = `"${title}"
+{"title":"...","sections":[<${sectionCount} sections: mix of content, video where appropriate, quiz — LAST section MUST be takeaways>],"sources":[],"further_learning":[{"title":"...","description":"..."}],"concepts":["specific concept 1","specific concept 2","..."]}`;
+                    const tokenBudget = estimateTokenBudget(sectionCount, 'Long');
+                    log(`Regenerating "${title}" (${tokenBudget} tokens)`);
+                    const { parsed: lesson, completion } = await callGrok(systemPrompt, userPrompt, sessionData.has_membership, null, tokenBudget);
+                    if (lesson.sections) lesson.sections = fixTakeawaysOrder(await resolveAllSections(lesson.sections, lesson.title || title));
+                    if (sessionData.has_membership) lesson.audio_auto_generated = true;
+                    await Posts.update({ title: lesson.title || title, lesson_content: lesson }, { where: { post_id: regenPostId } });
+                    await trackUsage(completion, sessionData).catch(() => {});
+                    const [feedRecord, channelRecord] = await Promise.all([
+                        Feeds.findByPk(feedId, { attributes: ['feed_name', 'feed_photo', 'category'] }),
+                        FeedChannels.findByPk(channelId, { attributes: ['channel_name'] }),
+                    ]);
+                    resolveSourcesBackground(regenPostId, lesson.title || title, false);
+                    extractAndStoreConceptsBackground(regenPostId, lesson, channelId);
+                    if (sessionData.has_membership) {
+                        generateLessonAudio(regenPostId, lesson, lesson.title || title).catch(() => {});
+                        generateLessonFlashcards(regenPostId, lesson, lesson.title || title).catch(() => {});
+                    }
+                    getGenerateLessonWidgetBank().then(fn => fn(
+                        regenPostId, lesson, feedId, channelId,
+                        feedRecord?.feed_name || '', channelRecord?.channel_name || '',
+                        feedRecord?.category || null
+                    )).catch(() => {});
+                    log(`Regeneration DONE`);
+                } catch (err) {
+                    console.error(`[regenerate:${regenPostId}] error:`, err);
+                    await Posts.update({ lesson_content: { _error: 'Regeneration failed', title } }, { where: { post_id: regenPostId } }).catch(() => {});
+                }
+            })();
+            return;
+        }
+
+        // === New lesson path ===
         if (_generatingUsers.has(userId)) {
             return res.status(429).json({ success: false, error: 'A lesson is already being created. Please wait.' });
         }
         _generatingUsers.add(userId);
-        // Ensure lock is always released, even on early returns
         const releaseLock = () => _generatingUsers.delete(userId);
         res.on('finish', releaseLock);
         res.on('close', releaseLock);
-        // Handle both JSON and multipart form data (booleans come as strings via FormData)
-        const raw = req.body;
-        const timeoutMs = 300000;
-        var timeout = setTimeout(() => {
-            if (!res.headersSent) {
-                res.status(408).json({ success: false, error: 'Request timeout' });
-            }
-        }, timeoutMs);
+        timeout = setTimeout(() => {
+            if (!res.headersSent) res.status(408).json({ success: false, error: 'Request timeout' });
+        }, 300000);
         const prompt = raw.prompt;
-        const difficulty = 'Advanced';
-        const tone = 'Formal';
-        const lessonLength = 'Long';
-        const sectionLength = 'Long';
-        const courseLength = null;
         const addToSubject = raw.addToSubject === 'false' || raw.addToSubject === false ? false : true;
         const feed_id = raw.feed_id;
         const channel_id = raw.channel_id;
         graphNodeId = raw.graphNodeId || null;
         const graphId = raw.graphId || null;
         const hasMembership = req.session.has_membership || false;
-        // Always generate all content types — user settings are applied as frontend filters
-        const includeQuiz = true;
-        const includeWritten = true;
-        const includeImages = true;
-        // const includeCharts = false; // charts/diagrams disabled
-        const includeVideo = true;
-        const includeInteractive = false; // interactives disabled
-        // const includeInteractive = true;
         // Extract content from attached file (PDF or image)
         let attachmentContext = '';
         let attachmentType = '';
@@ -1432,59 +1293,8 @@ router.post('/generate_lesson', authenticateCheck, fileUpload.single('attachment
             if (graphNodeId) await KnowledgeNodes.update({ is_generating: false }, { where: { node_id: graphNodeId } });
             return res.status(400).json({ success: false, error: 'Could not determine where to place this lesson' });
         }
-        const paragraphLength = SECTION_LENGTH_MAP[sectionLength] || '2-3 paragraphs';
-        const isCourse = !!courseLength;
-        const partCount = isCourse ? (COURSE_LENGTH_MAP[courseLength] || 5) : 0;
-        const sectionCount = isCourse ? (LESSON_LENGTH_MAP[lessonLength] || 5) : (LESSON_LENGTH_MAP[lessonLength] || 5);
-        let quizWrittenRule = '';
-        if (includeQuiz && includeWritten) {
-            quizWrittenRule = `- Every content section MUST be followed by at least one quiz or written question — no content section should appear without a question after it. Mix quizzes and written questions throughout`;
-        } else if (includeQuiz) {
-            quizWrittenRule = `- Every content section MUST be followed by at least one quiz question — no content section should appear without a quiz after it. Do NOT include written response questions`;
-        } else if (includeWritten) {
-            quizWrittenRule = `- Every content section MUST be followed by at least one written response question — no content section should appear without a question after it. Do NOT include multiple choice quizzes`;
-        } else {
-            quizWrittenRule = `- Do NOT include any quiz or written response questions`;
-        }
-        if (includeQuiz || includeWritten) quizWrittenRule += '\n- Quiz and written questions must ONLY test knowledge explicitly taught in sections that appear BEFORE the question — never reference concepts from later sections or content not yet covered';
-        if (includeQuiz) quizWrittenRule += '\n- Each quiz section must contain a question_bank of exactly 3 different questions testing the same concept from different angles. All 3 questions must ONLY use information from preceding content sections. Each question must have exactly one correct answer and three plausible distractors that reflect realistic misunderstandings. Questions should test deeper understanding — apply concepts to new scenarios, ask "why" or "what would happen if", require combining ideas, or test common misconceptions';
-        if (!includeImages) quizWrittenRule += '\n- Do NOT include any image sections';
-        quizWrittenRule += '\n- Do NOT include any chart or diagram sections'; // charts/diagrams disabled
-        // if (!includeCharts) quizWrittenRule += '\n- Do NOT include any chart or diagram sections';
-        if (!includeVideo) quizWrittenRule += '\n- Do NOT include any video sections';
-        quizWrittenRule += '\n- Do NOT include any interactive sections'; // interactives disabled
-        // if (!includeInteractive) quizWrittenRule += '\n- Do NOT include any interactive sections';
-        // Build filtered section types and visual mix docs
-        let sectionTypesDoc = SECTION_TYPES_DOC;
-        let visualMixDoc = VISUAL_MIX_DOC;
-        if (!includeImages) {
-            sectionTypesDoc = sectionTypesDoc.replace(/^- image:.*$/m, '');
-            visualMixDoc = visualMixDoc.replace(/include at least 1 image/g, '');
-        }
-        // charts/diagrams disabled — strip from docs unconditionally
-        sectionTypesDoc = sectionTypesDoc.replace(/^- chart:.*$/m, '').replace(/^- diagram:.*$/m, '');
-        // if (!includeCharts) {
-        //     sectionTypesDoc = sectionTypesDoc.replace(/^- chart:.*$/m, '');
-        //     sectionTypesDoc = sectionTypesDoc.replace(/^- diagram:.*$/m, '');
-        //     visualMixDoc = visualMixDoc.replace(/Add charts when data exists\. /g, '');
-        //     visualMixDoc = visualMixDoc.replace(/Use diagrams for processes\. /g, '');
-        // }
-        if (!includeVideo) {
-            sectionTypesDoc = sectionTypesDoc.replace(/^- video:.*$/m, '');
-            visualMixDoc = visualMixDoc.replace(/include at least 1 image and 1 video/g, 'include at least 1 image');
-            visualMixDoc = visualMixDoc.replace(/and 1 video /g, '');
-        }
-        // interactives disabled — strip from docs unconditionally
-        sectionTypesDoc = sectionTypesDoc.replace(/^- interactive:.*$/m, '');
-        visualMixDoc = visualMixDoc.replace(/Use interactive only for technical hands-on concepts \(max 1\)\. /g, '');
-        // if (!includeInteractive) {
-        //     sectionTypesDoc = sectionTypesDoc.replace(/^- interactive:.*$/m, '');
-        //     visualMixDoc = visualMixDoc.replace(/Use interactive only for technical hands-on concepts \(max 1\)\. /g, '');
-        // }
-        sectionTypesDoc = sectionTypesDoc.replace(/\n{2,}/g, '\n').trim();
-        visualMixDoc = visualMixDoc.replace(/\s{2,}/g, ' ').trim();
-        // For PDFs: inject extracted text into system prompt
-        // For images: send directly to Grok via vision API (no text injection needed, but add instruction)
+        const sectionCount = LESSON_LENGTH_MAP['Long'];
+        const paragraphLength = SECTION_LENGTH_MAP['Long'];
         const imagePayload = attachmentType === 'image' ? { base64: attachmentBase64, mime: attachmentMime } : null;
         let attachmentInstruction = '';
         if (attachmentType === 'pdf' && attachmentContext) {
@@ -1492,393 +1302,37 @@ router.post('/generate_lesson', authenticateCheck, fileUpload.single('attachment
         } else if (attachmentType === 'image') {
             attachmentInstruction = `\n\nCRITICAL — ATTACHED IMAGE:\nThe user has attached an image as reference material. You MUST carefully analyze the image and use its content (text, diagrams, data, visuals) as the PRIMARY source for the lesson. The lesson should directly teach the material shown in the image — do not ignore it or generate generic content.`;
         }
-        // Pre-compute disabled types set (needed for both streaming and non-streaming paths)
-        const disabledTypes = new Set();
-        if (!includeImages) disabledTypes.add('image');
-        disabledTypes.add('chart'); disabledTypes.add('diagram'); // charts/diagrams disabled
-        // if (!includeCharts) { disabledTypes.add('chart'); disabledTypes.add('diagram'); }
-        if (!includeVideo) disabledTypes.add('video');
-        disabledTypes.add('interactive'); // interactives disabled
-        // if (!includeInteractive) disabledTypes.add('interactive');
-        const filterSections = (sections) => sections ? sections.filter(s => !disabledTypes.has(s.type)) : sections;
-        // Enforce max 1 of a given type across the whole lesson/course
-        const capSectionType = (lessonObj, type) => {
-            let found = false;
-            const cap = (sections) => {
-                if (!sections) return sections;
-                return sections.map(s => {
-                    if (s.type !== type) return s;
-                    if (!found) { found = true; return s; }
-                    return null;
-                }).filter(Boolean);
-            };
-            if (lessonObj.sections) lessonObj.sections = cap(lessonObj.sections);
-            if (lessonObj.parts) {
-                for (const key of Object.keys(lessonObj.parts)) {
-                    if (lessonObj.parts[key]?.sections) lessonObj.parts[key].sections = cap(lessonObj.parts[key].sections);
-                }
-            }
-            return lessonObj;
-        };
-        // const capInteractiveSections = (lessonObj) => capSectionType(lessonObj, 'interactive'); // interactives disabled
-        // const capDiagramSections = (lessonObj) => capSectionType(lessonObj, 'diagram'); // charts/diagrams disabled
-        // Move any interactive out of first position by swapping with the next non-interactive section
-        const fixFirstSection = (lessonObj) => {
-            const fix = (sections) => {
-                if (!Array.isArray(sections) || sections.length < 2) return sections;
-                if (sections[0].type !== 'interactive') return sections;
-                const swapIdx = sections.findIndex((s, i) => i > 0 && s.type !== 'interactive' && s.type !== 'takeaways');
-                if (swapIdx === -1) return sections;
-                const result = [...sections];
-                [result[0], result[swapIdx]] = [result[swapIdx], result[0]];
-                return result;
-            };
-            if (lessonObj.sections) lessonObj.sections = fix(lessonObj.sections);
-            if (lessonObj.parts) {
-                for (const key of Object.keys(lessonObj.parts)) {
-                    if (lessonObj.parts[key]?.sections) lessonObj.parts[key].sections = fix(lessonObj.parts[key].sections);
-                }
-            }
-            return lessonObj;
-        };
-        // Ensure takeaways is always the last section in every section array
-        const fixTakeawaysOrder = (lessonObj) => {
-            const fix = (sections) => {
-                if (!Array.isArray(sections)) return sections;
-                const takeaways = sections.filter(s => s.type === 'takeaways');
-                const rest = sections.filter(s => s.type !== 'takeaways');
-                return takeaways.length ? [...rest, ...takeaways] : rest;
-            };
-            if (lessonObj.sections) lessonObj.sections = fix(lessonObj.sections);
-            if (lessonObj.parts) {
-                for (const key of Object.keys(lessonObj.parts)) {
-                    if (lessonObj.parts[key]?.sections) lessonObj.parts[key].sections = fix(lessonObj.parts[key].sections);
-                }
-            }
-            return lessonObj;
-        };
-        let lesson;
-        let completion;
-        if (isCourse) {
-            log(`Course: ${partCount} parts, ${sectionCount} sections/part`);
-
-            const systemPrompt = `Generate educational JSON courses. The JSON response MUST include a top-level "concepts" array — this is mandatory, not optional. ${difficulty} difficulty. Body: ${paragraphLength}, plain text, no markdown except Wikipedia links. ${quizWrittenRule}
+        const systemPrompt = `Generate educational JSON lessons. The JSON response MUST include a top-level "concepts" array — this is mandatory, not optional. Advanced difficulty. Body: ${paragraphLength}, plain text, no markdown except Wikipedia links.
 ${CONCEPTS_RULE}
 Stay strictly within the practical domain of the topic — teach only what is directly relevant and useful to the learner for that subject. Do not introduce technical depth (physics, engineering, theory) unless the topic explicitly requires it. Match the content to the real-world context of the subject.
 ${LATEX_RULE}
 ${WIKIPEDIA_LINKS_RULE}
 ${NO_EMOJI_RULE}
-${WRITING_STYLE_DOC[tone] || WRITING_STYLE_DOC.Casual}
+${WRITING_STYLE_DOC['Formal']}
 ${STRUCTURE_RULES}
-${visualMixDoc}
-${sectionTypesDoc}
+${SECTION_TYPES_DOC}
 ${SOURCES_RULE}
-For image and video search_query fields: use 2-4 specific words that uniquely identify the subject. Include disambiguating context (e.g. "minesweeper video game" not just "minesweeper"). Avoid generic descriptive phrases.
-// Part 1 must NOT contain any diagram sections — diagrams may only appear in parts 2 onwards. (charts/diagrams disabled)
-You MUST follow the exact structure in the user message — do not add or remove parts.${attachmentInstruction}`;
-
-            // Build explicit part keys so the model knows exactly how many to generate
-            const partKeys = Array.from({ length: partCount }, (_, i) => `"${i + 1}":{"title":"...","sections":[<${sectionCount} sections: mix of content, visual (image/video where appropriate), quiz — LAST section MUST be takeaways>],"sources":[]}`).join(',');
-            const outlineKeys = Array.from({ length: partCount }, (_, i) => `{"part_number":${i + 1},"title":"..."}`).join(',');
-            const userPrompt = `Course: "${prompt}"
-{"title":"...","outline":[${outlineKeys}],"parts":{${partKeys}},"concepts":["specific concept 1","specific concept 2","..."]}`;
-            const courseTokenBudget = estimateTokenBudget(sectionCount, sectionLength, partCount);
-            const courseModel = 'grok-4-1-fast-non-reasoning';
-            log(`Calling Grok (streaming, ${courseTokenBudget} tokens)`);
-            const streamRef = await callGrokStreaming(systemPrompt, userPrompt, hasMembership, imagePayload, courseTokenBudget, courseModel);
-            const firstResult = await streamRef.firstPartPromise;
-            if (firstResult.type === 'partial') {
-                // ── Early response: return part 1 immediately ──
-                const { title, outline, part1 } = firstResult.data;
-                log(`Part 1 ready: "${title}"`);
-                // Resolve media for part 1 only
-                part1.sections = await resolveAllSections(part1.sections, title);
-                if (disabledTypes.size > 0) part1.sections = filterSections(part1.sections);
-                fixFirstSection({ parts: { "1": part1 } });
-                const partialLesson = {
-                    title,
-                    is_course: true,
-                    part_count: partCount,
-                    outline: outline || [],
-                    parts: { "1": part1 },
-                    final_test: null,
-                    _streaming: true,
-                    difficulty,
-                    section_length: paragraphLength,
-                    includeQuiz, includeWritten, includeImages, /* includeCharts, */ includeVideo, /* includeInteractive, */
-                    ...(hasMembership ? { audio_auto_generated: true } : {})
-                };
-                clearTimeout(timeout);
-                // Build HTML from part 1
-                const htmlParts = [`<h1>${title || 'Course'}</h1>`];
-                for (const section of (part1.sections || [])) {
-                    if (section.type === 'content') {
-                        htmlParts.push(`<h2>${section.title}</h2>`);
-                        for (const p of section.body.split('\n\n')) htmlParts.push(`<p>${p}</p>`);
-                    } else if (section.type === 'image' && section.url) {
-                        htmlParts.push(`<img src="${section.url}" alt="${section.alt || section.title || ''}" style="max-width:100%;height:auto;" />`);
-                    } else if (/* section.type === 'chart' || section.type === 'diagram' || section.type === 'interactive' || */ section.type === 'video') {
-                        htmlParts.push(`<p><strong>[${section.type}: ${section.title || 'Untitled'}]</strong></p>`);
-                    }
-                }
-                const finalHtml = htmlParts.join('\n');
-                const htmlFileName = GenerateFileName({ originalname: 'post.html' }, 'post');
-                let contentUrl;
-                const [, textBody] = await Promise.all([
-                    (async () => {
-                        if (process.env.NODE_ENV === 'production') {
-                            const s3Key = `posts/${htmlFileName}`;
-                            await UploadToS3(s3Key, Buffer.from(finalHtml), 'text/html');
-                            contentUrl = `https://${process.env.CLOUDFRONT_DOMAIN}/${s3Key}`;
-                        } else {
-                            const localPath = path.join(postsDir, htmlFileName);
-                            fs.writeFileSync(localPath, finalHtml);
-                            contentUrl = `/media/posts/${htmlFileName}`;
-                        }
-                    })(),
-                    contentAnalyser.extractTextBody(finalHtml)
-                ]);
-                const postId = v4();
-                const [,, feedRecord, channelRecord] = await Promise.all([
-                    Posts.create({
-                        post_id: postId,
-                        feed_id: effectiveFeedId,
-                        channel_id: effectiveChannelId,
-                        poster_id: null,
-                        title: title || 'Untitled Course',
-                        content: contentUrl,
-                        text_body: textBody,
-                        is_lesson: true,
-                        is_private: isPrivateLesson,
-                        lesson_content: partialLesson,
-                        rank_hotness: 0.1,
-                        boost_amount: 1.0
-                    }),
-                    Promise.all([
-                        Feeds.increment('post_count', { by: 1, where: { feed_id: effectiveFeedId } }),
-                        FeedChannels.increment('post_count', { by: 1, where: { channel_id: effectiveChannelId } }),
-                        viewerId !== effectiveFeedId ? Feeds.increment('post_count', { by: 1, where: { feed_id: viewerId } }) : null
-                    ]),
-                    Feeds.findByPk(effectiveFeedId, { attributes: ['feed_name', 'feed_photo', 'is_group'] }),
-                    FeedChannels.findByPk(effectiveChannelId, { attributes: ['channel_name'] })
-                ]);
-                log(`Response sent (part 1)`);
-                res.status(201).json({
-                    success: true,
-                    post_id: postId,
-                    title: title || 'Untitled Lesson',
-                    feed_id: effectiveFeedId,
-                    feed_name: feedRecord?.feed_name,
-                    feed_photo: feedRecord?.feed_photo || null,
-                    channel_id: effectiveChannelId,
-                    channel_name: channelRecord?.channel_name,
-                    is_subject: feedRecord?.is_group || false,
-                    is_private: isPrivateLesson
-                });
-                // Update graph node progress if from knowledge graph
-                if (graphNodeId) {
-                    await KnowledgeNodes.update({ post_id: postId, is_generating: false }, { where: { node_id: graphNodeId } });
-                    await UserNodeProgress.upsert({ progress_id: v4(), user_id: userId, node_id: graphNodeId, graph_id: graphId, status: 'in_progress' });
-                }
-                // ── Background: poll stream for each new part, resolve media, save to DB incrementally ──
-                const sessionData = { has_membership: req.session.has_membership, user_id: req.session.user_id };
-                (async () => {
-                    try {
-                        let lastProcessed = 1; // part 1 already sent
-                        // Poll the streaming text for parts 2, 3, ... as they're generated
-                        while (!streamRef.isDone() || tryExtractPart(streamRef.getText(), lastProcessed + 1)) {
-                            const nextPart = tryExtractPart(streamRef.getText(), lastProcessed + 1);
-                            if (nextPart) {
-                                lastProcessed++;
-                                log(`[bg] Part ${lastProcessed} detected in stream`);
-                                nextPart.sections = await resolveAllSections(nextPart.sections, title);
-                                if (disabledTypes.size > 0) nextPart.sections = filterSections(nextPart.sections);
-                                fixFirstSection({ parts: { [String(lastProcessed)]: nextPart } });
-                                // Read current content, merge new part, write back with new reference
-                                // (Sequelize won't detect in-place JSONB mutations — must use class-level update with fresh object)
-                                const cur = await Posts.findByPk(postId, { attributes: ['lesson_content'] });
-                                const updated = { ...cur.lesson_content, parts: { ...cur.lesson_content.parts, [String(lastProcessed)]: nextPart } };
-                                await Posts.update({ lesson_content: updated }, { where: { post_id: postId } });
-                                log(`[bg] Part ${lastProcessed} saved to DB`);
-                            } else {
-                                await new Promise(r => setTimeout(r, 500));
-                            }
-                        }
-                        // Stream complete — handle final_test + any missed parts
-                        const { parsed: fullParsed, usage } = await streamRef.completePromise;
-                        log(`[bg] Stream fully complete, finalizing...`);
-                        const cur = await Posts.findByPk(postId, { attributes: ['lesson_content'] });
-                        const content = { ...cur.lesson_content, parts: { ...cur.lesson_content.parts } };
-                        // Fill in any parts not yet processed (safety net)
-                        for (const key of Object.keys(fullParsed.parts || {}).sort((a, b) => Number(a) - Number(b))) {
-                            if (content.parts[key]) continue; // already saved
-                            fullParsed.parts[key].sections = await resolveAllSections(fullParsed.parts[key].sections, title);
-                            if (disabledTypes.size > 0) fullParsed.parts[key].sections = filterSections(fullParsed.parts[key].sections);
-                            fixFirstSection({ parts: { [key]: fullParsed.parts[key] } });
-                            content.parts[key] = fullParsed.parts[key];
-                        }
-                        content.outline = fullParsed.outline || content.outline;
-                        delete content._streaming;
-                        content._final_test_pending = true;
-                        // capInteractiveSections(content); // interactives disabled
-                        // capDiagramSections(content); // charts/diagrams disabled
-                        fixFirstSection(content);
-                        fixTakeawaysOrder(content);
-                        // const courseHasInteractive = Object.values(content.parts || {}).some(p =>
-                        //     (p?.sections || []).some(s => s.type === 'interactive')
-                        // );
-                        // if (courseHasInteractive) content._interactive_pending = true;
-                        // const courseHasDiagram = Object.values(content.parts || {}).some(p =>
-                        //     (p?.sections || []).some(s => s.type === 'diagram' && !s.html && !s.url)
-                        // );
-                        // if (courseHasDiagram) content._diagram_pending = true;
-                        await Posts.update({ lesson_content: content }, { where: { post_id: postId } });
-                        log(`[bg] Course complete`);
-                        // if (courseHasInteractive) {
-                        //     generateInteractiveSectionsBackground(postId, content.title || '');
-                        // }
-                        // if (courseHasDiagram) {
-                        //     generateDiagramSectionsBackground(postId, content.title || '');
-                        // }
-                        generateFinalTestBackground(postId, title, partCount, includeQuiz, includeWritten, difficulty, paragraphLength, tone, sessionData.has_membership);
-                        if (usage) {
-                            await trackUsage({ usage: { prompt_tokens: usage.prompt_tokens, completion_tokens: usage.completion_tokens } }, sessionData);
-                        }
-                        if (sessionData.has_membership) {
-                            generateLessonAudio(postId, content, content.title || '').catch(err =>
-                                console.error(`[lesson_audio_bg] Course audio failed for ${postId}:`, err.message)
-                            );
-                        }
-                        if (sessionData.has_membership) {
-                            generateLessonFlashcards(postId, content, content.title || '').catch(err =>
-                                console.error(`[lesson_flashcards_bg] Course flashcards failed for ${postId}:`, err.message)
-                            );
-                        }
-                        resolveSourcesBackground(postId, title, true);
-                        extractAndStoreConceptsBackground(postId, content, effectiveChannelId);
-                        linkLessonToGraphNode(postId, effectiveChannelId, matchedNodeId, title);
-                        // Populate widget bank for this lesson in the background
-                        getGenerateLessonWidgetBank().then(fn => fn(
-                            postId, content, effectiveFeedId, effectiveChannelId,
-                            feedRecord?.feed_name || '', channelRecord?.channel_name || '',
-                            feedRecord?.category || null
-                        )).catch(err => console.error('[widget_bank_bg] course:', err.message));
-                    } catch (err) {
-                        console.error('[generate_lesson:bg] Error:', err);
-                        try {
-                            const cur = await Posts.findByPk(postId, { attributes: ['lesson_content'] });
-                            if (cur?.lesson_content?._streaming) {
-                                const content = { ...cur.lesson_content };
-                                delete content._streaming;
-                                content._error = 'Failed to complete course generation';
-                                await Posts.update({ lesson_content: content }, { where: { post_id: postId } });
-                            }
-                        } catch {}
-                    }
-                })();
-                return; // Early return — response already sent
-            }
-            // Fallback: stream finished before first part extracted — use full response
-            log('Full response (no early extraction)');
-            lesson = firstResult.data.parsed;
-            completion = { usage: { prompt_tokens: firstResult.data.usage?.prompt_tokens || 0, completion_tokens: firstResult.data.usage?.completion_tokens || 0 } };
-            // Resolve all media sections (stream gave us raw JSON without resolution)
-            const title = lesson.title || '';
-            const resolvePromises = [];
-            if (lesson.sections) {
-                resolvePromises.push(resolveAllSections(lesson.sections, title).then(s => { lesson.sections = s; }));
-            }
-            if (lesson.parts) {
-                for (const key of Object.keys(lesson.parts)) {
-                    if (lesson.parts[key]?.sections) {
-                        resolvePromises.push(resolveAllSections(lesson.parts[key].sections, title).then(s => { lesson.parts[key].sections = s; }));
-                    }
-                }
-            }
-            if (lesson.final_test?.sections) {
-                resolvePromises.push(resolveAllSections(lesson.final_test.sections, title).then(s => { lesson.final_test.sections = s; }));
-            }
-            await Promise.all(resolvePromises);
-            lesson.is_course = true;
-            lesson.part_count = partCount;
-            lesson.difficulty = difficulty;
-            lesson.section_length = paragraphLength;
-            lesson.includeQuiz = includeQuiz;
-            lesson.includeWritten = includeWritten;
-            lesson.includeImages = includeImages;
-            // lesson.includeCharts = includeCharts;
-            lesson.includeVideo = includeVideo;
-            // lesson.includeInteractive = includeInteractive;
-            if (!lesson.final_test) lesson.final_test = null;
-            const generatedPartKeys = Object.keys(lesson.parts || {});
-            log(`Parsed: "${lesson.title}" (${generatedPartKeys.length} parts)`);
-        } else {
-            const lessonModel = 'grok-4-1-fast-non-reasoning';
-            log(`Flat lesson: ${sectionCount} sections`);
-            const systemPrompt = `Generate educational JSON lessons. The JSON response MUST include a top-level "concepts" array — this is mandatory, not optional. ${difficulty} difficulty. Body: ${paragraphLength}, plain text, no markdown except Wikipedia links. ${quizWrittenRule}
-${CONCEPTS_RULE}
-Stay strictly within the practical domain of the topic — teach only what is directly relevant and useful to the learner for that subject. Do not introduce technical depth (physics, engineering, theory) unless the topic explicitly requires it. Match the content to the real-world context of the subject.
-${LATEX_RULE}
-${WIKIPEDIA_LINKS_RULE}
-${NO_EMOJI_RULE}
-${WRITING_STYLE_DOC[tone] || WRITING_STYLE_DOC.Casual}
-${STRUCTURE_RULES}
-${visualMixDoc}
-${sectionTypesDoc}
-${SOURCES_RULE}
-For image and video search_query fields: use 2-4 specific words that uniquely identify the subject. Include disambiguating context (e.g. "minesweeper video game" not just "minesweeper"). Avoid generic descriptive phrases.
+For video search_query fields: use 2-4 specific words that uniquely identify the subject. Include disambiguating context (e.g. "minesweeper video game" not just "minesweeper"). Avoid generic descriptive phrases.
 further_learning: include 3-5 topics the learner could explore next to deepen or broaden their understanding. Each needs a short title and a 1-2 sentence description of what it covers and why it follows naturally from this lesson.${attachmentInstruction}`;
-
-            const userPrompt = `"${prompt}"
-{"title":"...","sections":[<${sectionCount} sections: mix of content, visual (image/video where appropriate), quiz — LAST section MUST be takeaways>],"sources":[],"further_learning":[{"title":"...","description":"..."}],"concepts":["specific concept 1","specific concept 2","..."]}`;
-
-            const lessonTokenBudget = estimateTokenBudget(sectionCount, sectionLength, 0);
-            log(`Calling Grok (${lessonTokenBudget} tokens)`);
-            ({ parsed: lesson, completion } = await callGrok(systemPrompt, userPrompt, hasMembership, imagePayload, lessonTokenBudget, lessonModel));
-            log(`Parsed: "${lesson.title}" (${lesson.sections?.length} sections, ${lesson.concepts?.length || 0} concepts)`);
-        }
+        const userPrompt = `"${prompt}"
+{"title":"...","sections":[<${sectionCount} sections: mix of content, video where appropriate, quiz — LAST section MUST be takeaways>],"sources":[],"further_learning":[{"title":"...","description":"..."}],"concepts":["specific concept 1","specific concept 2","..."]}`;
+        const tokenBudget = estimateTokenBudget(sectionCount, 'Long');
+        log(`Calling Grok (${tokenBudget} tokens)`);
+        const { parsed: lesson, completion } = await callGrok(systemPrompt, userPrompt, hasMembership, imagePayload, tokenBudget);
+        log(`Parsed: "${lesson.title}" (${lesson.sections?.length} sections, ${lesson.concepts?.length || 0} concepts)`);
         clearTimeout(timeout);
-        // Hard filter: remove any disabled section types that Grok may have generated anyway
-        if (disabledTypes.size > 0) {
-            if (lesson.sections) lesson.sections = filterSections(lesson.sections);
-            if (lesson.parts) {
-                for (const key of Object.keys(lesson.parts)) {
-                    if (lesson.parts[key]?.sections) lesson.parts[key].sections = filterSections(lesson.parts[key].sections);
-                }
-            }
-        }
-        // capInteractiveSections(lesson); // interactives disabled
-        // capDiagramSections(lesson); // charts/diagrams disabled
-        fixFirstSection(lesson);
-        fixTakeawaysOrder(lesson);
-        // Build an HTML summary from lesson content (part 1 for courses, all sections for lessons)
-        const sectionsForHtml = isCourse ? (lesson.parts?.["1"]?.sections || []) : (lesson.sections || []);
-        const htmlParts = [`<h1>${lesson.title || (isCourse ? 'Course' : 'Lesson')}</h1>`];
-        for (const section of sectionsForHtml) {
+        if (lesson.sections) lesson.sections = fixTakeawaysOrder(await resolveAllSections(lesson.sections, lesson.title || ''));
+        // Build HTML summary
+        const htmlParts = [`<h1>${lesson.title || 'Lesson'}</h1>`];
+        for (const section of (lesson.sections || [])) {
             if (section.type === 'content') {
                 htmlParts.push(`<h2>${section.title}</h2>`);
-                const paragraphs = section.body.split('\n\n');
-                for (const p of paragraphs) {
-                    htmlParts.push(`<p>${p}</p>`);
-                }
-            // } else if (section.type === 'chart') {
-            //     htmlParts.push(`<p><strong>[Chart: ${section.title || 'Untitled'}]</strong></p>`);
-            } else if (section.type === 'image') {
-                if (section.url) {
-                    htmlParts.push(`<img src="${section.url}" alt="${section.alt || section.title || ''}" style="max-width:100%;height:auto;" />`);
-                } else {
-                    htmlParts.push(`<p><strong>[Image: ${section.title || 'Untitled'}]</strong></p>`);
-                }
+                for (const p of section.body.split('\n\n')) htmlParts.push(`<p>${p}</p>`);
             } else if (section.type === 'video') {
                 htmlParts.push(`<p><strong>[Video: ${section.title || 'Untitled'}]</strong></p>`);
-            // } else if (section.type === 'diagram') {
-            //     htmlParts.push(`<p><strong>[Diagram: ${section.title || 'Untitled'}]</strong></p>`);
-            // } else if (section.type === 'interactive') {
-            //     htmlParts.push(`<p><strong>[Interactive: ${section.title || 'Untitled'}]</strong></p>`);
             }
         }
         const finalHtml = htmlParts.join('\n');
-        // Store HTML file + extract text in parallel
         const htmlFileName = GenerateFileName({ originalname: 'post.html' }, 'post');
         let contentUrl;
         const [, textBody] = await Promise.all([
@@ -1895,12 +1349,7 @@ further_learning: include 3-5 topics the learner could explore next to deepen or
             })(),
             contentAnalyser.extractTextBody(finalHtml)
         ]);
-        // Create post + fetch feed/channel names in parallel
         if (hasMembership) lesson.audio_auto_generated = true;
-        // const hasInteractive = (lesson.sections || []).some(s => s.type === 'interactive');
-        // if (hasInteractive) lesson._interactive_pending = true;
-        // const hasDiagram = (lesson.sections || []).some(s => s.type === 'diagram' && !s.html && !s.url);
-        // if (hasDiagram) lesson._diagram_pending = true;
         const postId = v4();
         const [,, feedRecord, channelRecord] = await Promise.all([
             Posts.create({
@@ -1908,7 +1357,7 @@ further_learning: include 3-5 topics the learner could explore next to deepen or
                 feed_id: effectiveFeedId,
                 channel_id: effectiveChannelId,
                 poster_id: null,
-                title: lesson.title || (isCourse ? 'Untitled Course' : 'Untitled Lesson'),
+                title: lesson.title || 'Untitled Lesson',
                 content: contentUrl,
                 text_body: textBody,
                 is_lesson: true,
@@ -1937,49 +1386,30 @@ further_learning: include 3-5 topics the learner could explore next to deepen or
             channel_name: channelRecord?.channel_name,
             is_subject: feedRecord?.is_group || false,
             is_private: isPrivateLesson,
-            title: lesson.title || (isCourse ? 'Untitled Course' : 'Untitled Lesson'),
+            title: lesson.title || 'Untitled Lesson',
             poster_id: null
         });
-        // Update graph node progress if from knowledge graph
         if (graphNodeId) {
             await KnowledgeNodes.update({ post_id: postId, is_generating: false }, { where: { node_id: graphNodeId } });
             await UserNodeProgress.upsert({ progress_id: v4(), user_id: userId, node_id: graphNodeId, graph_id: graphId, status: 'in_progress' });
         }
-        // if (hasInteractive) {
-        //     generateInteractiveSectionsBackground(postId, lesson.title || '');
-        // }
-        // if (hasDiagram) {
-        //     generateDiagramSectionsBackground(postId, lesson.title || '');
-        // }
         if (hasMembership) {
-            generateLessonAudio(postId, lesson, lesson.title || '').catch(err =>
-                console.error(`[lesson_audio_bg] Flat lesson audio failed for ${postId}:`, err.message)
-            );
-        }
-        if (hasMembership) {
-            generateLessonFlashcards(postId, lesson, lesson.title || '').catch(err =>
-                console.error(`[lesson_flashcards_bg] Flat lesson flashcards failed for ${postId}:`, err.message)
-            );
+            generateLessonAudio(postId, lesson, lesson.title || '').catch(() => {});
+            generateLessonFlashcards(postId, lesson, lesson.title || '').catch(() => {});
         }
         resolveSourcesBackground(postId, lesson.title || '', false);
         extractAndStoreConceptsBackground(postId, lesson, effectiveChannelId);
         linkLessonToGraphNode(postId, effectiveChannelId, matchedNodeId, lesson.title || '');
-        // Populate widget bank for this lesson in the background
         getGenerateLessonWidgetBank().then(fn => fn(
             postId, lesson, effectiveFeedId, effectiveChannelId,
             feedRecord?.feed_name || '', channelRecord?.channel_name || '',
             feedRecord?.category || null
-        )).catch(err => console.error('[widget_bank_bg] flat lesson:', err.message));
+        )).catch(() => {});
     } catch (error) {
         clearTimeout(timeout);
-        // Clear generating lock on graph node if applicable
-        if (graphNodeId) {
-            await KnowledgeNodes.update({ is_generating: false }, { where: { node_id: graphNodeId } }).catch(() => {});
-        }
+        if (graphNodeId) await KnowledgeNodes.update({ is_generating: false }, { where: { node_id: graphNodeId } }).catch(() => {});
         console.error(new Date().toISOString(), '/generate_lesson error:', error);
-        if (!res.headersSent) {
-            res.status(500).json({ success: false, error: error.message });
-        }
+        if (!res.headersSent) res.status(500).json({ success: false, error: error.message });
     }
 });
 
@@ -2176,213 +1606,6 @@ router.put('/update_lesson_content', authenticateCheck, async (req, res) => {
     }
 });
 
-router.post('/regenerate_lesson/:postId', authenticateCheck, standardLimiter, async (req, res) => {
-    try {
-        const { postId } = req.params;
-        const userId = req.session.user_id;
-        if (!userId) return res.status(401).json({ success: false, error: 'Not authenticated' });
-        const siteRole = await getSiteRole(userId);
-        if (!isSiteMod(siteRole)) return res.status(403).json({ success: false, error: 'Not authorized' });
-
-        const post = await Posts.findByPk(postId);
-        if (!post || !post.is_lesson) return res.status(404).json({ success: false, error: 'Lesson not found' });
-
-        const lc = post.lesson_content || {};
-        const title = post.title || '';
-        const feedId = post.feed_id;
-        const channelId = post.channel_id;
-        const hasMembership = req.session.has_membership || false;
-
-        // Extract stored settings with sensible defaults
-        const difficulty = lc.difficulty || 'Beginner';
-        const sectionLength = Object.keys(SECTION_LENGTH_MAP).find(k => SECTION_LENGTH_MAP[k] === lc.section_length) || 'Medium';
-        const paragraphLength = SECTION_LENGTH_MAP[sectionLength];
-        const isCourse = lc.is_course === true;
-        const partCount = isCourse ? (lc.part_count || 3) : 0;
-        const sectionCount = LESSON_LENGTH_MAP['Medium'];
-        const includeQuiz = lc.includeQuiz !== false;
-        const includeWritten = lc.includeWritten !== false;
-        const includeImages = lc.includeImages !== false;
-        const includeVideo = lc.includeVideo !== false;
-
-        // Clear all associated lesson data
-        await Promise.all([
-            CourseProgress.destroy({ where: { post_id: postId } }),
-            LessonConcepts.destroy({ where: { post_id: postId } }),
-            LessonConversations.destroy({ where: { post_id: postId } }),
-            LessonScores.destroy({ where: { post_id: postId } }),
-            LessonSections.destroy({ where: { post_id: postId } }),
-        ]);
-
-        // Reset lesson_content to streaming state so the frontend shows a spinner
-        await Posts.update({ lesson_content: { _streaming: true, title } }, { where: { post_id: postId } });
-
-        // Respond immediately — generation continues in background
-        res.json({ success: true });
-
-        (async () => {
-            const log = (...args) => console.log(`[regenerate_lesson:${postId}]`, ...args);
-            try {
-                // Build prompt rules (same logic as /generate_lesson)
-                let quizWrittenRule = '';
-                if (includeQuiz && includeWritten) {
-                    quizWrittenRule = `- Every content section MUST be followed by at least one quiz or written question — no content section should appear without a question after it. Mix quizzes and written questions throughout`;
-                } else if (includeQuiz) {
-                    quizWrittenRule = `- Every content section MUST be followed by at least one quiz question — no content section should appear without a quiz after it. Do NOT include written response questions`;
-                } else if (includeWritten) {
-                    quizWrittenRule = `- Every content section MUST be followed by at least one written response question — no content section should appear without a question after it. Do NOT include multiple choice quizzes`;
-                } else {
-                    quizWrittenRule = `- Do NOT include any quiz or written response questions`;
-                }
-                if (includeQuiz || includeWritten) quizWrittenRule += '\n- Quiz and written questions must ONLY test knowledge explicitly taught in sections that appear BEFORE the question';
-                if (includeQuiz) quizWrittenRule += '\n- Each quiz section must contain a question_bank of exactly 3 different questions testing the same concept from different angles';
-                if (!includeImages) quizWrittenRule += '\n- Do NOT include any image sections';
-                quizWrittenRule += '\n- Do NOT include any chart or diagram sections';
-                quizWrittenRule += '\n- Do NOT include any interactive sections';
-                if (!includeVideo) quizWrittenRule += '\n- Do NOT include any video sections';
-
-                let sectionTypesDoc = SECTION_TYPES_DOC;
-                let visualMixDoc = VISUAL_MIX_DOC;
-                if (!includeImages) sectionTypesDoc = sectionTypesDoc.replace(/^- image:.*$/m, '');
-                sectionTypesDoc = sectionTypesDoc.replace(/^- chart:.*$/m, '').replace(/^- diagram:.*$/m, '').replace(/^- interactive:.*$/m, '');
-                if (!includeVideo) sectionTypesDoc = sectionTypesDoc.replace(/^- video:.*$/m, '');
-                sectionTypesDoc = sectionTypesDoc.replace(/\n{2,}/g, '\n').trim();
-                visualMixDoc = visualMixDoc.replace(/\s{2,}/g, ' ').trim();
-
-                const disabledTypes = new Set(['chart', 'diagram', 'interactive']);
-                if (!includeImages) disabledTypes.add('image');
-                if (!includeVideo) disabledTypes.add('video');
-                const filterSections = (sections) => sections ? sections.filter(s => !disabledTypes.has(s.type)) : sections;
-                const fixTakeawaysOrder = (lessonObj) => {
-                    const fix = (sections) => {
-                        if (!Array.isArray(sections)) return sections;
-                        const takeaways = sections.filter(s => s.type === 'takeaways');
-                        const rest = sections.filter(s => s.type !== 'takeaways');
-                        return takeaways.length ? [...rest, ...takeaways] : rest;
-                    };
-                    if (lessonObj.sections) lessonObj.sections = fix(lessonObj.sections);
-                    if (lessonObj.parts) {
-                        for (const key of Object.keys(lessonObj.parts)) {
-                            if (lessonObj.parts[key]?.sections) lessonObj.parts[key].sections = fix(lessonObj.parts[key].sections);
-                        }
-                    }
-                    return lessonObj;
-                };
-
-                const tone = 'Casual';
-                const baseSystemPrompt = `${difficulty} difficulty. Body: ${paragraphLength}, plain text, no markdown except Wikipedia links. ${quizWrittenRule}
-${CONCEPTS_RULE}
-Stay strictly within the practical domain of the topic.
-${LATEX_RULE}
-${WIKIPEDIA_LINKS_RULE}
-${NO_EMOJI_RULE}
-${WRITING_STYLE_DOC[tone]}
-${STRUCTURE_RULES}
-${visualMixDoc}
-${sectionTypesDoc}
-${SOURCES_RULE}
-For image and video search_query fields: use 2-4 specific words that uniquely identify the subject.`;
-
-                let lesson;
-                let completion;
-                const lessonModel = 'grok-4-1-fast-non-reasoning';
-
-                if (isCourse) {
-                    log(`Course: ${partCount} parts, ${sectionCount} sections/part`);
-                    const systemPrompt = `Generate educational JSON courses. The JSON response MUST include a top-level "concepts" array — this is mandatory, not optional. ${baseSystemPrompt}
-You MUST follow the exact structure in the user message — do not add or remove parts.`;
-                    const partKeys = Array.from({ length: partCount }, (_, i) => `"${i + 1}":{"title":"...","sections":[<${sectionCount} sections: mix of content, visual (image/video where appropriate), quiz — LAST section MUST be takeaways>],"sources":[]}`).join(',');
-                    const outlineKeys = Array.from({ length: partCount }, (_, i) => `{"part_number":${i + 1},"title":"..."}`).join(',');
-                    const userPrompt = `Course: "${title}"
-{"title":"...","outline":[${outlineKeys}],"parts":{${partKeys}},"concepts":["specific concept 1","specific concept 2","..."]}`;
-                    const courseTokenBudget = estimateTokenBudget(sectionCount, sectionLength, partCount);
-                    log(`Calling Grok course (${courseTokenBudget} tokens)`);
-                    ({ parsed: lesson, completion } = await callGrok(systemPrompt, userPrompt, hasMembership, null, courseTokenBudget, lessonModel));
-                    // Resolve all parts
-                    const resolvePromises = [];
-                    if (lesson.parts) {
-                        for (const key of Object.keys(lesson.parts)) {
-                            if (lesson.parts[key]?.sections) {
-                                resolvePromises.push(resolveAllSections(lesson.parts[key].sections, title).then(s => {
-                                    lesson.parts[key].sections = filterSections(s);
-                                }));
-                            }
-                        }
-                    }
-                    await Promise.all(resolvePromises);
-                    lesson.is_course = true;
-                    lesson.part_count = partCount;
-                    lesson.difficulty = difficulty;
-                    lesson.section_length = paragraphLength;
-                    lesson.includeQuiz = includeQuiz;
-                    lesson.includeWritten = includeWritten;
-                    lesson.includeImages = includeImages;
-                    lesson.includeVideo = includeVideo;
-                    lesson._final_test_pending = true;
-                    fixTakeawaysOrder(lesson);
-                } else {
-                    log(`Flat lesson: ${sectionCount} sections`);
-                    const systemPrompt = `Generate educational JSON lessons. The JSON response MUST include a top-level "concepts" array — this is mandatory, not optional. ${baseSystemPrompt}
-further_learning: include 3-5 topics the learner could explore next to deepen or broaden their understanding. Each needs a short title and a 1-2 sentence description.`;
-                    const userPrompt = `"${title}"
-{"title":"...","sections":[<${sectionCount} sections: mix of content, visual (image/video where appropriate), quiz — LAST section MUST be takeaways>],"sources":[],"further_learning":[{"title":"...","description":"..."}],"concepts":["specific concept 1","specific concept 2","..."]}`;
-                    const lessonTokenBudget = estimateTokenBudget(sectionCount, sectionLength, 0);
-                    log(`Calling Grok flat (${lessonTokenBudget} tokens)`);
-                    ({ parsed: lesson, completion } = await callGrok(systemPrompt, userPrompt, hasMembership, null, lessonTokenBudget, lessonModel));
-                    if (lesson.sections) lesson.sections = filterSections(await resolveAllSections(lesson.sections, title));
-                    lesson.difficulty = difficulty;
-                    lesson.section_length = paragraphLength;
-                    lesson.includeQuiz = includeQuiz;
-                    lesson.includeWritten = includeWritten;
-                    lesson.includeImages = includeImages;
-                    lesson.includeVideo = includeVideo;
-                    if (hasMembership) lesson.audio_auto_generated = true;
-                    fixTakeawaysOrder(lesson);
-                }
-
-                log(`Parsed: "${lesson.title}"`);
-                await Posts.update(
-                    { title: lesson.title || title, lesson_content: lesson },
-                    { where: { post_id: postId } }
-                );
-
-                if (completion) await trackUsage(completion, req.session).catch(() => {});
-
-                const [feedRecord, channelRecord] = await Promise.all([
-                    Feeds.findByPk(feedId, { attributes: ['feed_name', 'feed_photo', 'category'] }),
-                    FeedChannels.findByPk(channelId, { attributes: ['channel_name'] }),
-                ]);
-                resolveSourcesBackground(postId, lesson.title || title, isCourse);
-                extractAndStoreConceptsBackground(postId, lesson, channelId);
-                if (hasMembership) {
-                    generateLessonAudio(postId, lesson, lesson.title || title).catch(err =>
-                        console.error(`[regenerate_lesson] audio failed for ${postId}:`, err.message)
-                    );
-                    generateLessonFlashcards(postId, lesson, lesson.title || title).catch(err =>
-                        console.error(`[regenerate_lesson] flashcards failed for ${postId}:`, err.message)
-                    );
-                }
-                getGenerateLessonWidgetBank().then(fn => fn(
-                    postId, lesson, feedId, channelId,
-                    feedRecord?.feed_name || '', channelRecord?.channel_name || '',
-                    feedRecord?.category || null
-                )).catch(err => console.error('[regenerate_lesson] widget_bank:', err.message));
-                if (isCourse) generateFinalTestBackground(postId, title, partCount, includeQuiz, includeWritten, difficulty, paragraphLength, tone, hasMembership);
-                log(`DONE`);
-            } catch (err) {
-                console.error(`[regenerate_lesson:${postId}] error:`, err);
-                await Posts.update(
-                    { lesson_content: { _error: 'Regeneration failed', title } },
-                    { where: { post_id: postId } }
-                ).catch(() => {});
-            }
-        })();
-    } catch (error) {
-        console.error('/regenerate_lesson error:', error);
-        if (!res.headersSent) res.status(500).json({ success: false, error: error.message });
-    }
-});
-
 router.post('/lesson_audio/:postId', authenticateCheck, standardLimiter, async (req, res) => {
     try {
         const { postId } = req.params;
@@ -2431,5 +1654,5 @@ router.post('/lesson_flashcards/:postId', authenticateCheck, standardLimiter, as
     }
 });
 
-export { SECTION_TYPES_DOC, VISUAL_MIX_DOC, STRUCTURE_RULES, CONCEPTS_RULE, sectionSchemaExamples, callGrok, fetchOpenverseImage, resolveAllSections, extractAndStoreConceptsBackground, generateLessonAudio, generateLessonFlashcards /*, generateInteractiveSectionsBackground, generateDiagramSectionsBackground */ };
+export { SECTION_TYPES_DOC, STRUCTURE_RULES, CONCEPTS_RULE, callGrok, fetchOpenverseImage, resolveAllSections, extractAndStoreConceptsBackground, generateLessonAudio, generateLessonFlashcards };
 export default router;
