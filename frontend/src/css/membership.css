@@ -1,75 +1,58 @@
 @import url('variables.css');
+
 .action-buttons {
     margin-bottom: var(--large-margin);
 }
 .cancel-button {
     width: 100%;
     background-color: var(--color-error);
-    color: var(--color-white);
     border: none;
-    padding: var(--medium-margin) var(--large-margin);
     border-radius: var(--medium-margin);
-    font-weight: 600;
-    font-size: var(--small-text);
+    color: var(--color-white);
     cursor: pointer;
-    transition: var(--transition-regular);
+    font-size: var(--small-text);
+    font-weight: 600;
+    padding: var(--medium-margin) var(--large-margin);
 }
 .cancel-button:disabled {
-    opacity: 0.5;
     cursor: not-allowed;
-}
-.cancel-button:hover:not(:disabled) {
-    background-color: #dc2626;
-    transform: translateY(calc(-1 * var(--small-margin)));
-}
-.cancel-button-modal {
-    background-color: #d1d5db;
-    color: #374151;
-}
-.cancel-button-modal:hover:not(:disabled) {
-    background-color: #9ca3af;
+    opacity: 0.5;
 }
 .cancel-notice {
     color: var(--color-accent-yellow);
     font-size: var(--small-text);
     font-weight: 500;
 }
-.confirm-button {
-    background-color: var(--color-error);
-    color: var(--color-white);
-}
-.confirm-button:hover:not(:disabled) {
-    background-color: #dc2626;
-}
 .crown-icon {
-    width: calc(2 * var(--xl-margin));
-    height: calc(2 * var(--xl-margin));
+    align-items: center;
     background-color: var(--medium);
     border-radius: 50%;
     display: flex;
-    align-items: center;
+    height: calc(2 * var(--xl-margin));
     justify-content: center;
     margin: 0 auto var(--large-margin);
+    width: calc(2 * var(--xl-margin));
 }
 .crown-icon svg {
-    width: var(--xl-margin);
+    color: var(--color-accent-yellow);
     height: var(--xl-margin);
-    color: var(--color-text-primary);
+    width: var(--xl-margin);
 }
 .error-toast {
     background-color: var(--color-error);
     color: var(--color-white);
 }
-.error-toast, .success-toast {
-    position: fixed;
-    bottom: var(--large-margin);
-    left: 50%;
-    transform: translateX(-50%);
-    padding: var(--medium-margin) var(--large-margin);
+.error-toast,
+.success-toast {
     border-radius: var(--medium-margin);
+    bottom: var(--large-margin);
     box-shadow: var(--shadow-xl);
-    z-index: 1000;
     font-weight: 500;
+    left: 50%;
+    padding: var(--medium-margin) var(--large-margin);
+    position: fixed;
+    transform: translateX(-50%);
+    z-index: 1000;
 }
 .expiry-text {
     color: var(--light);
@@ -81,114 +64,113 @@
     border: 1px solid var(--medium);
     border-radius: var(--medium-margin);
     padding: var(--large-margin);
-    transition: var(--transition-regular);
-}
-.feature-card:hover {
-    transform: translateY(calc(-1 * var(--small-margin)));
 }
 .feature-content {
-    display: flex;
     align-items: center;
+    display: flex;
     gap: var(--medium-margin);
 }
 .feature-icon {
-    width: var(--large-margin);
-    height: var(--large-margin);
-    color: var(--light);
+    color: var(--color-accent-green);
     flex-shrink: 0;
+    height: var(--large-margin);
+    width: var(--large-margin);
 }
 .feature-text {
-    font-weight: 500;
     color: var(--color-text-primary);
+    font-weight: 500;
     margin: 0;
 }
 .features-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(clamp(200px, 20vw, 300px), calc((100% - 2 * var(--large-margin)) / 3)));
     gap: var(--large-margin);
+    grid-template-columns: repeat(auto-fit, minmax(clamp(200px, 20vw, 300px), calc((100% - 2 * var(--large-margin)) / 3)));
     margin-bottom: var(--large-margin);
     margin-left: auto;
     margin-right: auto;
 }
 .header-section {
-    text-align: center;
     margin-bottom: var(--large-margin);
     margin-left: auto;
     margin-right: auto;
+    text-align: center;
 }
 .main-subtitle {
-    font-size: var(--medium-text);
     color: var(--light);
+    font-size: var(--medium-text);
     line-height: 1.6;
 }
 .main-title {
+    color: var(--color-text-primary);
     font-size: var(--xl-text);
     font-weight: 700;
     margin-bottom: var(--medium-margin);
-    background: var(--color-accent-purple);
-    -webkit-background-clip: text;
-    -webkit-text-fill-color: transparent;
-    background-clip: text;
+}
+.member-feature-check {
+    color: var(--color-accent-green);
+    flex-shrink: 0;
+    height: var(--large-margin);
+    width: var(--large-margin);
+}
+.member-feature-row {
+    align-items: center;
+    color: var(--lightest);
+    display: flex;
+    font-size: var(--small-text);
+    gap: var(--medium-margin);
+    padding: var(--small-margin) 0;
+}
+.member-features-list {
+    border-top: 1px solid var(--medium);
+    margin-bottom: var(--large-margin);
+    padding-top: var(--large-margin);
+    text-align: left;
 }
 .membership-card {
-    margin: 0 auto;
     background-color: var(--dark);
     border: 1px solid var(--medium);
     border-radius: var(--large-margin);
+    box-shadow: var(--shadow-xl);
+    margin: 0 auto;
+    max-width: 560px;
     padding: var(--large-margin);
     text-align: center;
-    box-shadow: var(--shadow-xl);
 }
 .membership-container {
-    margin: var(--large-margin);
-    margin-top: var(--xl-margin);
     background-color: var(--darkest);
     color: var(--lightest);
     height: 100%;
+    margin: var(--large-margin);
+    margin-top: var(--xl-margin);
     width: 100%;
 }
 .monthly-button {
-    background: var(--color-accent-purple);
-    color: var(--color-white);
-}
-.monthly-button:hover:not(:disabled) {
-    background: var(--color-accent-purple);
-    transform: translateY(calc(-1 * var(--small-margin)));
-    box-shadow: var(--shadow-lg);
-}
-.monthly-plan.selected {
-    border-color: var(--color-accent-purple);
+    background-color: var(--medium);
+    color: var(--lightest);
 }
 .plan-button {
-    width: 100%;
-    padding: var(--medium-margin) var(--large-margin);
-    border-radius: var(--medium-margin);
-    font-weight: 700;
-    font-size: var(--small-text);
-    cursor: pointer;
-    transition: all 0.3s ease;
     border: none;
+    border-radius: var(--medium-margin);
+    cursor: pointer;
+    font-size: var(--small-text);
+    font-weight: 700;
+    padding: var(--medium-margin) var(--large-margin);
+    width: 100%;
 }
 .plan-button:disabled {
-    opacity: 0.5;
     cursor: not-allowed;
-    transform: none;
+    opacity: 0.5;
 }
 .plan-card {
     background-color: var(--dark);
     border: 2px solid var(--medium);
     border-radius: var(--large-margin);
+    box-shadow: var(--shadow-lg);
     padding: var(--large-margin);
     position: relative;
-    transition: all 0.3s ease;
-    box-shadow: var(--shadow-lg);
-}
-.plan-card:hover {
-    transform: translateY(calc(-1 * var(--small-margin)));
-    box-shadow: var(--shadow-xl);
 }
 .plan-card.selected {
-    border-color: var(--color-accent-purple);
+    border-color: var(--color-accent-green);
 }
 .plan-content {
     text-align: center;
@@ -201,164 +183,111 @@
     margin-bottom: var(--large-margin);
 }
 .plan-title {
+    color: var(--color-text-primary);
     font-size: var(--large-text);
     font-weight: 700;
     margin-bottom: var(--medium-margin);
-    color: var(--color-text-primary);
 }
 .plans-container {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(clamp(200px, 20vw, 300px), 1fr));
     gap: var(--large-margin);
+    grid-template-columns: repeat(auto-fit, minmax(clamp(200px, 20vw, 300px), 1fr));
     margin: 0 auto var(--large-margin);
 }
 .price-amount {
+    color: var(--color-text-primary);
     font-size: var(--xl-text);
     font-weight: 700;
-    color: var(--color-text-primary);
 }
 .price-period {
-    font-size: var(--text24);
     color: var(--light);
+    font-size: var(--small-text);
 }
 .save-badge {
-    position: absolute;
-    top: calc(-1 * (var(--medium-margin) + var(--small-margin)));
-    left: 50%;
-    transform: translateX(-50%);
-    background-color: var(--color-accent-yellow);
-    color: var(--color-accent-purple);
-    padding: var(--small-margin) var(--medium-margin);
+    background-color: var(--color-accent-green);
     border-radius: var(--large-margin);
+    color: var(--color-white);
     font-size: var(--small-text);
     font-weight: 700;
+    left: 50%;
+    padding: var(--small-margin) var(--medium-margin);
+    position: absolute;
+    top: calc(-1 * (var(--medium-margin) + var(--small-margin)));
+    transform: translateX(-50%);
 }
 .status-card {
     background-color: var(--medium);
     border-radius: var(--medium-margin);
-    padding: var(--large-margin);
     margin-bottom: var(--large-margin);
+    padding: var(--large-margin);
 }
 .status-text {
-    font-weight: 500;
     color: var(--color-text-primary);
+    font-weight: 500;
     margin-bottom: var(--medium-margin);
 }
 .success-message {
-    padding: var(--medium-margin) var(--large-margin);
-    border-radius: var(--medium-margin);
-    margin-top: var(--medium-margin);
-    font-weight: 500;
-    background-color: rgba(16, 185, 129, 0.1);
+    background-color: var(--color-accent-green-a12);
     border: 1px solid var(--color-success);
+    border-radius: var(--medium-margin);
     color: var(--color-success);
+    font-weight: 500;
+    margin-top: var(--medium-margin);
+    padding: var(--medium-margin) var(--large-margin);
 }
 .success-toast {
     background-color: var(--color-success);
     color: var(--color-white);
 }
 .trust-icon {
-    width: var(--large-margin);
+    color: var(--color-accent-green);
     height: var(--large-margin);
-}
-.trust-icon:nth-child(1) {
-    color: var(--color-success);
-}
-.trust-icon:nth-child(2) {
-    color: var(--color-accent-blue);
-}
-.trust-icon:nth-child(3) {
-    color: var(--color-accent-purple);
-}
-.trust-icon.w-6 {
-    color: var(--color-success);
+    width: var(--large-margin);
 }
 .trust-indicators {
-    display: flex;
-    justify-content: center;
     align-items: center;
-    gap: var(--large-margin);
-    margin-bottom: var(--large-margin);
+    display: flex;
     flex-wrap: wrap;
+    gap: var(--large-margin);
+    justify-content: center;
+    margin-bottom: var(--large-margin);
 }
 .trust-item {
-    display: flex;
     align-items: center;
-    gap: var(--medium-margin);
-    color: var(--color-text-primary);
-}
-.welcome-subtitle {
-    font-size: var(--medium-text);
     color: var(--light);
-    margin-bottom: var(--large-margin);
+    display: flex;
+    font-size: var(--small-text);
+    gap: var(--medium-margin);
 }
 .welcome-title {
+    color: var(--color-text-primary);
     font-size: var(--large-text);
     font-weight: 700;
-    margin-bottom: var(--medium-margin);
-    color: var(--color-text-primary);
+    margin-bottom: var(--large-margin);
 }
 .yearly-button {
-    background-color: var(--color-white);
-    color: var(--color-accent-purple);
-}
-.yearly-button:hover:not(:disabled) {
-    background-color: #f3f4f6;
-    transform: translateY(calc(-1 * var(--small-margin)));
-    box-shadow: var(--shadow-lg);
+    background-color: var(--color-accent-green);
+    color: var(--color-white);
 }
 .yearly-plan {
-    background: var(--color-accent-purple);
-    border-color: transparent;
-}
-.yearly-plan .plan-description {
-    color: rgba(255, 255, 255, 0.8);
-}
-.yearly-plan .plan-title {
-    color: var(--color-white);
-}
-.yearly-plan .price-amount {
-    color: var(--color-white);
-}
-.yearly-plan .price-period {
-    color: rgba(255, 255, 255, 0.8);
+    border-color: var(--color-accent-green-a30);
 }
 .yearly-plan.selected {
-    border-color: var(--color-accent-yellow);
+    border-color: var(--color-accent-green);
 }
+
 @media (max-width: 768px) {
     .features-grid {
         grid-template-columns: 1fr;
     }
-    .main-subtitle {
-        font-size: var(--medium-text);
-    }
-    .main-title {
-        font-size: var(--large-text);
-    }
     .membership-container {
-        padding: var(--medium-margin);
+        margin: var(--medium-margin);
     }
     .plans-container {
         grid-template-columns: 1fr;
-        gap: var(--large-margin);
     }
     .trust-indicators {
         flex-direction: column;
         gap: var(--medium-margin);
-    }
-    .welcome-title {
-        font-size: var(--large-text);
-    }
-}
-@media (max-width: 480px) {
-    .main-title {
-        font-size: var(--large-text);
-    }
-    .plan-card {
-        padding: var(--large-margin);
-    }
-    .price-amount {
-        font-size: var(--large-text);
     }
 }

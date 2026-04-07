@@ -2,27 +2,38 @@ import api from '../../../api';
 import { AuthContext } from '../../../components/authContext';
 import ConfirmModal from '../../../components/modals/confirmModal';
 import { useContext, useEffect, useState } from 'react';
-import { ArrowUp, Check, Crown, Ellipsis, ListFilter, Shield, Star, Zap } from 'lucide-react';
+import { Check, Crown, Headphones, ImagePlus, Languages, Layers, MessageSquare, Palette, Paperclip, Video } from 'lucide-react';
 import { useOutletContext } from 'react-router-dom';
+import '../../../css/membership.css';
+
+const FEATURES = [
+    { icon: <MessageSquare className="feature-icon" />, text: 'Chat with the lesson to resolve misunderstandings' },
+    { icon: <ImagePlus className="feature-icon" />, text: 'Upload images of your working to lessons' },
+    { icon: <Headphones className="feature-icon" />, text: 'Audio narration for every lesson' },
+    { icon: <Layers className="feature-icon" />, text: 'Flashcard decks for every lesson' },
+    { icon: <Languages className="feature-icon" />, text: 'Conversations for language learning' },
+    { icon: <Paperclip className="feature-icon" />, text: 'Attach extra materials when creating lessons and subjects' },
+    { icon: <Palette className="feature-icon" />, text: 'Custom colour themes' },
+    { icon: <Video className="feature-icon" />, text: 'Upload videos to lessons' },
+];
 
 const MembershipSettings = () => {
     const [errorMessage, setErrorMessage] = useState('');
-    const [successMessage, setSuccessMessage] = useState('');
     const [loading, setLoading] = useState(false);
     const [selectedPlan, setSelectedPlan] = useState('monthly');
     const [showConfirm, setShowConfirm] = useState(false);
     const [subscriptionStatus, setSubscriptionStatus] = useState(null);
+    const [successMessage, setSuccessMessage] = useState('');
     const { isAuthenticated } = useContext(AuthContext);
     const { user } = useOutletContext();
 
     useEffect(() => {
-        if (user?.has_membership) {
-            fetchSubscriptionStatus();
-        }
-        const urlParams = new URLSearchParams(window.location.search);
-        if (urlParams.get('success') === 'true') {
+        document.title = 'Membership';
+        if (user?.has_membership) fetchSubscriptionStatus();
+        const params = new URLSearchParams(window.location.search);
+        if (params.get('success') === 'true') {
             setSuccessMessage('Payment successful! Your membership is now active.');
-        } else if (urlParams.get('canceled') === 'true') {
+        } else if (params.get('canceled') === 'true') {
             setErrorMessage('Payment was cancelled. You can try again anytime.');
         }
     }, [user]);
@@ -30,14 +41,10 @@ const MembershipSettings = () => {
     const fetchSubscriptionStatus = async () => {
         if (!isAuthenticated) return;
         try {
-            const response = await api.get('/subscription_status', {
-                headers: {
-                    'Authorization': `Bearer ${localStorage.getItem('token')}`
-                }
-            });
+            const response = await api.get('/subscription_status');
             setSubscriptionStatus(response.data);
-        } catch (error) {
-            setErrorMessage(error.response?.data?.message || 'Error fetching subscription status');
+        } catch (err) {
+            setErrorMessage(err.response?.data?.message || 'Error fetching subscription status');
         }
     };
 
@@ -47,71 +54,42 @@ const MembershipSettings = () => {
         setErrorMessage('');
         setSuccessMessage('');
         try {
-            const response = await api.post('/create_checkout_session', {
-                planType,
-                userId: user?.user_id
-            }, {
-                headers: {
-                    'Authorization': `Bearer ${localStorage.getItem('token')}`
-                }
-            });
+            const response = await api.post('/create_checkout_session', { planType, userId: user?.user_id });
             if (response.data.url) {
                 window.location.href = response.data.url;
             } else {
                 setErrorMessage(response.data?.error || 'Failed to initiate payment. Please try again.');
             }
-        } catch (error) {
-            if (error.response) {
-                setErrorMessage(error.response?.data?.error || 'Failed to initiate payment. Please try again.');
-            } else if (error.request) {
+        } catch (err) {
+            if (err.request && !err.response) {
                 setErrorMessage('Network error. Please check your connection and try again.');
             } else {
-                setErrorMessage('An unexpected error occurred. Please try again.');
+                setErrorMessage(err.response?.data?.error || 'Failed to initiate payment. Please try again.');
             }
         } finally {
             setLoading(false);
         }
     };
 
-    const handleCancelMembership = () => {
+    const proceedCancel = async () => {
         if (!isAuthenticated) return;
-        setShowConfirm(true);
-    };
-
-    const proceedCancel = async () => {      
-        if (!isAuthenticated) return;      
         setShowConfirm(false);
         setLoading(true);
         setErrorMessage('');
         try {
-            const response = await api.post('/cancel_subscription', {}, {
-                headers: {
-                    'Authorization': `Bearer ${localStorage.getItem('token')}`
-                }
-            });
+            const response = await api.post('/cancel_subscription', {});
             setSuccessMessage(response.data?.message || 'Subscription cancelled successfully.');
-            fetchSubscriptionStatus(); 
-        } catch (error) {
-            if (error.response) {
-                setErrorMessage(error.response?.data?.error || 'Failed to cancel membership. Please contact support.');
-            } else if (error.request) {
+            fetchSubscriptionStatus();
+        } catch (err) {
+            if (err.request && !err.response) {
                 setErrorMessage('Network error. Please try again.');
             } else {
-                setErrorMessage('An unexpected error occurred. Please try again.');
+                setErrorMessage(err.response?.data?.error || 'Failed to cancel membership. Please contact support.');
             }
         } finally {
             setLoading(false);
         }
     };
-
-    const features = [
-        { icon: <Zap className="feature-icon" />, text: "Highest quality post generation" },
-        { icon: <ArrowUp className="feature-icon" />, text: "Your posts are automatically boosted" },
-        { icon: <Check className="feature-icon" />, text: "Improved customisation" },
-        { icon: <ListFilter className="feature-icon" />, text: "Create longer posts" },
-        { icon: <Shield className="feature-icon" />, text: "Higher use limits" },
-        { text: "And more..." },
-    ];
 
     if (user?.has_membership) {
         return (
@@ -120,72 +98,59 @@ const MembershipSettings = () => {
                     <div className="crown-icon">
                         <Crown />
                     </div>
-                    <h1 className="welcome-title">Welcome {user?.username}!</h1>
-                    {/*<p className="welcome-subtitle">Thank you for supporting Aether Social</p>*/}
-                    <p className="welcome-subtitle">Free membership for first 1000 users</p>
+                    <h1 className="welcome-title">You have membership</h1>
                     <div className="status-card">
-                        <p className="status-text">
-                            Your membership is active and all premium features are unlocked
-                        </p>
+                        <p className="status-text">All premium features are unlocked</p>
                         {subscriptionStatus?.expires_at && (
                             <p className="expiry-text">
-                                Expires: {new Date(subscriptionStatus?.expires_at).toLocaleDateString()}
+                                Expires: {new Date(subscriptionStatus.expires_at).toLocaleDateString()}
                             </p>
                         )}
                         {subscriptionStatus?.subscription?.cancel_at_period_end && (
-                            <p className="cancel-notice">
-                                Your subscription will cancel at the end of the billing period
-                            </p>
+                            <p className="cancel-notice">Your subscription will cancel at the end of the billing period</p>
                         )}
+                    </div>
+                    <div className="member-features-list">
+                        {FEATURES.map((f, i) => (
+                            <div key={i} className="member-feature-row">
+                                <Check className="member-feature-check" />
+                                <span>{f.text}</span>
+                            </div>
+                        ))}
                     </div>
                     <div className="action-buttons">
                         {!subscriptionStatus?.subscription?.cancel_at_period_end && (
-                            <button 
-                                onClick={handleCancelMembership}
-                                disabled={loading}
-                                className="cancel-button"
-                            >
+                            <button onClick={() => setShowConfirm(true)} disabled={loading} className="cancel-button">
                                 {loading ? 'Processing...' : 'Cancel Membership'}
                             </button>
                         )}
                     </div>
-                    {errorMessage && (
-                        <div className="error-message">
-                            {errorMessage}
-                        </div>
-                    )}
-                    {successMessage && (
-                        <div className="success-message">
-                            {successMessage}
-                        </div>
-                    )}
+                    {errorMessage && <div className="error-message">{errorMessage}</div>}
+                    {successMessage && <div className="success-message">{successMessage}</div>}
                 </div>
                 <ConfirmModal
                     isOpen={showConfirm}
                     onConfirm={proceedCancel}
                     onCancel={() => setShowConfirm(false)}
                     title="Cancel Membership?"
-                    message="Are you sure you want to cancel your membership?"
+                    message="Are you sure you want to cancel your membership? You will lose access to all premium features."
                 />
             </div>
         );
     }
 
-    document.title = "Membership Settings";
     return (
         <div className="membership-container">
             <div className="header-section">
-                <p className="main-title">Get Membership</p>
-                <p className="main-subtitle">
-                    Help support Aether Social
-                </p>
+                <p className="main-title">Thoughtfeed Membership</p>
+                <p className="main-subtitle">Unlock the full learning experience</p>
             </div>
             <div className="features-grid">
-                {features.map((feature, index) => (
-                    <div key={index} className="feature-card">
+                {FEATURES.map((feature, i) => (
+                    <div key={i} className="feature-card">
                         <div className="feature-content">
-                            {feature?.icon}
-                            <p className="feature-text">{feature?.text}</p>
+                            {feature.icon}
+                            <p className="feature-text">{feature.text}</p>
                         </div>
                     </div>
                 ))}
@@ -198,16 +163,13 @@ const MembershipSettings = () => {
                             <span className="price-amount">£9</span>
                             <span className="price-period">/month</span>
                         </div>
-                        <p className="plan-description">Perfect for getting started</p>
+                        <p className="plan-description">Full access, cancel anytime</p>
                         <button
-                            onClick={() => {
-                                setSelectedPlan('monthly');
-                                handleSubscribe('monthly');
-                            }}
+                            onClick={() => { setSelectedPlan('monthly'); handleSubscribe('monthly'); }}
                             disabled={loading}
                             className="plan-button monthly-button"
                         >
-                            {loading && selectedPlan === 'monthly' ? 'Processing...' : 'Start Monthly Plan'}
+                            {loading && selectedPlan === 'monthly' ? 'Processing...' : 'Get Monthly'}
                         </button>
                     </div>
                 </div>
@@ -219,40 +181,29 @@ const MembershipSettings = () => {
                             <span className="price-amount">£90</span>
                             <span className="price-period">/year</span>
                         </div>
-                        <p className="plan-description">Best value for committed users</p>
+                        <p className="plan-description">Best value</p>
                         <button
-                            onClick={() => {
-                                setSelectedPlan('yearly');
-                                handleSubscribe('yearly');
-                            }}
+                            onClick={() => { setSelectedPlan('yearly'); handleSubscribe('yearly'); }}
                             disabled={loading}
                             className="plan-button yearly-button"
                         >
-                            {loading && selectedPlan === 'yearly' ? 'Processing...' : 'Start Yearly Plan'}
+                            {loading && selectedPlan === 'yearly' ? 'Processing...' : 'Get Yearly'}
                         </button>
                     </div>
                 </div>
             </div>
             <div className="trust-indicators">
                 <div className="trust-item">
-                    <Zap className="trust-icon" />
-                    <span>Powered by Stripe</span>
+                    <Check className="trust-icon" />
+                    <span>Secure payment via Stripe</span>
                 </div>
                 <div className="trust-item">
                     <Check className="trust-icon" />
-                    <span>Cancel Anytime</span>
+                    <span>Cancel anytime</span>
                 </div>
             </div>
-            {errorMessage && (
-                <div className="error-toast">
-                    {errorMessage}
-                </div>
-            )}
-            {successMessage && (
-                <div className="success-toast">
-                    {successMessage}
-                </div>
-            )}
+            {errorMessage && <div className="error-toast">{errorMessage}</div>}
+            {successMessage && <div className="success-toast">{successMessage}</div>}
         </div>
     );
 };

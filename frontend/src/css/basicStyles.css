@@ -69,6 +69,7 @@ input, textarea, select {
   top: auto;
 }
 .error-message {
+    color: var(--color-error);
     height: var(--small-text);
     margin: var(--small-margin);
 }
