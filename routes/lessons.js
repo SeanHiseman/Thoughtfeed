@@ -1583,7 +1583,7 @@ You MUST follow the exact structure in the user message — do not add or remove
             const userPrompt = `Course: "${prompt}"
 {"title":"...","outline":[${outlineKeys}],"parts":{${partKeys}},"concepts":["specific concept 1","specific concept 2","..."]}`;
             const courseTokenBudget = estimateTokenBudget(sectionCount, sectionLength, partCount);
-            const courseModel = 'grok-4-1-fast-reasoning';
+            const courseModel = 'grok-4-1-fast-non-reasoning';
             log(`Calling Grok (streaming, ${courseTokenBudget} tokens)`);
             const streamRef = await callGrokStreaming(systemPrompt, userPrompt, hasMembership, imagePayload, courseTokenBudget, courseModel);
             const firstResult = await streamRef.firstPartPromise;

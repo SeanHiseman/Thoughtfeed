@@ -6,7 +6,7 @@
 // - interactive: {"type":"interactive","title":"...","description":"Precise build spec — state exactly: (1) what is visible on load with concrete initial values/data, (2) what the user can interact with and how it changes the display, (3) any formulas or algorithms to implement accurately","html":null} — max 1 per lesson/part, only for technical/quantitative topics where hands-on exploration adds real value
 const SECTION_TYPES_DOC = `Section types (JSON schemas):
 - content: {"type":"content","title":"...","body":"...","concepts":["concept name"]} — "concepts" must list 1-2 specific concepts from the lesson's concepts array that this section teaches. Every content section MUST have at least one concept
-- quiz: {"type":"quiz","question_bank":[{"question":"...","options":["option text 1","option text 2","option text 3","option text 4"],"correct":0,"explanation":"...","concepts":["concept name"]},{"question":"...","options":["...","...","...","..."],"correct":0,"explanation":"...","concepts":["concept name"]},{"question":"...","options":["...","...","...","..."],"correct":0,"explanation":"...","concepts":["concept name"]},{"question":"...","options":["...","...","...","..."],"correct":0,"explanation":"...","concepts":["concept name"]},{"question":"...","options":["...","...","...","..."],"correct":0,"explanation":"...","concepts":["concept name"]},{"question":"...","options":["...","...","...","..."],"correct":0,"explanation":"...","concepts":["concept name"]}]} — question_bank MUST contain exactly 6 different questions testing the same concept from different angles. Each question must have 4 options without letter prefixes (no "A.", "B." etc.), correct is the 0-based index. "concepts" must list 1-2 specific concepts from the lesson's concepts array that this question tests
+- quiz: {"type":"quiz","question_bank":[{"question":"...","options":["option text 1","option text 2","option text 3","option text 4"],"correct":0,"explanation":"...","concepts":["concept name"]},{"question":"...","options":["...","...","...","..."],"correct":0,"explanation":"...","concepts":["concept name"]},{"question":"...","options":["...","...","...","..."],"correct":0,"explanation":"...","concepts":["concept name"]},{"question":"...","options":["...","...","...","..."],"correct":0,"explanation":"...","concepts":["concept name"]}]} — question_bank MUST contain exactly 4 different questions testing the same concept from different angles. Each question must have 4 options without letter prefixes (no "A.", "B." etc.), correct is the 0-based index. "concepts" must list 1-2 specific concepts from the lesson's concepts array that this question tests
 - written: {"type":"written","question":"...","expected_answer":"...","concepts":["concept name"]} — focused, 1-3 sentence answers. "concepts" must list 1-2 specific concepts from the lesson's concepts array that this question tests
 - image: {"type":"image","title":"...","search_query":"2-4 word search term","source_hint":"wikimedia|nasa|met","alt":"...","caption":"1-2 sentence description of what this image shows and why it is relevant to the lesson","url":null} — source_hint: "nasa" for space/astronomy/Earth-observation imagery, "met" for fine art/antiquities/historical artefacts, "wikimedia" for everything else; search_query must be 2-4 words using the most identifying nouns for the subject. ONLY use image sections when a specific, well-known photograph/artwork/map exists for the exact subject — NOT for broad topics
 - video: {"type":"video","search_query":"YouTube search phrase","title":"...","alt":"...","videoId":null}
@@ -27,11 +27,11 @@ const NO_EMOJI_RULE = `Never use emojis anywhere — not in titles, body text, l
 
 const LATEX_RULE = `Only use LaTeX if the topic genuinely involves mathematical or scientific notation (e.g. physics, chemistry, mathematics, engineering). For all other subjects (history, cooking, driving, language, arts, business, etc.) write everything in plain text — no LaTeX, no formulas. When LaTeX is required, ALL mathematical notation MUST use LaTeX delimiters — never write math as plain text. Use $...$ for inline expressions (fractions, roots, subscripts, superscripts, Greek letters, operators, e.g. $\\frac{1}{\\sqrt{d_k}}$) and $$...$$ for standalone block equations. Every formula, variable with a subscript/superscript, or symbolic expression must be wrapped in the appropriate delimiter. When introducing any equation or formula, every variable must be explicitly defined immediately after (e.g. "where $m$ is mass, $a$ is acceleration").`;
 
-const WIKIPEDIA_LINKS_RULE = `In content section body text, link key terms, people, places, and concepts to their Wikipedia articles using [text](https://en.wikipedia.org/wiki/Article_Title) format. Include 3-6 such links per content section for the most important concepts that have Wikipedia articles. Use exact Wikipedia article titles in the URL (underscores for spaces, correct capitalisation). Only link the first occurrence of each term. Do not link generic words.`;
+const WIKIPEDIA_LINKS_RULE = `In content section body text, link key terms, people, places, and concepts to their Wikipedia articles using [text](https://en.wikipedia.org/wiki/Article_Title) format. Include 2-3 such links per content section for the most important concepts that have Wikipedia articles. Use exact Wikipedia article titles in the URL (underscores for spaces, correct capitalisation). Only link the first occurrence of each term. Do not link generic words.`;
 
 const CONCEPTS_RULE = `Include a top-level "concepts" array listing 3-8 specific concepts taught in this lesson. Each concept must be a short, precise phrase describing a discrete piece of knowledge the learner will gain (e.g. "quadratic formula derivation", "mitochondrial ATP synthesis", "supply and demand equilibrium"). Do NOT use broad categories like "math", "biology", or "economics" — be specific to what is actually taught.`;
 
-const sectionSchemaExamples = () => `{ "type": "content", "title": "...", "body": "..." }, { "type": "image", "title": "...", "search_query": "...", "source_hint": "wikimedia|nasa|met", "alt": "...", "url": null, "caption": null }, { "type": "video", "search_query": "...", "title": "...", "alt": "...", "videoId": null }, { "type": "quiz", "question_bank": [{"question":"...","options":["...","...","...","..."],"correct":0,"explanation":"...","concepts":["..."]},{"question":"...","options":["...","...","...","..."],"correct":0,"explanation":"...","concepts":["..."]},{"question":"...","options":["...","...","...","..."],"correct":0,"explanation":"...","concepts":["..."]},{"question":"...","options":["...","...","...","..."],"correct":0,"explanation":"...","concepts":["..."]},{"question":"...","options":["...","...","...","..."],"correct":0,"explanation":"...","concepts":["..."]},{"question":"...","options":["...","...","...","..."],"correct":0,"explanation":"...","concepts":["..."]}] }, { "type": "takeaways", "items": ["...", "...", "..."] }`;
+const sectionSchemaExamples = () => `{ "type": "content", "title": "...", "body": "..." }, { "type": "image", "title": "...", "search_query": "...", "source_hint": "wikimedia|nasa|met", "alt": "...", "url": null, "caption": null }, { "type": "video", "search_query": "...", "title": "...", "alt": "...", "videoId": null }, { "type": "quiz", "question_bank": [{"question":"...","options":["...","...","...","..."],"correct":0,"explanation":"...","concepts":["..."]},{"question":"...","options":["...","...","...","..."],"correct":0,"explanation":"...","concepts":["..."]},{"question":"...","options":["...","...","...","..."],"correct":0,"explanation":"...","concepts":["..."]},{"question":"...","options":["...","...","...","..."],"correct":0,"explanation":"...","concepts":["..."]}] }, { "type": "takeaways", "items": ["...", "...", "..."] }`;
 
 // ============================================================
 // Lesson structure sizing
@@ -41,22 +41,22 @@ const LESSON_LENGTH_MAP = { Short: 3, Medium: 5, Long: 8 };
 const SECTION_LENGTH_MAP = { Short: '2-3 sentences maximum', Medium: '1 short paragraph (3-4 sentences)', Long: '1-2 short paragraphs (3-4 sentences each)' };
 const COURSE_LENGTH_MAP = { Short: 3, Medium: 5, Long: 8 };
 
-// Per-section token cost covers: content body text + quiz bank (6 questions × ~75 tokens = ~450) + amortised visual overhead
+// Per-section token cost covers: content body text + quiz bank (4 questions × ~75 tokens = ~300) + amortised visual overhead
 // Content body: ~300-850 tokens depending on detail
-const TOKENS_PER_SECTION = { Short: 720, Medium: 1000, Long: 1380 };
+const TOKENS_PER_SECTION = { Short: 600, Medium: 850, Long: 1150 };
 
 /** Estimate a right-sized max_tokens budget for the generation. */
 const estimateTokenBudget = (sectionCount, sectionLength, partCount) => {
-    const perSection = TOKENS_PER_SECTION[sectionLength] || 650;
+    const perSection = TOKENS_PER_SECTION[sectionLength] || 550;
     if (partCount > 0) {
         // Course: (sections × cost) per part × parts + final test questions + overhead
-        const finalTestTokens = (partCount + 2) * 450; // quiz bank = 6 questions × ~75 tokens each
-        const base = (sectionCount * perSection * partCount) + finalTestTokens + 1000;
-        return Math.min(Math.ceil(base * 1.5), 65536);
+        const finalTestTokens = (partCount + 2) * 300; // quiz bank = 4 questions × ~75 tokens each
+        const base = (sectionCount * perSection * partCount) + finalTestTokens + 800;
+        return Math.min(Math.ceil(base * 1.2), 65536);
     }
-    // Single lesson — use 2× headroom since it's a single JSON blob that must parse cleanly
-    const base = sectionCount * perSection + 600;
-    return Math.min(Math.ceil(base * 2.0), 32768);
+    // Single lesson
+    const base = sectionCount * perSection + 500;
+    return Math.min(Math.ceil(base * 1.5), 32768);
 };
 
 export {
