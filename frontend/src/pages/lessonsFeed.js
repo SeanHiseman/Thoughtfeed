@@ -28,6 +28,12 @@ const LessonsFeed = () => {
     const scrollRef = useRef(null);
     const { rightClasses, closeDrawers, mobileOpen } = useOutletContext();
 
+    // Lock body scroll so only channel-feed scrolls, not the whole page
+    useEffect(() => {
+        document.body.style.overflow = 'hidden';
+        return () => { document.body.style.overflow = ''; };
+    }, []);
+
     const isMobile = () => window.matchMedia("(max-width:768px)").matches;
     const computedRightClasses = [
         rightClasses,
@@ -115,6 +121,7 @@ const LessonsFeed = () => {
     }, []);
     const endSentinelRef = useRef(null);
     const scrollBehaviorRef = useRef('instant');
+    const generatingLessonRef = useRef(false);
 
     const handleNextLesson = useCallback(async (lesson, currentPostId) => {
         const currentItems = queryClient.getQueryData(['lessonsFeed']) || [];
@@ -173,6 +180,8 @@ const LessonsFeed = () => {
                 });
             }
         } else {
+            if (generatingLessonRef.current) return;
+            generatingLessonRef.current = true;
             const lessonRes = await api.post('/generate_lesson', {
                 graphNodeId: lesson.node_id || undefined,
                 graphId: lesson.graph_id || undefined,
@@ -180,7 +189,7 @@ const LessonsFeed = () => {
                 addToSubject: !!lesson.graph_id,
                 feed_id: lesson.feed_id || currentItem.feed_id || undefined,
                 channel_id: lesson.channel_id || currentItem.channel_id || undefined,
-            }).catch(() => null);
+            }).catch(() => null).finally(() => { generatingLessonRef.current = false; });
             if (!lessonRes?.data?.post_id) return;
             const newItem = buildFeedItem(lessonRes.data.post_id, lessonRes.data);
             queryClient.setQueryData(['lessonsFeed'], (old) => {
@@ -301,6 +310,23 @@ const LessonsFeed = () => {
         window.addEventListener('lessonInteraction', handleInteraction);
         return () => window.removeEventListener('lessonInteraction', handleInteraction);
     }, []);
+
+    // Remove all lessons from a feed when the user unfollows it
+    useEffect(() => {
+        const handleUnfollow = (e) => {
+            const { feedId } = e.detail || {};
+            if (!feedId) return;
+            queryClient.setQueryData(['lessonsFeed'], (old) => {
+                const updated = (Array.isArray(old) ? old : []).filter(item =>
+                    item.feed_item_type === 'widget' || item.feed_id !== feedId
+                );
+                localStorage.setItem('lessonsFeedItems', JSON.stringify(updated));
+                return updated;
+            });
+        };
+        window.addEventListener('feedUnfollowed', handleUnfollow);
+        return () => window.removeEventListener('feedUnfollowed', handleUnfollow);
+    }, [queryClient]);
 
     // Remove completed lessons from local cache so they don't repeat
     useEffect(() => {

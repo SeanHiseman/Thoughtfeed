@@ -297,6 +297,9 @@ const ContentWidget = ({ canRemove = false, collapsed = false, display = false, 
 			}
 			localStorage.setItem('followedFeeds', JSON.stringify(followed));
 			if (parentFeed?.is_group) localStorage.removeItem("lessonsFeedMeta");
+			if (isFollowingFeed && parentFeed?.feed_id) {
+				window.dispatchEvent(new CustomEvent('feedUnfollowed', { detail: { feedId: parentFeed.feed_id } }));
+			}
 			setIsFollowingFeed(!isFollowingFeed);
 		} catch (error) {
 			setPostErrorMessage(error.response?.data?.message || 'Error updating follow');

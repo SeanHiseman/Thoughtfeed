@@ -1290,11 +1290,23 @@ const callGrokStreaming = async (systemPrompt, userPrompt, hasMembership, imageA
 // Routes
 // ============================================================
 
+// In-memory lock: prevents a user from triggering concurrent /generate_lesson calls
+const _generatingUsers = new Set();
+
 router.post('/generate_lesson', authenticateCheck, fileUpload.single('attachment'), standardLimiter, async (req, res) => {
     let graphNodeId = null;
     try {
         const startTime = Date.now();
         const log = (step) => console.log(`[generate_lesson] ${step} — ${Date.now() - startTime}ms`);
+        const userId = req.session.user_id;
+        if (_generatingUsers.has(userId)) {
+            return res.status(429).json({ success: false, error: 'A lesson is already being created. Please wait.' });
+        }
+        _generatingUsers.add(userId);
+        // Ensure lock is always released, even on early returns
+        const releaseLock = () => _generatingUsers.delete(userId);
+        res.on('finish', releaseLock);
+        res.on('close', releaseLock);
         // Handle both JSON and multipart form data (booleans come as strings via FormData)
         const raw = req.body;
         const timeoutMs = 300000;
@@ -1354,7 +1366,6 @@ router.post('/generate_lesson', authenticateCheck, fileUpload.single('attachment
             return res.status(400).json({ success: false, error: 'Prompt is required' });
         }
         const viewerId = req.session.viewer_id;
-        const userId = req.session.user_id;
         if (!viewerId) {
             clearTimeout(timeout);
             return res.status(401).json({ success: false, error: 'Not authenticated' });
@@ -1572,7 +1583,7 @@ You MUST follow the exact structure in the user message — do not add or remove
             const userPrompt = `Course: "${prompt}"
 {"title":"...","outline":[${outlineKeys}],"parts":{${partKeys}},"concepts":["specific concept 1","specific concept 2","..."]}`;
             const courseTokenBudget = estimateTokenBudget(sectionCount, sectionLength, partCount);
-            const courseModel = 'grok-4-1-fast-non-reasoning';
+            const courseModel = 'grok-4-1-fast-reasoning';
             log(`Calling Grok (streaming, ${courseTokenBudget} tokens)`);
             const streamRef = await callGrokStreaming(systemPrompt, userPrompt, hasMembership, imagePayload, courseTokenBudget, courseModel);
             const firstResult = await streamRef.firstPartPromise;
