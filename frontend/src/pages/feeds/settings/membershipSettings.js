@@ -14,7 +14,7 @@ const FEATURES = [
     { icon: <Languages className="feature-icon" />, text: 'Conversations for language learning' },
     { icon: <Paperclip className="feature-icon" />, text: 'Attach extra materials when creating lessons and subjects' },
     { icon: <Palette className="feature-icon" />, text: 'Custom colour themes' },
-    { icon: <Video className="feature-icon" />, text: 'Upload videos to lessons' },
+    { icon: <Video className="feature-icon" />, text: 'Share videos with others' },
 ];
 
 const MembershipSettings = () => {

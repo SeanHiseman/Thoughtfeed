@@ -2,6 +2,7 @@ import api from '../../api';
 import { AuthContext } from '../authContext'
 import { Crown } from 'lucide-react';
 import ConfirmModal from '../modals/confirmModal';
+import MembershipModal from '../modals/membershipModal';
 import ContentWidget from './contentWidget';
 import { DragDropContext, Droppable, Draggable } from 'react-beautiful-dnd';
 import { FaAlignCenter, FaArrowCircleUp, FaArrowRight, FaCircleNotch, FaCrop, FaEllipsisV, FaFileAlt, FaFont, FaGripVertical, FaImage, FaQuestionCircle, FaReply, FaSave, FaTimes, FaTrash, FaVideo } from 'react-icons/fa'
@@ -115,6 +116,7 @@ const ContentForm = ({ channelId, feed, isEdit = false, isGroup, isReply, onPost
     const [quotedPost, setQuotedPost] = useState(location.state?.quotedPost || null)
     const submittedRef = useRef(false)
     const [showDeleteConfirm, setShowDeleteConfirm] = useState(false)
+    const [showMembershipModal, setShowMembershipModal] = useState(false)
     const [pendingDeleteAction, setPendingDeleteAction] = useState(null)
     const [title, setTitle] = useState('')
     const urlPrefix = isGroup ? 's' : 'u'
@@ -722,7 +724,7 @@ const ContentForm = ({ channelId, feed, isEdit = false, isGroup, isReply, onPost
                                     <button className="small-icon" type="button" onClick={() => { setAddContentDropdownOpen(false); document.getElementById('image-input').click(); } }>
                                         <FaImage /><span className="icon-text">Image</span>
                                     </button>
-                                    <button className="small-icon" type="button" onClick={() => { setAddContentDropdownOpen(false); document.getElementById('video-input').click(); } }>
+                                    <button className="small-icon" type="button" onClick={() => { setAddContentDropdownOpen(false); if (!hasMembership) { setShowMembershipModal(true); } else { document.getElementById('video-input').click(); } }}>
                                         <FaVideo /><span className="icon-text">Video</span>
                                     </button>
                                 </div>
@@ -971,6 +973,7 @@ const ContentForm = ({ channelId, feed, isEdit = false, isGroup, isReply, onPost
             </form>
         </div>
         <ConfirmModal isOpen={showDeleteConfirm} onConfirm={confirmDelete} onCancel={cancelDelete} title={`Delete ${pendingDeleteAction}`} message={`Are you sure you want to delete this ${pendingDeleteAction}?`} />
+        <MembershipModal isOpen={showMembershipModal} onClose={() => setShowMembershipModal(false)} message="Video uploads are for members." />
         </>
     )
 }
