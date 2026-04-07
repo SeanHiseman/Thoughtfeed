@@ -596,24 +596,17 @@ const ContentWidget = ({ canRemove = false, collapsed = false, display = false, 
 								<img className="medium-feed-photo" src={`${parentFeed?.feed_photo}`} onError={(e) => e.currentTarget.src = '/media/site_images/blank-profile.png'} loading="lazy" />
 								<p className="feed-list-text" title={parentFeed?.feed_name}>{parentFeed?.feed_name}</p>
 							</Link>
+							{!display && isAuthenticated && viewer?.feed_id !== parentFeed?.feed_id && (
+								<button className="follow-button" onClick={toggleFeedFollow}>
+									{isFollowingFeed ? 'Unfollow' : 'Follow'}
+								</button>
+							)}
 							{channelName && !display && (
 								<Link className="small-text faded-text" to={`/${urlPrefix}/${feedName}/${channelName}`} style={{ margin: 0, textDecoration: 'none' }}>
 									{channelName}
 								</Link>
 							)}
 						</div>
-						{!!post?.poster_id && !isViewingOwnPost && (
-							<p className="small-text faded-text metadata-posted-by">posted by {post?.poster?.feed_name}</p>
-						)}
-					</div>
-				)}
-				{!isDraft && !isReply && !!parentFeed?.feed_id && (!display && isAuthenticated && viewer?.feed_id !== parentFeed?.feed_id || (!!post?.poster_id && !isViewingOwnPost)) && (
-					<div className="metadata-mid-row">
-						{!display && isAuthenticated && viewer?.feed_id !== parentFeed?.feed_id && (
-							<button className="follow-button" onClick={toggleFeedFollow}>
-								{isFollowingFeed ? 'Unfollow' : 'Follow'}
-							</button>
-						)}
 						{!!post?.poster_id && !isViewingOwnPost && (
 							<p className="small-text faded-text metadata-posted-by">posted by {post?.poster?.feed_name}</p>
 						)}

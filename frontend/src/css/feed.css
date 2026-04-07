@@ -205,7 +205,7 @@
     align-items: center;
     background: none;
     border: 2px solid var(--lightest);
-    border-radius: var(--large-margin);
+    border-radius: var(--medium-margin);
     color: var(--lightest);
     display: flex;
     font-size: var(--small-text);

@@ -84,12 +84,13 @@
 .content-metadata .feed-info {
     gap: 8px;
 }
+.content-metadata .feed-info .follow-button {
+    flex-shrink: 0;
+    margin: 0;
+}
 .metadata-posted-by {
     margin: 0;
     white-space: nowrap;
-}
-.metadata-mid-row {
-    display: none;
 }
 .metadata-right-group {
     align-items: center;
@@ -411,17 +412,6 @@
         gap: var(--small-margin);
         margin-bottom: 0;
     }
-    .metadata-mid-row {
-        align-items: center;
-        display: flex;
-        gap: 1rem;
-    }
-    .metadata-mid-row .metadata-posted-by {
-        margin-left: auto;
-    }
-    .metadata-top-row .metadata-posted-by {
-        display: none;
-    }
     .content-metadata .feed-info {
         min-width: 0;
         flex-wrap: nowrap;
@@ -438,9 +428,6 @@
         white-space: nowrap;
         flex-shrink: 1;
         min-width: 0;
-    }
-    .content-metadata .feed-info .follow-button {
-        flex-shrink: 0;
     }
     .content-metadata .feed-info > p {
         flex-shrink: 1;
