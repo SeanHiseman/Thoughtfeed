@@ -305,10 +305,12 @@ const LessonContent = ({ lessonContent, postId, channelId, feedId, initialChatMe
                         onClick={handleChatToggle}
                     >
                         <FaComments />
-                        <span>{showChat ? 'Close tutor' : 'Ask tutor'}</span>
+                        <span>{showChat ? 'Close Tutor' : 'Ask Tutor'}</span>
                     </button>
                 )}
-                <SourcesToggle sources={lessonContent?.sources} open={sourcesOpen} onToggle={() => setSourcesOpen(o => !o)} />
+                {lessonContent?.sources && (
+                    <SourcesToggle sources={lessonContent?.sources} open={sourcesOpen} onToggle={() => setSourcesOpen(o => !o)} />
+                )}
             </div>
             <SourcesPanel sources={lessonContent?.sources} open={sourcesOpen} />
             {user && showChat && (
@@ -325,7 +327,7 @@ const LessonContent = ({ lessonContent, postId, channelId, feedId, initialChatMe
                     />
                     : <div className="lesson-feature-gate">
                         <FaLock className="lesson-gate-lock-icon" />
-                        <span>Get <Link to={`/settings/${viewer?.feed_name}/membership`}>membership</Link> to use the tutor</span>
+                        <span>Get <Link to={`/settings/${viewer?.feed_name}/membership`}>membership</Link> to use Tutor</span>
                     </div>
             )}
         </div>

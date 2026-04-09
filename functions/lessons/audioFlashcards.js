@@ -16,6 +16,51 @@ const grok = new OpenAI({
 const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
 
 // ============================================================
+// Cost logging helpers
+// ============================================================
+
+const COST_PER_1K = {
+    'grok-4-1-fast-non-reasoning': { input: 0.0002, output: 0.0005 },
+    'tts-1': { perChar: 0.000015 },
+};
+
+const logLLMCost = (label, model, usage) => {
+	const ticks = usage?.cost_in_usd_ticks || 0;
+	const totalCost = ticks / 10000000000;
+	const cachedTokens = usage?.prompt_tokens_details?.cached_tokens || 0;
+	const inputTokens = (usage?.prompt_tokens || 0) - cachedTokens;
+	const outputTokens = usage?.completion_tokens || 0;
+	console.log(
+		`[COST] ${label} | model=${model}` +
+		` | input_tokens=${inputTokens}` +
+		` | cached_tokens=${cachedTokens}` +
+		` | output_tokens=${outputTokens}` +
+		` | total_tokens=${usage?.total_tokens || 0}` +
+		` | raw_ticks=${ticks}` +
+		` | exact_cost=$${totalCost.toFixed(6)}`
+	);
+	return {
+		input: inputTokens,
+		cached: cachedTokens,
+		output: outputTokens,
+		total: usage?.total_tokens || 0,
+		cost: totalCost
+	};
+};
+
+const logTTSCost = (label, charCount) => {
+    const pricing = COST_PER_1K['tts-1'];
+    if (!pricing || !charCount) {
+        console.log(`[COST] ${label} | model=tts-1 | usage unavailable`);
+        return;
+    }
+    const totalCost = charCount * pricing.perChar;
+    console.log(
+        `[COST] ${label} | model=tts-1 | characters=${charCount} | cost_per_char=$${pricing.perChar} | total_cost=$${totalCost.toFixed(6)}`
+    );
+};
+
+// ============================================================
 // Text extraction helpers
 // ============================================================
 
@@ -69,13 +114,17 @@ const generateAudioChunk = async (postId, suffix, text, title) => {
             { role: 'user', content: `"${title}"\n\n${text}` }
         ]
     });
+    logLLMCost(`generateAudioChunk narration ${postId}${suffix}`, 'grok-4-1-fast-non-reasoning', narrationCompletion.usage);
     const script = narrationCompletion.choices[0].message.content.trim();
-    console.log(`[generateLessonAudio] Narration script (${script.length} chars) for ${postId}${suffix}`);
+    //console.log(`[generateLessonAudio] Narration script (${script.length} chars) for ${postId}${suffix}`);
+    const ttsInput = script.slice(0, 4000);
     const ttsResponse = await openai.audio.speech.create({
         model: 'tts-1',
         voice: 'nova',
-        input: script.slice(0, 4000)
+        input: ttsInput
     });
+    const ttsCharacters = Array.from(ttsInput).length;
+    logTTSCost(`generateAudioChunk TTS ${postId}${suffix}`, ttsCharacters);
     const audioBuffer = Buffer.from(await ttsResponse.arrayBuffer());
     let audioUrl;
     const audioFileName = `audio_${postId}${suffix}.mp3`;
@@ -113,7 +162,7 @@ const generateLessonAudio = async (postId, lessonContent, title) => {
                     lc.parts[key] = { ...lc.parts[key], audio_url: audioUrl, audio_transcript: script };
                     await Posts.update({ lesson_content: lc }, { where: { post_id: postId } });
                 }
-                console.log(`[generateLessonAudio] Audio saved for ${postId} part ${key}: ${audioUrl}`);
+                //console.log(`[generateLessonAudio] Audio saved for ${postId} part ${key}: ${audioUrl}`);
             }
         } else {
             // Flat lesson — single audio
@@ -127,7 +176,7 @@ const generateLessonAudio = async (postId, lessonContent, title) => {
                     { where: { post_id: postId } }
                 );
             }
-            console.log(`[generateLessonAudio] Audio saved for ${postId}: ${audioUrl}`);
+            //console.log(`[generateLessonAudio] Audio saved for ${postId}: ${audioUrl}`);
         }
     } catch (err) {
         console.error(`[generateLessonAudio] Failed for ${postId}:`, err.message);
@@ -155,6 +204,7 @@ const generateLessonFlashcards = async (postId, lessonContent, title) => {
                 { role: 'user', content: `Lesson: "${title}"\n\n${rawText}` }
             ]
         });
+        logLLMCost(`generateLessonFlashcards ${postId}`, 'grok-4-1-fast-non-reasoning', completion.usage);
         const parsed = JSON.parse(safeJsonRepair(completion.choices[0].message.content.trim(), 'flashcards'));
         const flashcards = parsed.flashcards || [];
         if (!flashcards.length) { console.log(`[generateLessonFlashcards] No flashcards returned for ${postId}`); return; }
@@ -165,7 +215,7 @@ const generateLessonFlashcards = async (postId, lessonContent, title) => {
                 { where: { post_id: postId } }
             );
         }
-        console.log(`[generateLessonFlashcards] ${flashcards.length} flashcards saved for ${postId}`);
+        //console.log(`[generateLessonFlashcards] ${flashcards.length} flashcards saved for ${postId}`);
     } catch (err) {
         console.error(`[generateLessonFlashcards] Failed for ${postId}:`, err.message);
     }

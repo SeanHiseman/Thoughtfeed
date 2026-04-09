@@ -311,14 +311,14 @@ const LessonsFeed = () => {
         return () => window.removeEventListener('lessonInteraction', handleInteraction);
     }, []);
 
-    // Remove all lessons from a feed when the user unfollows it
+    // Remove all items from a feed when the user unfollows it
     useEffect(() => {
         const handleUnfollow = (e) => {
             const { feedId } = e.detail || {};
             if (!feedId) return;
             queryClient.setQueryData(['lessonsFeed'], (old) => {
                 const updated = (Array.isArray(old) ? old : []).filter(item =>
-                    item.feed_item_type === 'widget' || item.feed_id !== feedId
+                    item.feed_id !== feedId
                 );
                 localStorage.setItem('lessonsFeedItems', JSON.stringify(updated));
                 return updated;
@@ -439,9 +439,10 @@ const LessonsFeed = () => {
     // Observe end-of-feed sentinel to trigger fetch or generation
     useEffect(() => {
         if (!endSentinelRef.current || (noMoreQueue && noMoreNodes)) return;
+        const margin = Math.max(window.innerHeight, 800);
         const observer = new IntersectionObserver((entries) => {
             if (entries[0]?.isIntersecting) handleEndReached();
-        }, { rootMargin: '0px 0px 800px 0px', threshold: 0 });
+        }, { rootMargin: `0px 0px ${margin}px 0px`, threshold: 0 });
         observer.observe(endSentinelRef.current);
         return () => observer.disconnect();
     }, [handleEndReached, noMoreQueue, noMoreNodes, feedItems.length]);

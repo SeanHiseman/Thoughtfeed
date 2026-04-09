@@ -37,7 +37,9 @@ const QuizQuestion = ({ concepts, correct, explanation, onAnswer, options, quest
                     {showContext && (
                         <p className="quiz-context-text">
                             {sourceContent.split(/(https?:\/\/[^\s]+)/g).map((part, i) => {
-                                if (!/^https?:\/\//.test(part)) return part;
+                                if (!/^https?:\/\//.test(part)) {
+                                    return <MathText key={i} text={part} />;
+                                }
                                 let label = part;
                                 try {
                                     const u = new URL(part);

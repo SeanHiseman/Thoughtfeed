@@ -42,7 +42,7 @@ const fetchYouTubeVideo = async (query) => {
     try {
         const apiKey = process.env.YOUTUBE_API_KEY;
         if (!apiKey) { console.error('[fetchYouTubeVideo] YOUTUBE_API_KEY not set'); return null; }
-        console.log(`[fetchYouTubeVideo] Searching YouTube for: "${query}"`);
+        //console.log(`[fetchYouTubeVideo] Searching YouTube for: "${query}"`);
         const params = new URLSearchParams({
             part: 'snippet',
             type: 'video',
@@ -53,13 +53,13 @@ const fetchYouTubeVideo = async (query) => {
         });
         const resp = await fetch(`https://www.googleapis.com/youtube/v3/search?${params}`);
         if (!resp.ok) {
-            console.error(`[fetchYouTubeVideo] YouTube API responded ${resp.status} for query: "${query}"`);
+            //console.error(`[fetchYouTubeVideo] YouTube API responded ${resp.status} for query: "${query}"`);
             return null;
         }
         const data = await resp.json();
         const items = data?.items || [];
         if (!items.length) {
-            console.log(`[fetchYouTubeVideo] No results for query: "${query}"`);
+            //console.log(`[fetchYouTubeVideo] No results for query: "${query}"`);
             return null;
         }
         // Pick the result whose title best matches the query
@@ -69,7 +69,7 @@ const fetchYouTubeVideo = async (query) => {
             if (score > bestScore) { bestScore = score; best = item; }
         }
         const item = best;
-        console.log(`[fetchYouTubeVideo] Found: "${item.snippet?.title}" (${item.id?.videoId}) score=${bestScore.toFixed(2)}`);
+        //console.log(`[fetchYouTubeVideo] Found: "${item.snippet?.title}" (${item.id?.videoId}) score=${bestScore.toFixed(2)}`);
         return {
             videoId: item.id?.videoId,
             title: item.snippet?.title || '',
@@ -120,7 +120,7 @@ const fetchWikipediaLeadImage = async (query) => {
             for (const title of titles) {
                 const page = Object.values(pagesMap).find(p => p.title === title && p.thumbnail?.source);
                 if (page) {
-                    console.log(`[fetchWikipediaLeadImage] "${page.title}": ${page.thumbnail.source}`);
+                    //console.log(`[fetchWikipediaLeadImage] "${page.title}": ${page.thumbnail.source}`);
                     return {
                         url: page.thumbnail.source,
                         alt: page.title,
@@ -169,18 +169,18 @@ const fetchOpenverseImage = async (query) => {
     for (const q of queries) {
         const wikiItem = await searchOpenverse(q, scoreWords, { source: 'wikimedia' });
         if (wikiItem) {
-            console.log(`[fetchOpenverseImage] Wikimedia match for "${q}": "${wikiItem.title}"`);
+            //console.log(`[fetchOpenverseImage] Wikimedia match for "${q}": "${wikiItem.title}"`);
             return toImageResult(wikiItem, query, 'Wikimedia Commons');
         }
     }
     for (const q of queries) {
         const item = await searchOpenverse(q, scoreWords);
         if (item) {
-            console.log(`[fetchOpenverseImage] Openverse match for "${q}": "${item.title}" (${item.source})`);
+            //console.log(`[fetchOpenverseImage] Openverse match for "${q}": "${item.title}" (${item.source})`);
             return toImageResult(item, query);
         }
     }
-    console.log(`[fetchOpenverseImage] no relevant result for "${query}"`);
+    //console.log(`[fetchOpenverseImage] no relevant result for "${query}"`);
     return null;
 };
 
@@ -188,7 +188,7 @@ const fetchNASAImage = async (query) => {
     const tryQuery = async (q) => {
         try {
             const params = new URLSearchParams({ q, media_type: 'image', page_size: '5' });
-            console.log(`[fetchNASAImage] Searching for: "${q}"`);
+            //console.log(`[fetchNASAImage] Searching for: "${q}"`);
             const resp = await fetch(`https://images-api.nasa.gov/search?${params}`);
             if (!resp.ok) { console.log(`[fetchNASAImage] HTTP ${resp.status} for "${q}"`); return null; }
             const data = await resp.json();
@@ -248,16 +248,16 @@ const fetchVisualizationImage = async (query) => {
     for (const q of queries) {
         const illus = await searchOpenverse(q, scoreWords, { source: 'wikimedia', category: 'illustration' });
         if (illus) {
-            console.log(`[fetchVizImage] Wikimedia illustration for "${q}": "${illus.title}"`);
+            //console.log(`[fetchVizImage] Wikimedia illustration for "${q}": "${illus.title}"`);
             return toImageResult(illus, query, 'Wikimedia Commons');
         }
         const wiki = await searchOpenverse(q, scoreWords, { source: 'wikimedia' });
         if (wiki) {
-            console.log(`[fetchVizImage] Wikimedia image for "${q}": "${wiki.title}"`);
+            //console.log(`[fetchVizImage] Wikimedia image for "${q}": "${wiki.title}"`);
             return toImageResult(wiki, query, 'Wikimedia Commons');
         }
     }
-    console.log(`[fetchVizImage] no relevant result for "${query}"`);
+    //console.log(`[fetchVizImage] no relevant result for "${query}"`);
     return null;
 };
 
@@ -275,7 +275,7 @@ const resolveAllSections = async (sections, lessonTitle) => {
             const cleanTitle = section.title.replace(/\([\d\s–-]+\)/g, '').replace(/[^\w\s]/g, ' ').replace(/\s+/g, ' ').trim();
             const imageResult = await fetchVisualizationImage(cleanTitle);
             if (imageResult) {
-                console.log(`[resolveAll] Found Wikimedia image for ${section.type} "${section.title}"`);
+                //console.log(`[resolveAll] Found Wikimedia image for ${section.type} "${section.title}"`);
                 return { ...section, url: imageResult.url, image_alt: imageResult.alt, image_source: imageResult.source, image_source_url: imageResult.sourceUrl };
             }
             return section;
@@ -288,7 +288,7 @@ const resolveAllSections = async (sections, lessonTitle) => {
                 result = await fetchOpenverseImage(section.search_query || section.title || '');
             }
             if (!result) {
-                console.log(`[resolveAll] Dropping image section "${section.title}" — no result`);
+                //console.log(`[resolveAll] Dropping image section "${section.title}" — no result`);
                 return null;
             }
             // Preserve Grok's caption; use result fields for url/alt/source
@@ -303,7 +303,7 @@ const resolveAllSections = async (sections, lessonTitle) => {
                 section.thumbnail = result.thumbnail;
                 return section;
             }
-            console.log(`[resolveAll] Dropping video section "${section.title}" — no YouTube result`);
+            //console.log(`[resolveAll] Dropping video section "${section.title}" — no YouTube result`);
             return null;
         }
         return section; // interactive sections passed through with html: null, generated in background
@@ -378,7 +378,7 @@ const resolveSourcesBackground = (postId, lessonTitle, isCourse) => {
                 const cur = await Posts.findByPk(postId, { attributes: ['lesson_content'] });
                 if (!cur) return;
                 await Posts.update({ lesson_content: { ...cur.lesson_content, sources } }, { where: { post_id: postId } });
-                console.log(`[sources] Resolved ${sources.length} sources for post ${postId}`);
+                //console.log(`[sources] Resolved ${sources.length} sources for post ${postId}`);
             } else {
                 const partKeys = Object.keys(lc.parts || {}).sort((a, b) => Number(a) - Number(b));
                 const results = await Promise.all(
@@ -395,7 +395,7 @@ const resolveSourcesBackground = (postId, lessonTitle, isCourse) => {
                 const resolved = results.filter(Boolean).length;
                 if (!resolved) return;
                 await Posts.update({ lesson_content: content }, { where: { post_id: postId } });
-                console.log(`[sources] Resolved sources for ${resolved}/${partKeys.length} parts of post ${postId}`);
+                //console.log(`[sources] Resolved sources for ${resolved}/${partKeys.length} parts of post ${postId}`);
             }
         } catch (err) {
             console.error(`[resolveSourcesBackground] failed for post ${postId}:`, err.message);

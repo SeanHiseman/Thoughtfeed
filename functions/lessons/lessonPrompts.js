@@ -17,7 +17,7 @@ const LATEX_RULE = `Only use LaTeX if the topic genuinely involves mathematical 
 
 const NO_EMOJI_RULE = `Never use emojis anywhere — not in titles, body text, labels, tooltips, buttons, or any other output.`;
 
-const SOURCES_RULE = `Each lesson MUST include a "sources" array as an empty array: "sources": []. Real sources will be resolved automatically via web search after generation — do not attempt to generate URLs.`;
+//const SOURCES_RULE = `Each lesson MUST include a "sources" array as an empty array: "sources": []. Real sources will be resolved automatically via web search after generation — do not attempt to generate URLs.`;
 
 const WIKIPEDIA_LINKS_RULE = `In content section body text, link key terms, people, places, and concepts to their Wikipedia articles using [text](https://en.wikipedia.org/wiki/Article_Title) format. Include 2-3 such links per content section for the most important concepts that have Wikipedia articles. Use exact Wikipedia article titles in the URL (underscores for spaces, correct capitalisation). Only link the first occurrence of each term. Do not link generic words.`;
 
@@ -51,7 +51,7 @@ export {
     NO_EMOJI_RULE,
     SECTION_LENGTH_MAP,
     SECTION_TYPES_DOC,
-    SOURCES_RULE,
+    //SOURCES_RULE,
     STRUCTURE_RULES,
     TOKENS_PER_SECTION,
     WIKIPEDIA_LINKS_RULE,

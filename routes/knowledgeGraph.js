@@ -2,15 +2,20 @@ import authenticateCheck from '../functions/checks/authenticateCheck.js';
 import { getSiteRole, isSiteMod } from '../functions/checks/permissionCheck.js';
 import { standardLimiter } from '../functions/checks/limiters.js';
 import { Concepts, Feeds, FeedChannels, FeedWidgets, Followers, KnowledgeGraphs, KnowledgeNodes, LessonScores, Posts, PostVotes, UserConceptMastery, UserLessonHistory, UserNodeProgress, Users, WidgetBank, WidgetResults, WidgetTemplates } from '../models/relationships.js';
-import { callGrok } from './lessons.js';
+import { callGrok, logTokenCost } from './lessons.js';
 import { validateQuizBankEntries } from './lessonChat.js';
 import { Router } from 'express';
 import { v4 } from 'uuid';
 import { Op } from 'sequelize';
 import dotenv from 'dotenv';
+import OpenAI from 'openai';
 
 dotenv.config();
 const router = Router();
+const grok = new OpenAI({
+    apiKey: process.env.XAI_API_KEY,
+    baseURL: 'https://api.x.ai/v1'
+});
 
 // ============================================================
 // POST /knowledge/create — Generate a knowledge graph for a topic
@@ -42,7 +47,7 @@ router.post('/knowledge/create', authenticateCheck, standardLimiter, async (req,
             order: [['display_order', 'ASC']]
         });
         const hasMembership = req.session.has_membership || false;
-        const result = await createGraphForFeed(feed_id, feed.feed_name, topics, hasMembership);
+        const result = await createGraphForFeed(feed_id, feed.feed_name, topics, grok, hasMembership);
         res.status(201).json({
             success: true,
             graph_id: result.graph_id,
@@ -60,7 +65,7 @@ router.post('/knowledge/create', authenticateCheck, standardLimiter, async (req,
 // ============================================================
 // Shared helper — create a knowledge graph for an entire subject (feed)
 // ============================================================
-export async function createGraphForFeed(feedId, feedName, topics, hasMembership = false) {
+export async function createGraphForFeed(feedId, feedName, topics, grok, hasMembership = false) {
     const existing = await KnowledgeGraphs.findOne({ where: { feed_id: feedId } });
     if (existing) return existing;
     const topicList = topics.map(t => t.channel_name || t).filter(Boolean);
@@ -90,7 +95,8 @@ Rules:
 - Make descriptions concise but informative (1-2 sentences)
 - Title should be clear and descriptive (max 200 chars)`;
 
-    const { parsed } = await callGrok(systemPrompt, `Create a knowledge graph for the subject "${feedName}" with these topics: ${topicNames}`, hasMembership, null, 8192);
+    const { parsed, completion } = await callGrok(grok, systemPrompt, `Create a knowledge graph for the subject "${feedName}" with these topics: ${topicNames}`, null, 8192);
+    logTokenCost('knowledge graph generation', completion.usage);
     if (!parsed.nodes || !Array.isArray(parsed.nodes) || parsed.nodes.length === 0) {
         throw new Error('AI returned invalid graph structure');
     }
@@ -202,38 +208,6 @@ router.get('/knowledge/lessons_queue', authenticateCheck, async (req, res) => {
             raw: true
         });
         if (!subjects.length) return res.json({ success: true, feed_items: [], posts: [], generated_at: Date.now() });
-        // Auto-classify subjects that have no category, then persist
-        const classifySubjectCategory = (name) => {
-            const n = name.toLowerCase();
-            const kw = {
-                arts:            ['painting', 'sculpture', 'ceramics', 'illustration', 'animation', 'fashion design', 'graphic design', 'visual art', 'fine art', 'theatre', 'dance', 'choreography', 'music theory', 'music production', 'film studies', 'cinema', 'photography', 'creative writing'],
-                business:        ['business', 'economics', 'finance', 'marketing', 'management', 'accounting', 'entrepreneurship', 'investment', 'commerce', 'trade', 'leadership', 'operations', 'supply chain'],
-                geography:       ['geography', 'geopolitics', 'cartography', 'urban planning', 'sustainability', 'meteorology', 'climatology', 'environmental science', 'ecology', 'urban studies'],
-                health:          ['medicine', 'anatomy', 'physiology', 'nutrition', 'nursing', 'pharmacology', 'clinical', 'medical', 'healthcare', 'mental health', 'psychiatry', 'fitness', 'occupational therapy', 'physiotherapy'],
-                language:        ['french', 'spanish', 'german', 'italian', 'portuguese', 'mandarin', 'chinese', 'japanese', 'korean', 'arabic', 'russian', 'hindi', 'latin', 'greek', 'dutch', 'swedish', 'language learning', 'linguistics', 'grammar', 'vocabulary', 'pronunciation'],
-                law:             ['law', 'legal', 'legislation', 'criminal justice', 'constitutional', 'governance', 'criminology', 'jurisprudence', 'rights', 'compliance', 'regulation'],
-                social_sciences: ['sociology', 'social psychology', 'anthropology', 'political science', 'demography', 'social work', 'international relations', 'public policy', 'gender studies'],
-                stem:            ['mathematics', 'algebra', 'calculus', 'geometry', 'statistics', 'physics', 'chemistry', 'biology', 'engineering', 'robotics', 'astronomy', 'geology', 'genetics', 'neuroscience', 'biochemistry', 'thermodynamics', 'electromagnetism'],
-                technology:      ['programming', 'coding', 'software', 'web development', 'app development', 'cybersecurity', 'networking', 'database', 'machine learning', 'artificial intelligence', 'data science', 'devops', 'cloud computing', 'game development', 'computer science'],
-                humanities:      ['history', 'literature', 'philosophy', 'art history', 'religion', 'theology', 'ethics', 'archaeology', 'cultural studies', 'media studies', 'journalism', 'poetry', 'drama'],
-            };
-            for (const [cat, keywords] of Object.entries(kw)) {
-                if (keywords.some(k => n.includes(k))) return cat;
-            }
-            return null;
-        };
-        const uncategorised = subjects.filter(s => !s.category);
-        if (uncategorised.length > 0) {
-            const updates = [];
-            for (const s of uncategorised) {
-                const inferred = classifySubjectCategory(s.feed_name);
-                if (inferred) {
-                    s.category = inferred;
-                    updates.push(Feeds.update({ category: inferred }, { where: { feed_id: s.feed_id } }));
-                }
-            }
-            if (updates.length) await Promise.all(updates);
-        }
         const subjectMap = {};
         for (const s of subjects) subjectMap[s.feed_id] = s;
         // console.log(`[lessons_queue] ${subjects.length} followed subjects:`, subjects.map(s => `${s.feed_name} (category=${s.category || 'none'})`));
@@ -269,8 +243,17 @@ router.get('/knowledge/lessons_queue', authenticateCheck, async (req, res) => {
                     graph_id: graphId,
                     status: 'available'
                 }));
-                await UserNodeProgress.bulkCreate(bulk);
-                progressRecords = bulk;
+                try {
+                    await UserNodeProgress.bulkCreate(bulk, { ignoreDuplicates: true });
+                } catch (err) {
+                    // If bulk insert fails due to duplicates, just fetch the existing records
+                    console.log(`[knowledge/lessons_queue] Duplicate node progress records, fetching existing...`);
+                }
+                // Fetch fresh records (either just created or already existing)
+                progressRecords = await UserNodeProgress.findAll({
+                    where: { user_id: userId, graph_id: graphId },
+                    raw: true
+                });
             }
             const progressByNode = {};
             for (const p of progressRecords) progressByNode[p.node_id] = p.status;
@@ -417,8 +400,16 @@ router.get('/knowledge/lessons_queue', authenticateCheck, async (req, res) => {
                                 if (s.type === 'quiz' && Array.isArray(s.question_bank) && s.question_bank.length > 1) {
                                     // Grab the preceding content section for source context
                                     const prevSection = si > 0 ? sections[si - 1] : null;
-                                    const sourceContent = prevSection?.content
-                                        ? String(prevSection.content).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 600)
+                                    const cleanContent = prevSection?.content
+                                        ? String(prevSection.content)
+                                            .replace(/<[^>]+>/g, ' ')
+                                            .replace(/\s+/g, ' ')
+                                            .trim()
+                                        : null;
+                                    const sourceContent = cleanContent
+                                        ? cleanContent.length > 600
+                                            ? cleanContent.slice(0, cleanContent.lastIndexOf(' ', 600)) + '…'
+                                            : cleanContent
                                         : null;
                                     for (const q of s.question_bank.slice(1)) {
                                         if (!q.question || !Array.isArray(q.options) || q.correct === undefined) continue;
@@ -1056,7 +1047,6 @@ router.get('/knowledge/topic/:channelId', async (req, res) => {
         res.status(500).json({ success: false, error: error.message });
     }
 });
-
 
 // ============================================================
 // GET /knowledge/next_lessons/:postId — Poll updated next-lesson states
