@@ -229,71 +229,41 @@ const LessonContent = ({ lessonContent, postId, channelId, feedId, initialChatMe
                 viewer={viewer}
                 displaySectionsRef={displaySectionsRef}
             />
-            {allAnswered && (
-                <div className="lesson-complete">
-                    <div className="lesson-complete-card">
-                        <div className="lesson-complete-score-ring">
-                            <span className="lesson-complete-score-number">{score}</span>
-                            <span className="lesson-complete-score-divider">/</span>
-                            <span className="lesson-complete-score-total">{requiredQuizzes}</span>
-                        </div>
-                        <div className="lesson-complete-actions">
-                            <button className="lesson-action-button review" onClick={handleRedo}>
-                                <FaRedo />
-                                <span>Redo lesson</span>
-                            </button>
-                        </div>
-                        {isKnowledgeGraph && nextLessons.length > 0 && (
-                            <div className="lesson-next-options">
-                                <h3>Continue learning</h3>
-                                <div className="lesson-next-list">
-                                    {nextLessons.map(lesson => {
-                                        const isGenerating = generatingNode === lesson.node_id || lesson.is_generating;
-                                        const hasLesson = !!lesson.post_id;
-                                        return (
-                                            <button
-                                                key={lesson.node_id}
-                                                className={`lesson-next-item${!hasLesson ? ' lesson-next-generate' : ''}`}
-                                                disabled={isGenerating}
-                                                onClick={async () => {
-                                                    if (onNextLesson) {
-                                                        if (!hasLesson) setGeneratingNode(lesson.node_id);
-                                                        await onNextLesson(lesson);
-                                                        setGeneratingNode(null);
-                                                    } else {
-                                                        hasLesson ? navigate(lesson.url?.replace('/g/','/s/')) : handleGenerateLesson(lesson);
-                                                    }
-                                                }}
-                                            >
-                                                <div className="lesson-next-info">
-                                                    <span className="lesson-next-title">{lesson.title}</span>
-                                                    {lesson.description && <span className="lesson-next-desc">{lesson.description}</span>}
-                                                </div>
-                                                {isGenerating
-                                                    ? <span className="lesson-next-generating">Creating lesson...</span>
-                                                    : hasLesson
-                                                        ? <FaArrowRight className="lesson-next-arrow" />
-                                                        : <span className="lesson-next-badge">Create lesson</span>
-                                                }
-                                            </button>
-                                        );
-                                    })}
-                                </div>
-                            </div>
-                        )}
-                        {!isKnowledgeGraph && furtherLearning.length > 0 && (
-                            <div className="lesson-next-options">
-                                <h3>Further learning</h3>
-                                <div className="lesson-further-list">
-                                    {furtherLearning.map((item, i) => (
-                                        <div key={i} className="lesson-further-item">
-                                            <span className="lesson-further-title">{item.title}</span>
-                                            {item.description && <span className="lesson-further-desc">{item.description}</span>}
-                                        </div>
-                                    ))}
-                                </div>
-                            </div>
-                        )}
+            {isKnowledgeGraph && nextLessons.length > 0 && (
+                <div className="lesson-next-options">
+                    <h2 className="lesson-section-title">Next:</h2>
+                    <div className="lesson-next-list">
+                        {nextLessons.map(lesson => {
+                            const hasLesson = !!lesson.post_id;
+                            const isGenerating = generatingNode === lesson.node_id || lesson.is_generating;
+                            return (
+                                <button
+                                    key={lesson.node_id}
+                                    className={`lesson-next-item${!hasLesson ? ' lesson-next-generate' : ''}`}
+                                    disabled={isGenerating}
+                                    onClick={async () => {
+                                        if (onNextLesson) {
+                                            if (!hasLesson) setGeneratingNode(lesson.node_id);
+                                            await onNextLesson(lesson);
+                                            setGeneratingNode(null);
+                                        } else {
+                                            hasLesson ? navigate(lesson.url?.replace('/g/','/s/')) : handleGenerateLesson(lesson);
+                                        }
+                                    }}
+                                >
+                                    <div className="lesson-next-info">
+                                        <span className="lesson-next-title">{lesson.title}</span>
+                                        {lesson.description && <span className="lesson-next-desc">{lesson.description}</span>}
+                                    </div>
+                                    {isGenerating
+                                        ? <span className="lesson-next-generating">Creating lesson...</span>
+                                        : hasLesson
+                                            ? <FaArrowRight className="lesson-next-arrow" />
+                                            : <span className="lesson-next-badge">Create lesson</span>
+                                    }
+                                </button>
+                            );
+                        })}
                     </div>
                 </div>
             )}
