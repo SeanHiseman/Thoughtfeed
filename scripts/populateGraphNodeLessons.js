@@ -29,7 +29,6 @@ import { CONCEPTS_RULE, estimateTokenBudget, LATEX_RULE, LESSON_LENGTH_MAP, NO_E
 import { trackUsage, callGrok, logTokenCost } from '../functions/lessons/api.js';
 import { fixTakeawaysOrder } from '../functions/lessons/formatting.js';
 import { extractAndStoreConceptsBackground } from '../functions/lessons/concepts.js';
-import { getGenerateLessonWidgetBank } from '../functions/lessons/lazyImports.js';
 
 dotenv.config();
 
@@ -142,15 +141,6 @@ further_learning: include 3-5 topics the learner could explore next to deepen or
 
         // Background tasks
         extractAndStoreConceptsBackground(postId, lesson, node.topic_id, grok);
-        const [feedRecord, channelRecord] = await Promise.all([
-            Feeds.findByPk(graph.feed_id, { attributes: ['feed_name', 'feed_photo', 'category'] }),
-            FeedChannels.findByPk(node.topic_id, { attributes: ['channel_name'] })
-        ]);
-        getGenerateLessonWidgetBank().then(fn => fn(
-            postId, lesson, graph.feed_id, node.topic_id,
-            feedRecord?.feed_name || '', channelRecord?.channel_name || '',
-            feedRecord?.category || null
-        )).catch(() => {});
 
         logTokenCost('batch_lesson_generation', completion.usage);
         console.log(`      ✓ Created: ${postId}`);
