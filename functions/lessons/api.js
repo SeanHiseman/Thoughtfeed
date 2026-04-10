@@ -59,4 +59,12 @@ const callGrok = async (grok, systemPrompt, userPrompt, imageAttachment, maxToke
     return { parsed, completion };
 };
 
-export { logTokenCost, trackUsage, callGrok };
+/** Call Grok with batch processing. Processes multiple requests in parallel. */
+const callGrokBatch = async (grok, requests) => {
+    const results = await Promise.allSettled(
+        requests.map(req => callGrok(grok, req.systemPrompt, req.userPrompt, req.imageAttachment, req.maxTokensOverride))
+    );
+    return results;
+};
+
+export { logTokenCost, trackUsage, callGrok, callGrokBatch };

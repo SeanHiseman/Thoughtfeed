@@ -24,7 +24,6 @@ import OpenAI from 'openai';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { generateLessonAudio, generateLessonFlashcards } from '../functions/lessons/audioFlashcards.js';
 import { resolveAllSections } from '../functions/lessons/mediaFetchers.js';
 import { CONCEPTS_RULE, estimateTokenBudget, LATEX_RULE, LESSON_LENGTH_MAP, NO_EMOJI_RULE, SECTION_LENGTH_MAP, SECTION_TYPES_DOC, STRUCTURE_RULES, WIKIPEDIA_LINKS_RULE, WRITING_STYLE_DOC } from '../functions/lessons/lessonPrompts.js';
 import { trackUsage, callGrok, logTokenCost } from '../functions/lessons/api.js';
@@ -45,6 +44,8 @@ const limitIdx = args.indexOf('--limit');
 const limit = limitIdx !== -1 ? parseInt(args[limitIdx + 1]) : null;
 const graphIdIdx = args.indexOf('--graph-id');
 const graphId = graphIdIdx !== -1 ? args[graphIdIdx + 1] : null;
+
+const BATCH_SIZE = 5; // Process 5 nodes in parallel per batch
 
 const contentAnalyser = new ContentAnalyser();
 const grok = new OpenAI({
@@ -134,7 +135,7 @@ further_learning: include 3-5 topics the learner could explore next to deepen or
         await Promise.all([
             Feeds.increment('post_count', { by: 1, where: { feed_id: graph.feed_id } }),
             FeedChannels.increment('post_count', { by: 1, where: { channel_id: node.topic_id } }),
-            trackUsage(completion, { user_id: 'batch', viewer_id: 'batch', has_membership: true })
+            trackUsage(completion, { user_id: 'batch', viewer_id: 'batch', has_membership: false })
         ]);
 
         await KnowledgeNodes.update({ post_id: postId }, { where: { node_id: node.node_id } });
@@ -158,6 +159,28 @@ further_learning: include 3-5 topics the learner could explore next to deepen or
         console.error(`      ✗ ${error.message}`);
         return { success: false, error: error.message };
     }
+}
+
+/**
+ * Process a batch of nodes in parallel
+ */
+async function processBatch(batch, graph) {
+    const results = await Promise.allSettled(
+        batch.map(node => createLessonForNode(node, graph))
+    );
+
+    let created = 0;
+    let failed = 0;
+
+    for (const result of results) {
+        if (result.status === 'fulfilled' && result.value.success) {
+            created++;
+        } else {
+            failed++;
+        }
+    }
+
+    return { created, failed };
 }
 
 /**
@@ -186,16 +209,22 @@ async function processGraph(graph) {
     console.log(`  Found ${nodes.length} nodes without lessons`);
     if (skipped > 0) console.log(`  Processing ${nodesToProcess.length} (limit: ${limit})`);
 
-    let created = 0;
-    let failed = 0;
+    let totalCreated = 0;
+    let totalFailed = 0;
 
-    for (const node of nodesToProcess) {
-        const result = await createLessonForNode(node, graph);
-        if (result.success) created++;
-        else failed++;
+    // Process nodes in batches
+    for (let i = 0; i < nodesToProcess.length; i += BATCH_SIZE) {
+        const batch = nodesToProcess.slice(i, i + BATCH_SIZE);
+        const batchNum = Math.floor(i / BATCH_SIZE) + 1;
+        const totalBatches = Math.ceil(nodesToProcess.length / BATCH_SIZE);
+        console.log(`  Batch ${batchNum}/${totalBatches} (${batch.length} nodes)...`);
+
+        const result = await processBatch(batch, graph);
+        totalCreated += result.created;
+        totalFailed += result.failed;
     }
 
-    return { created, failed, skipped };
+    return { created: totalCreated, failed: totalFailed, skipped };
 }
 
 /**

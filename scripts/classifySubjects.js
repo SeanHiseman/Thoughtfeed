@@ -41,7 +41,7 @@ const BATCH_SIZE = 50;
 const classifyBatch = async (subjects) => {
     const list = subjects.map((s, i) => `${i + 1}. ${s.feed_name}`).join('\n');
     const completion = await grok.chat.completions.create({
-        model: 'grok-3-fast',
+        model: 'grok-4.1-non-reasoning',
         max_tokens: 4096,
         response_format: { type: 'json_object' },
         messages: [
