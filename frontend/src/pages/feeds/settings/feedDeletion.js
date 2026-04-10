@@ -38,7 +38,7 @@ const FeedDeletion = () => {
                 } else {
                     localStorage.clear();
                 }
-                const route = feed?.is_group ? '/explore' : '/join';
+                const route = feed?.is_group ? '/lessons' : '/join';
                 setTimeout(() => navigate(route), 0);
             }
         } catch (error) {
