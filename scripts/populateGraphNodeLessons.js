@@ -15,7 +15,7 @@
 
 import dotenv from 'dotenv';
 import sequelize from '../databaseSetup.js';
-import { KnowledgeGraphs, KnowledgeNodes, Posts, Feeds, FeedChannels } from '../models/knowledgeGraph.js';
+import { KnowledgeGraphs, KnowledgeNodes, Posts, Feeds, FeedChannels } from '../models/relationships.js';
 import { ContentAnalyser } from '../functions/contentAnalyser.js';
 import { GenerateFileName } from '../functions/media_handling/generateFileName.js';
 import { UploadToS3 } from '../functions/media_handling/s3Handling.js';
