@@ -1,7 +1,5 @@
 #!/usr/bin/env node
 
-#!/usr/bin/env node
-
 /**
  * Script to populate lessons for all knowledge graph nodes
  * Finds every knowledge graph and creates lessons for each node that doesn't have one
