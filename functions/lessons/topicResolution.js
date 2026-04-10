@@ -28,10 +28,14 @@ const resolveTopicForLesson = async (prompt, userId, viewerId, grok, hasMembersh
     const subjects = await Feeds.findAll({
         where: {
             is_group: true,
-            [Op.or]: [
-                { type: 'public' },
-                ...(followedFeedIds.size ? [{ feed_id: { [Op.in]: [...followedFeedIds] } }] : [])
-            ]
+            ...(isPrivateSubject
+                ? { owner_id: userId, is_private: true }
+                : {
+                    [Op.or]: [
+                        { type: 'public' },
+                        ...(followedFeedIds.size ? [{ feed_id: { [Op.in]: [...followedFeedIds] } }] : [])
+                    ]
+                })
         },
         attributes: ['feed_id', 'feed_name', 'description', 'type'],
         raw: true

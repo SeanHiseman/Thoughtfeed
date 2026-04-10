@@ -181,10 +181,9 @@ const BaseLayout = () => {
 				const found = channelList.find(c => c?.channel_name === activeChannelName);
 				channelId = found?.channel_id || channelList.find(c => c?.channel_name === 'Main')?.channel_id || null;
 			} catch {}
-
 			let data;
 			const reqTimeout = 310000;
-			const addToSubject = learnFile ? false : (lessonSettings.addToSubject ?? true);
+			const isPrivateSubject = learnFile ? true : (lessonSettings.addToSubject ?? false); //'addToSubject is old term for public/private
 			if (learnFile) {
 				const form = new FormData();
 				form.append('prompt', learnPrompt.trim());
@@ -201,10 +200,9 @@ const BaseLayout = () => {
 					prompt: learnPrompt.trim(),
 					feed_id: feedId,
 					channel_id: channelId,
-					addToSubject
+					is_private_subject: isPrivateSubject,
 				}, { timeout: reqTimeout }));
 			}
-
 			if (data.success) {
 				setLearnPrompt('');
 				setLearnFile(null);

@@ -144,7 +144,7 @@ further_learning: include 3-5 topics the learner could explore next to deepen or
             if (!res.headersSent) res.status(408).json({ success: false, error: 'Request timeout' });
         }, 300000);
         const prompt = raw.prompt;
-        const addToSubject = raw.addToSubject === 'false' || raw.addToSubject === false ? false : true;
+        const isPrivateSubject = raw.is_private_subject === 'false' || raw.is_private_subject === false ? false : true; //Create lesson in public or private feed
         const feed_id = raw.feed_id;
         const channel_id = raw.channel_id;
         graphNodeId = raw.graphNodeId || null;
@@ -200,21 +200,9 @@ further_learning: include 3-5 topics the learner could explore next to deepen or
             matchedNodeId = graphNodeId;
             isSubject = true;
             //log(`Graph node: feed=${effectiveFeedId} channel=${effectiveChannelId} node=${matchedNodeId}`);
-        } else if (!addToSubject) {
-            // Post privately to user's own feed
-            effectiveFeedId = feed_id || viewerId;
-            effectiveChannelId = channel_id;
-            if (!effectiveChannelId) {
-                const mainChannel = await FeedChannels.findOne({ where: { feed_id: effectiveFeedId, channel_name: 'Main' }, attributes: ['channel_id'] });
-                effectiveChannelId = mainChannel?.channel_id || null;
-            }
-            matchedNodeId = null;
-            isSubject = false;
-            isPrivateLesson = true;
-            //log(`Private lesson: feed=${effectiveFeedId} channel=${effectiveChannelId}`);
         } else {
             // Resolve the right subject/topic for this lesson
-            const resolved = await resolveTopicForLesson(prompt, userId, viewerId, grok, hasMembership, !!req.file);
+            const resolved = await resolveTopicForLesson(prompt, userId, viewerId, grok, hasMembership, !!req.file, isPrivateSubject);
             if (resolved?._totalCostTicks) {
                 _routeClassifyUsage = { cost_in_usd_ticks: resolved._totalCostTicks };
             }
@@ -239,8 +227,8 @@ further_learning: include 3-5 topics the learner could explore next to deepen or
                     existing: true
                 });
             }
-            effectiveFeedId = resolved?.feed_id || feed_id;
-            effectiveChannelId = resolved?.channel_id || channel_id;
+            effectiveFeedId = resolved?.feed_id;
+            effectiveChannelId = resolved?.channel_id;
             matchedNodeId = resolved?.node_id || null;
             isSubject = resolved?.is_subject || false;
             //log(`Target: feed=${effectiveFeedId} channel=${effectiveChannelId}${resolved?.created ? ` (new ${resolved.created})` : ''}${matchedNodeId ? ` node=${matchedNodeId}` : ''}`);
@@ -321,7 +309,7 @@ further_learning: include 3-5 topics the learner could explore next to deepen or
                 content: contentUrl,
                 text_body: textBody,
                 is_lesson: true,
-                is_private: isPrivateLesson,
+                is_private: isPrivateSubject,
                 lesson_content: lesson,
                 rank_hotness: 0.1,
                 boost_amount: 1.0
@@ -329,7 +317,7 @@ further_learning: include 3-5 topics the learner could explore next to deepen or
             Promise.all([
                 Feeds.increment('post_count', { by: 1, where: { feed_id: effectiveFeedId } }),
                 FeedChannels.increment('post_count', { by: 1, where: { channel_id: effectiveChannelId } }),
-                !isPrivateLesson && viewerId !== effectiveFeedId ? Feeds.increment('post_count', { by: 1, where: { feed_id: viewerId } }) : null,
+                !isPrivateSubject && viewerId !== effectiveFeedId ? Feeds.increment('post_count', { by: 1, where: { feed_id: viewerId } }) : null,
                 trackUsage(completion, req.session)
             ]),
             Feeds.findByPk(effectiveFeedId, { attributes: ['feed_name', 'feed_photo', 'is_group'] }),
@@ -348,7 +336,7 @@ further_learning: include 3-5 topics the learner could explore next to deepen or
             channel_id: effectiveChannelId,
             channel_name: channelRecord?.channel_name,
             is_subject: feedRecord?.is_group || false,
-            is_private: isPrivateLesson,
+            is_private: isPrivateSubject,
             title: lesson.title || 'Untitled Lesson',
             poster_id: null
         });
