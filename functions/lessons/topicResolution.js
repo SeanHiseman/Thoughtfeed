@@ -5,14 +5,15 @@ import { Feeds, FeedChannels, Followers, KnowledgeGraphs, KnowledgeNodes, Posts 
 import { conceptSlug } from './concepts.js';
 import { fetchSubjectPhoto } from './images.js';
 import { callGrok, logTokenCost } from './api.js';
-import { getCreateGraphForFeed } from './lazyImports.js';
+import { getCreateGraphForFeed, getGenerateGraphLessons } from './lazyImports.js';
 
 /**
  * Resolve where a lesson prompt belongs in the subject/topic hierarchy.
  * Returns { feed_id, channel_id, feed_name, channel_name, node_id, is_subject, created }.
  * If an existing lesson already covers the prompt, returns { existing_post_id } instead.
  */
-const resolveTopicForLesson = async (prompt, userId, viewerId, grok, hasMembership, hasAttachment = false) => {
+const resolveTopicForLesson = async (prompt, userId, viewerId, grok, hasMembership, hasAttachment = false, isPrivateSubject = false) => {
+    console.log("resolveTopicForLesson isPrivateSubject:", isPrivateSubject);
     const log = (step) => console.log(`[resolve] ${step}`);
     const promptLower = prompt.toLowerCase().trim();
     let _classifyUsage = null;
@@ -29,7 +30,7 @@ const resolveTopicForLesson = async (prompt, userId, viewerId, grok, hasMembersh
         where: {
             is_group: true,
             ...(isPrivateSubject
-                ? { owner_id: userId, is_private: true }
+                ? { feed_owner: userId, type: 'private' }
                 : {
                     [Op.or]: [
                         { type: 'public' },
@@ -302,16 +303,21 @@ Rules:
                         });
                         await KnowledgeNodes.bulkCreate(newRecords);
                         await KnowledgeGraphs.increment('node_count', { by: newRecords.length, where: { graph_id: existingGraph.graph_id } });
+                        // Generate lessons for the new nodes in background
+                        const generateGraphLessons = await getGenerateGraphLessons();
+                        generateGraphLessons(existingGraph.graph_id, bestMatch.feed_id, grok, []);
                     }
                 } else {
-                    // No graph yet — create one for the whole subject
+                    // No graph yet — create one for the whole subject, then generate all lessons
                     const allTopics = await FeedChannels.findAll({
                         where: { feed_id: bestMatch.feed_id, channel_name: { [Op.ne]: 'Main' } },
                         attributes: ['channel_id', 'channel_name'],
                         order: [['display_order', 'ASC']]
                     });
                     const createGraph = await getCreateGraphForFeed();
-                    await createGraph(bestMatch.feed_id, bestMatch.feed_name, allTopics, grok, hasMembership);
+                    const graphResult = await createGraph(bestMatch.feed_id, bestMatch.feed_name, allTopics, grok, hasMembership);
+                    const generateGraphLessons = await getGenerateGraphLessons();
+                    generateGraphLessons(graphResult.graph_id, bestMatch.feed_id, grok, []);
                 }
             } catch (err) {
                 console.error(`[resolve] Graph expansion failed for "${topicName}":`, err.message);
@@ -351,8 +357,25 @@ Rules:
         const newFeedId = v4();
         await Feeds.create({
             feed_id: newFeedId, feed_name: feedName, follower_count: 1,
-            type: 'public', is_group: true, feed_owner: userId
+            type: isPrivateSubject ? 'private' : 'public', is_group: true, feed_owner: userId
         });
+        // Classify category in background — must be one of the valid widget category keys
+        (async () => {
+            try {
+                const { parsed } = await callGrok({
+                    client: grok,
+                    systemPrompt: 'Given a subject name, choose the single best matching category from this exact list: arts, business, geography, health, humanities, language, law, social_sciences, stem, technology. Return JSON: {"category": "chosen_value"}.',
+                    userPrompt: `"${feedName}"`,
+                    imageAttachment: null,
+                    maxTokensOverride: 64
+                });
+                const VALID = new Set(['arts', 'business', 'geography', 'health', 'humanities', 'language', 'law', 'social_sciences', 'stem', 'technology']);
+                const cat = String(parsed?.category || '').toLowerCase().trim();
+                if (VALID.has(cat)) {
+                    await Feeds.update({ category: cat }, { where: { feed_id: newFeedId } });
+                }
+            } catch {}
+        })();
         await FeedChannels.create({
             channel_id: v4(), channel_name: 'Main', feed_id: newFeedId,
             is_posts: true, is_chat: true
@@ -392,7 +415,9 @@ Rules:
         // Find a subject photo in background
         let feedPhoto = null;
         try {
-            feedPhoto = await fetchSubjectPhoto(feedName, prompt);
+            if (!isPrivateSubject) {
+                feedPhoto = await fetchSubjectPhoto(feedName, prompt);
+            }
             if (feedPhoto) {
                 await Feeds.update({ feed_photo: feedPhoto }, { where: { feed_id: newFeedId } });
                 //log(`Set photo for "${feedName}"`);
@@ -441,7 +466,8 @@ Rules:
         return {
             feed_id: newFeedId, channel_id: promptChannel?.channel_id,
             feed_name: feedName, channel_name: promptChannel?.channel_name,
-            feed_photo: feedPhoto, node_id: matchedNodeId, is_subject: true, created: 'subject', _classifyUsage, _totalCostTicks
+            feed_photo: feedPhoto, node_id: matchedNodeId, graph_id: promptGraphResult?.graph_id || null,
+            is_subject: true, created: 'subject', _classifyUsage, _totalCostTicks
         };
     } catch (err) {
         console.error('[resolve] Failed to create new subject:', err.message);
@@ -546,6 +572,7 @@ const findExistingLesson = async (prompt, channelId) => {
  */
 const linkLessonToGraphNode = async (postId, channelId, grok, matchedNodeId, lessonTitle) => {
     try {
+        let _totalCostTicks = 0;
         if (matchedNodeId) {
             await KnowledgeNodes.update({ post_id: postId, is_generating: false }, { where: { node_id: matchedNodeId, post_id: null } });
             //console.log(`[graph-link] Linked post ${postId} to pre-matched node ${matchedNodeId}`);

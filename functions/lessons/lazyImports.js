@@ -8,6 +8,15 @@ const getCreateGraphForFeed = async () => {
     return _createGraphForFeed;
 };
 
+let _generateGraphLessons;
+const getGenerateGraphLessons = async () => {
+    if (!_generateGraphLessons) {
+        const mod = await import('../../routes/knowledgeGraph.js');
+        _generateGraphLessons = mod.generateGraphLessons;
+    }
+    return _generateGraphLessons;
+};
+
 // Lazy import of lessonChat helpers
 let _generateLessonWidgetBank;
 const getGenerateLessonWidgetBank = async () => {
@@ -18,4 +27,4 @@ const getGenerateLessonWidgetBank = async () => {
     return _generateLessonWidgetBank;
 };
 
-export { getCreateGraphForFeed, getGenerateLessonWidgetBank };
+export { getCreateGraphForFeed, getGenerateGraphLessons, getGenerateLessonWidgetBank };

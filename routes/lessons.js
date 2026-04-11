@@ -5,12 +5,13 @@ import dotenv from 'dotenv';
 import { fileURLToPath } from 'url';
 import fs from 'fs';
 import { GenerateFileName } from '../functions/media_handling/generateFileName.js';
-import { Concepts, Feeds, FeedChannels, Followers, KnowledgeGraphs, KnowledgeNodes, LessonConcepts, LessonConversations, LessonScores, LessonSections, Posts, UserConceptMastery, UserLessonHistory, UserNodeProgress, UserSubjectXP, Users, XPEvents } from '../models/relationships.js';
+import { Concepts, Feeds, FeedChannels, Followers, KnowledgeGraphs, KnowledgeNodes, LessonConcepts, LessonConversations, LessonScores, LessonSections, Posts, UserConceptMastery, UserLessonHistory, UserNodeProgress } from '../models/relationships.js';
 import multer from 'multer';
 import path from 'path';
 import { createRequire } from 'module';
 const require = createRequire(import.meta.url);
 const { PDFParse } = require('pdf-parse');
+import { Op } from 'sequelize';
 import OpenAI from 'openai';
 import { Router } from 'express';
 import { standardLimiter, higherLimiter } from '../functions/checks/limiters.js';
@@ -24,7 +25,7 @@ import { extractAndStoreConceptsBackground, updateConceptMastery, calcEffectiveM
 import { resolveTopicForLesson, linkLessonToGraphNode } from '../functions/lessons/topicResolution.js';
 import { logTokenCost, trackUsage, callGrok } from '../functions/lessons/api.js';
 import { fixTakeawaysOrder } from '../functions/lessons/formatting.js';
-import { getGenerateLessonWidgetBank } from '../functions/lessons/lazyImports.js';
+import { getGenerateGraphLessons, getGenerateLessonWidgetBank } from '../functions/lessons/lazyImports.js';
 
 dotenv.config();
 const __filename = fileURLToPath(import.meta.url);
@@ -103,7 +104,13 @@ further_learning: include 3-5 topics the learner could explore next to deepen or
                         {"title":"...","sections":[<${sectionCount} sections: mix of content, video where appropriate, quiz — LAST section MUST be takeaways>],//"sources":[],"further_learning":[{"title":"...","description":"..."}],"concepts":["specific concept 1","specific concept 2","..."]}`;
                     const tokenBudget = estimateTokenBudget(sectionCount, 'Long');
                     //log(`Regenerating "${title}" (${tokenBudget} tokens)`);
-                    const { parsed: lesson, completion } = await callGrok(grok, systemPrompt, userPrompt, sessionData.has_membership, tokenBudget);
+                    const { parsed: lesson, completion } = await callGrok({
+                        client: grok,
+                        systemPrompt,
+                        userPrompt,
+                        imageAttachment: null,
+                        maxTokensOverride: tokenBudget
+                    });
                     if (lesson.sections) lesson.sections = fixTakeawaysOrder(await resolveAllSections(lesson.sections, lesson.title || title));
                     if (sessionData.has_membership) lesson.audio_auto_generated = true;
                     await Posts.update({ title: lesson.title || title, lesson_content: lesson }, { where: { post_id: regenPostId } });
@@ -144,7 +151,7 @@ further_learning: include 3-5 topics the learner could explore next to deepen or
             if (!res.headersSent) res.status(408).json({ success: false, error: 'Request timeout' });
         }, 300000);
         const prompt = raw.prompt;
-        const isPrivateSubject = raw.is_private_subject === 'false' || raw.is_private_subject === false ? false : true; //Create lesson in public or private feed
+        const isPrivateSubject = raw.is_private_subject === true || raw.is_private_subject === 'true'; //Create lesson in public or private feed
         const feed_id = raw.feed_id;
         const channel_id = raw.channel_id;
         graphNodeId = raw.graphNodeId || null;
@@ -186,7 +193,7 @@ further_learning: include 3-5 topics the learner could explore next to deepen or
             return res.status(401).json({ success: false, error: 'Not authenticated' });
         }
         // If coming from a knowledge graph node, resolve directly from the node
-        let effectiveFeedId, effectiveChannelId, matchedNodeId, isSubject;
+        let effectiveFeedId, effectiveChannelId, matchedNodeId, isSubject, resolvedGraphId = null;
         let isPrivateLesson = false;
         if (graphNodeId && graphId) {
             const node = await KnowledgeNodes.findOne({ where: { node_id: graphNodeId, graph_id: graphId } });
@@ -231,6 +238,7 @@ further_learning: include 3-5 topics the learner could explore next to deepen or
             effectiveChannelId = resolved?.channel_id;
             matchedNodeId = resolved?.node_id || null;
             isSubject = resolved?.is_subject || false;
+            resolvedGraphId = resolved?.graph_id || null;
             //log(`Target: feed=${effectiveFeedId} channel=${effectiveChannelId}${resolved?.created ? ` (new ${resolved.created})` : ''}${matchedNodeId ? ` node=${matchedNodeId}` : ''}`);
         }
         if (!effectiveFeedId || !effectiveChannelId) {
@@ -264,7 +272,13 @@ further_learning: include 3-5 topics the learner could explore next to deepen or
             {"title":"...","sections":[<${sectionCount} sections: mix of content, video where appropriate, quiz — LAST section MUST be takeaways>],//"sources":[],"further_learning":[{"title":"...","description":"..."}],"concepts":["specific concept 1","specific concept 2","..."]}`;
         const tokenBudget = estimateTokenBudget(sectionCount, 'Long');
         log(`Calling Grok (${tokenBudget} tokens)`);
-        const { parsed: lesson, completion } = await callGrok(grok, systemPrompt, userPrompt, imagePayload, tokenBudget);
+        const { parsed: lesson, completion } = await callGrok({
+            client: grok,
+            systemPrompt,
+            userPrompt,
+            imageAttachment: imagePayload,
+            maxTokensOverride: tokenBudget
+        });
         //log(`Parsed: "${lesson.title}" (${lesson.sections?.length} sections, ${lesson.concepts?.length || 0} concepts)`);
         const lessonCost = logTokenCost('lesson generation', completion.usage);
         const lessonRawTicks = completion.usage?.cost_in_usd_ticks || 0;
@@ -320,7 +334,7 @@ further_learning: include 3-5 topics the learner could explore next to deepen or
                 !isPrivateSubject && viewerId !== effectiveFeedId ? Feeds.increment('post_count', { by: 1, where: { feed_id: viewerId } }) : null,
                 trackUsage(completion, req.session)
             ]),
-            Feeds.findByPk(effectiveFeedId, { attributes: ['feed_name', 'feed_photo', 'is_group'] }),
+            Feeds.findByPk(effectiveFeedId, { attributes: ['feed_name', 'feed_photo', 'is_group', 'category'] }),
             FeedChannels.findByPk(effectiveChannelId, { attributes: ['channel_name'] })
         ]);
         const resolveRawTicks = _routeClassifyUsage?.cost_in_usd_ticks || 0;
@@ -356,6 +370,14 @@ further_learning: include 3-5 topics the learner could explore next to deepen or
             feedRecord?.feed_name || '', channelRecord?.channel_name || '',
             feedRecord?.category || null
         )).catch(() => {});
+        // Generate lessons for remaining graph nodes in the background
+        if (graphNodeId && graphId) {
+            // Explicit graph node path — generate sibling nodes
+            getGenerateGraphLessons().then(fn => fn(graphId, effectiveFeedId, grok, [graphNodeId])).catch(() => {});
+        } else if (resolvedGraphId) {
+            // New subject was created — generate all other graph nodes (main lesson's node is excluded)
+            getGenerateGraphLessons().then(fn => fn(resolvedGraphId, effectiveFeedId, grok, matchedNodeId ? [matchedNodeId] : [])).catch(() => {});
+        }
     } catch (error) {
         clearTimeout(timeout);
         if (graphNodeId) await KnowledgeNodes.update({ is_generating: false }, { where: { node_id: graphNodeId } }).catch(() => {});

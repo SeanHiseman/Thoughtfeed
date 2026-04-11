@@ -183,13 +183,13 @@ const BaseLayout = () => {
 			} catch {}
 			let data;
 			const reqTimeout = 310000;
-			const isPrivateSubject = learnFile ? true : (lessonSettings.addToSubject ?? false); //'addToSubject is old term for public/private
+			const isPrivateSubject = learnFile ? true : lessonSettings.addToSubject === false; //'addToSubject is old term for public/private
 			if (learnFile) {
 				const form = new FormData();
 				form.append('prompt', learnPrompt.trim());
 				form.append('feed_id', feedId);
 				form.append('channel_id', channelId);
-				form.append('addToSubject', 'false');
+				form.append('is_private_subject', 'true');
 				form.append('attachment', learnFile);
 				({ data } = await api.post('/generate_lesson', form, {
 					headers: { 'Content-Type': 'multipart/form-data' },
@@ -585,13 +585,38 @@ const BaseLayout = () => {
         }
     };
 
-	const handleSubjectCreated = (created) => {
+	const handleSubjectCreated = (created, lessonInfo) => {
 		const newFeed = { feed_id: created?.feed_id, feed_name: created?.feed_name, feed_photo: created?.feed_photo, link_type: 's' };
 		const followedFeeds = JSON.parse(localStorage.getItem('followedFeeds') || '[]');
-		localStorage.setItem('followedFeeds', JSON.stringify([...followedFeeds, newFeed]));
+		if (!followedFeeds.some(f => f.feed_id === created?.feed_id)) {
+			localStorage.setItem('followedFeeds', JSON.stringify([...followedFeeds, newFeed]));
+		}
 		updateFeeds();
 		setShowCreateSubjectModal(false);
-		navigate(`/s/${created?.feed_name}/graphs`);
+		if (lessonInfo?.post_id) {
+			const cachedItems = JSON.parse(localStorage.getItem('lessonsFeedItems') || '[]');
+			const lastViewedIndex = parseInt(localStorage.getItem('lessonsLastFullyViewedIndex') || '-1', 10);
+			const insertIndex = Math.min(lastViewedIndex + 1, cachedItems.length);
+			cachedItems.splice(insertIndex, 0, {
+				feed_item_type: 'lesson',
+				post_id: lessonInfo.post_id,
+				title: lessonInfo.title || created?.feed_name || '',
+				is_lesson: true,
+				is_private: created?.type === 'private',
+				parent_id: null,
+				poster_id: null,
+				created_at: new Date().toISOString(),
+				upvotes: 0, downvotes: 0, views: 0, replies: 0,
+				poster: { feed_id: viewer?.feed_id, feed_name: viewer?.feed_name, feed_photo: viewer?.feed_photo || null },
+				parentChannel: {
+					feed: { feed_id: created?.feed_id, feed_name: created?.feed_name, feed_photo: created?.feed_photo || null, is_group: true }
+				}
+			});
+			localStorage.setItem('lessonsFeedItems', JSON.stringify(cachedItems));
+			navigate('/lessons', { state: { newLessonIndex: insertIndex } });
+		} else {
+			navigate('/lessons');
+		}
 	};
 
     const updateFeeds = useCallback(() => {

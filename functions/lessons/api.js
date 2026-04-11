@@ -1,5 +1,8 @@
 import { Users } from '../../models/relationships.js';
 import { safeJsonRepair } from './lessonUtils.js';
+import dotenv from 'dotenv';
+
+dotenv.config();
 
 /**
  * Log token counts and USD cost for a Grok call.
@@ -33,7 +36,7 @@ const trackUsage = async (completion, session) => {
 };
 
 /** Call Grok and parse JSON response. */
-const callGrok = async (grok, systemPrompt, userPrompt, imageAttachment, maxTokensOverride) => {
+const callGrok = async ({ client, systemPrompt, userPrompt, imageAttachment = null, maxTokensOverride = 16384 }) => {
     let userContent;
     if (imageAttachment?.base64 && imageAttachment?.mime) {
         userContent = [
@@ -46,7 +49,7 @@ const callGrok = async (grok, systemPrompt, userPrompt, imageAttachment, maxToke
     const tokens = maxTokensOverride || 16384;
     const model = 'grok-4-1-fast-non-reasoning';
     //console.log(`[grok] ${model} (${tokens} tokens)`);
-    const completion = await grok.chat.completions.create({
+    const completion = await client.chat.completions.create({
         model,
         max_tokens: tokens,
         response_format: { type: 'json_object' },
@@ -59,12 +62,4 @@ const callGrok = async (grok, systemPrompt, userPrompt, imageAttachment, maxToke
     return { parsed, completion };
 };
 
-/** Call Grok with batch processing. Processes multiple requests in parallel. */
-const callGrokBatch = async (grok, requests) => {
-    const results = await Promise.allSettled(
-        requests.map(req => callGrok(grok, req.systemPrompt, req.userPrompt, req.imageAttachment, req.maxTokensOverride))
-    );
-    return results;
-};
-
-export { logTokenCost, trackUsage, callGrok, callGrokBatch };
+export { logTokenCost, trackUsage, callGrok };

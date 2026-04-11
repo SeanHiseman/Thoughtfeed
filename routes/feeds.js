@@ -2,7 +2,8 @@ import { ApplyAlgorithm } from '../custom_algorithms/applyAlgorithm.js';
 import { scoreLessonPriority } from '../custom_algorithms/priorityEngine.js';
 import authenticateCheck from '../functions/checks/authenticateCheck.js';
 import { callGrok } from './lessons.js';
-import { createGraphForFeed } from './knowledgeGraph.js';
+import { createGraphForFeed, generateGraphLessons } from './knowledgeGraph.js';
+import { generateLessonFromNode } from '../functions/lessons/lessonGenerator.js';
 import ConnectCheck from '../functions/checks/connectCheck.js';
 import { Concepts, ConnectRequests, CourseProgress, DeepFeeds, DeepFeedContent, Feeds, FeedChannels, FeedChannelMessages, FeedChannelViews, Followers, FollowRequests, KnowledgeGraphs, KnowledgeNodes, LessonConcepts, LessonConversations, LessonScores, LessonSections, Posts, PostVotes, Reposts, SavedPosts, SavedPostChannels, UserNodeProgress, Users } from '../models/relationships.js';
 import DeleteMedia from '../functions/media_handling/deleteMedia.js';
@@ -16,6 +17,7 @@ import imageUpload from '../functions/media_handling/imageUpload.js';
 import fs from 'fs';
 import multer from 'multer';
 import { Op } from 'sequelize';
+import OpenAI from 'openai';
 import path from 'path';
 import { Router } from 'express';
 import sequelize from '../databaseSetup.js';
@@ -35,6 +37,11 @@ const defaultImages = [process.env.DEFAULT_USER_IMAGE, process.env.DEFAULT_GROUP
 const calculateFileSize = (file) => {
     return file.size / (1024 * 1024);
 };
+
+const grok = new OpenAI({
+    apiKey: process.env.XAI_API_KEY,
+    baseURL: 'https://api.x.ai/v1'
+});
 
 const checkProfileStorageLimit = async (req, res, next) => {
     try {
@@ -312,16 +319,6 @@ router.post('/create_feed', standardLimiter, authenticateCheck, checkProfileStor
                 user.storage_count += fileSize;
                 await user.save();
             }
-            const inferCategory = (name) => {
-                const n = name.toLowerCase();
-                const languageKeywords = ['french', 'spanish', 'german', 'italian', 'portuguese', 'mandarin', 'chinese', 'japanese', 'korean', 'arabic', 'russian', 'hindi', 'latin', 'greek', 'dutch', 'swedish', 'language', 'linguistics', 'grammar', 'vocabulary', 'pronunciation'];
-                const stemKeywords = ['math', 'mathematics', 'algebra', 'calculus', 'geometry', 'statistics', 'physics', 'chemistry', 'biology', 'science', 'programming', 'coding', 'computer', 'engineering', 'robotics', 'data', 'algorithm', 'astronomy', 'geology', 'ecology', 'genetics', 'neuroscience', 'biochemistry', 'thermodynamics', 'electromagnetism'];
-                const humanitiesKeywords = ['history', 'literature', 'philosophy', 'psychology', 'sociology', 'anthropology', 'economics', 'politics', 'art', 'music', 'religion', 'theology', 'law', 'ethics', 'geography', 'culture', 'media', 'journalism', 'writing', 'poetry', 'drama', 'film', 'archaeology'];
-                if (languageKeywords.some(k => n.includes(k))) return 'language';
-                if (stemKeywords.some(k => n.includes(k))) return 'stem';
-                if (humanitiesKeywords.some(k => n.includes(k))) return 'humanities';
-                return null;
-            };
             const feed = await Feeds.create({
                 feed_id: v4(),
                 feed_name: feedName,
@@ -329,10 +326,29 @@ router.post('/create_feed', standardLimiter, authenticateCheck, checkProfileStor
                 follower_count: 1,
                 type: type,
                 is_group: isGroup,
-                feed_owner: (isGroup === 'true' || isGroup === true) ? process.env.ADMIN_ID : feedOwner,
+                feed_owner: (isGroup === 'true' || isGroup === true) && type !== 'private' ? process.env.ADMIN_ID : feedOwner,
                 description: description || null,
-                category: (isGroup === 'true' || isGroup === true) ? inferCategory(feedName) : null
+                category: null
             });
+            // Classify category in background using AI — must be one of the valid widget category keys
+            if (isGroup === 'true' || isGroup === true) {
+                (async () => {
+                    try {
+                        const { parsed } = await callGrok({
+                            client: grok,
+                            systemPrompt: 'Given a subject name and optional description, choose the single best matching category from this exact list: arts, business, geography, health, humanities, language, law, social_sciences, stem, technology. Return JSON: {"category": "chosen_value"}.',
+                            userPrompt: description ? `"${feedName}" — ${description}` : `"${feedName}"`,
+                            imageAttachment: null,
+                            maxTokensOverride: 64
+                        });
+                        const VALID = new Set(['arts', 'business', 'geography', 'health', 'humanities', 'language', 'law', 'social_sciences', 'stem', 'technology']);
+                        const cat = String(parsed?.category || '').toLowerCase().trim();
+                        if (VALID.has(cat)) {
+                            await Feeds.update({ category: cat }, { where: { feed_id: feed.feed_id } });
+                        }
+                    } catch {}
+                })();
+            }
             await FeedChannels.create({
                 channel_id: v4(),
                 channel_name: 'Main',
@@ -351,11 +367,13 @@ router.post('/create_feed', standardLimiter, authenticateCheck, checkProfileStor
                 let topicNames = [];
                 if (autoGenerateTopics === 'true' && (feedName || description)) {
                     try {
-                        const { parsed } = await callGrok(
-                            'You are an expert curriculum designer. Given a subject name and description, generate a list of at least 10 core academic topics ordered by expected learning progression, starting with foundational topics first.',
-                            `Subject: "${feedName}"\nDescription: "${description || feedName}"\n\nReturn JSON: {"topics": ["Topic 1", "Topic 2", ...]} where topics are ordered from first to last in a typical learning sequence.`,
-                            req.currentUser?.has_membership || false, null, 1024
-                        );
+                        const { parsed } = await callGrok({
+                            client: grok,
+                            systemPrompt: 'You are an expert curriculum designer. Given a subject name and description, generate a list of at least 10 core academic topics ordered by expected learning progression, starting with foundational topics first.',
+                            userPrompt: `Subject: "${feedName}"\nDescription: "${description || feedName}"\n\nReturn JSON: {"topics": ["Topic 1", "Topic 2", ...]} where topics are ordered from first to last in a typical learning sequence.`,
+                            imageAttachment: null,
+                            maxTokensOverride: 1024
+                        });
                         topicNames = Array.isArray(parsed?.topics) ? parsed.topics.slice(0, 10) : [];
                     } catch (err) {
                         console.error('[create_feed] Auto topic generation failed:', err.message);
@@ -363,7 +381,6 @@ router.post('/create_feed', standardLimiter, authenticateCheck, checkProfileStor
                 } else if (topicsJson) {
                     try { topicNames = JSON.parse(topicsJson); } catch {}
                 }
-
                 let displayOrder = 1;
                 for (const name of topicNames) {
                     const trimmed = String(name).trim().slice(0, 50);
@@ -378,16 +395,38 @@ router.post('/create_feed', standardLimiter, authenticateCheck, checkProfileStor
                     });
                     topicChannels.push({ channel_id: ch.channel_id, channel_name: ch.channel_name });
                 }
-
-                // Trigger subject-level knowledge graph generation in the background
+                // Generate graph + first lesson synchronously, rest in background
                 if (topicChannels.length > 0) {
                     const hasMembership = req.currentUser?.has_membership || false;
-                    createGraphForFeed(feed.feed_id, feed.feed_name, topicChannels, hasMembership).catch(err =>
-                        console.error(`[create_feed] Graph generation failed for "${feed.feed_name}":`, err.message)
-                    );
+                    let firstPostId = null, firstPostTitle = null;
+                    try {
+                        const graphResult = await createGraphForFeed(feed.feed_id, feed.feed_name, topicChannels, grok, hasMembership);
+                        const sortedNodes = [...(graphResult.nodes || [])].sort((a, b) => (a.depth || 0) - (b.depth || 0));
+                        const firstNode = sortedNodes[0];
+                        if (firstNode) {
+                            await KnowledgeNodes.update({ is_generating: true }, { where: { node_id: firstNode.node_id } });
+                            firstPostId = await generateLessonFromNode({
+                                grok,
+                                node: firstNode,
+                                feedId: feed.feed_id,
+                                channelId: firstNode.topic_id || null,
+                                isPrivate: type === 'private',
+                                callGrok,
+                                logPrefix: '[create_feed:first]'
+                            });
+                            if (firstPostId) {
+                                const post = await Posts.findByPk(firstPostId, { attributes: ['title'] });
+                                firstPostTitle = post?.title || firstNode.title;
+                            }
+                            generateGraphLessons(graphResult.graph_id, feed.feed_id, grok, firstNode ? [firstNode.node_id] : []);
+                        }
+                    } catch (err) {
+                        console.error(`[create_feed] Graph/lesson generation failed for "${feed.feed_name}":`, err.message);
+                    }
+                    res.status(201).json({ success: true, feed, topicChannels, first_post_id: firstPostId, first_post_title: firstPostTitle });
+                    return;
                 }
             }
-
             res.status(201).json({ success: true, feed, topicChannels });
         } catch (error) {
             console.error(new Date().toISOString(), '/create_feed:', error);

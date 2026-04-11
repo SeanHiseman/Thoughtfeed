@@ -109,7 +109,10 @@ const CreateSubjectModal = ({
             if (response.data?.success) {
                 const created = response.data?.feed;
                 resetState();
-                onCreated(created, subjectDesc);
+                onCreated(created, {
+                    post_id: response.data.first_post_id || null,
+                    title: response.data.first_post_title || null
+                });
             }
         } catch (err) {
             setError(

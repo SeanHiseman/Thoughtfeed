@@ -18,46 +18,6 @@ import { useContext, useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { ValidateTextInput } from '../../functions/validateTextInput';
 
-const SubjectGraphsOverview = ({ channels, knowledgeGraph, feedName, urlPrefix, navigate }) => {
-    const nonMain = (channels || []).filter(c => c?.channel_name !== 'Main' && c?.channel_id);
-    // Count nodes per topic from the single subject graph
-    const nodeCountByTopic = {};
-    if (knowledgeGraph?.nodes) {
-        for (const node of knowledgeGraph.nodes) {
-            if (node.topic_id) {
-                nodeCountByTopic[node.topic_id] = (nodeCountByTopic[node.topic_id] || 0) + 1;
-            }
-        }
-    }
-
-    return (
-        <div className="channel-feed subject-graphs-overview">
-            <h2 className="large-text bold" style={{ padding: 'var(--medium-margin)', marginBottom: 0 }}>Topics</h2>
-            {nonMain.length === 0 ? (
-                <p className="small-text faded-text" style={{ padding: 'var(--medium-margin)' }}>No topics yet. Add topics from the sidebar.</p>
-            ) : (
-                <div className="subject-graphs-grid">
-                    {nonMain.map(ch => {
-                        const count = nodeCountByTopic[ch.channel_id] || 0;
-                        return (
-                            <button
-                                key={ch.channel_id}
-                                className="subject-graph-card"
-                                onClick={() => navigate(`/${urlPrefix}/${feedName}/${ch.channel_name}`)}
-                            >
-                                <span className="subject-graph-card-title">{ch.channel_name}</span>
-                                <span className="subject-graph-card-meta">
-                                    {count > 0 ? `${count} nodes` : 'No nodes yet'}
-                                </span>
-                                <span className="subject-graph-card-arrow">→</span>
-                            </button>
-                        );
-                    })}
-                </div>
-            )}
-        </div>
-    );
-};
 
 const FeedHome = () => {
     const [canRemove, setCanRemove] = useState(false);
@@ -414,7 +374,7 @@ const FeedHome = () => {
         && hasUnreadMessages(channelRender?.channel_id, channelRender?.updated_at, true);
 
     useEffect(() => {
-        if (!channelRender && channels.length > 0 && channel_name !== 'Main' && channel_name !== 'graphs') {
+        if (!channelRender && channels.length > 0 && channel_name !== 'Main') {
             //Channel doesn't exist, redirect to Main and clean up localStorage
             setFeedErrorMessage('Channel not found. Redirecting to Main channel...');
             //Remove the deleted channel from localStorage cache
@@ -703,10 +663,7 @@ const FeedHome = () => {
         if (showDrafts) return renderPostChannel(true);
         if (replyingToPost) return renderContentForm(true);
         if (showPostForm) return renderContentForm(false);
-        if (channel_name === 'graphs' && feed?.is_group) {
-            return <SubjectGraphsOverview channels={channels} knowledgeGraph={knowledgeGraph} feedName={feed_name} urlPrefix={urlPrefix} navigate={navigate} />;
-        }
-        if (!channelRender) return null;
+if (!channelRender) return null;
         if (showKnowledgeGraph) {
             return (
                 <div className="channel-feed" style={{ alignItems: 'stretch' }}>

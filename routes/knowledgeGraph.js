@@ -1,4 +1,5 @@
 import authenticateCheck from '../functions/checks/authenticateCheck.js';
+import { generateLessonFromNode } from '../functions/lessons/lessonGenerator.js';
 import { getSiteRole, isSiteMod } from '../functions/checks/permissionCheck.js';
 import { standardLimiter } from '../functions/checks/limiters.js';
 import { Concepts, Feeds, FeedChannels, FeedWidgets, Followers, KnowledgeGraphs, KnowledgeNodes, LessonScores, Posts, PostVotes, UserConceptMastery, UserLessonHistory, UserNodeProgress, Users, WidgetBank, WidgetResults, WidgetTemplates } from '../models/relationships.js';
@@ -9,7 +10,6 @@ import { v4 } from 'uuid';
 import { Op } from 'sequelize';
 import dotenv from 'dotenv';
 import OpenAI from 'openai';
-
 dotenv.config();
 const router = Router();
 const grok = new OpenAI({
@@ -56,6 +56,7 @@ router.post('/knowledge/create', authenticateCheck, standardLimiter, async (req,
             node_count: result.node_count,
             nodes: result.nodes
         });
+        generateGraphLessons(result.graph_id, feed_id, grok);
     } catch (error) {
         console.error('/knowledge/create error:', error);
         if (!res.headersSent) res.status(500).json({ success: false, error: error.message });
@@ -95,7 +96,13 @@ Rules:
 - Make descriptions concise but informative (1-2 sentences)
 - Title should be clear and descriptive (max 200 chars)`;
 
-    const { parsed, completion } = await callGrok(grok, systemPrompt, `Create a knowledge graph for the subject "${feedName}" with these topics: ${topicNames}`, null, 8192);
+    const { parsed, completion } = await callGrok({
+        client: grok,
+        systemPrompt,
+        userPrompt: `Create a knowledge graph for the subject "${feedName}" with these topics: ${topicNames}`,
+        imageAttachment: null,
+        maxTokensOverride: 8192
+    });
     logTokenCost('knowledge graph generation', completion.usage);
     if (!parsed.nodes || !Array.isArray(parsed.nodes) || parsed.nodes.length === 0) {
         throw new Error('AI returned invalid graph structure');
@@ -146,7 +153,49 @@ Rules:
         is_public: true
     });
     await KnowledgeNodes.bulkCreate(nodeRecords);
-    return { graph_id: graphId, title: parsed.title || feedName, node_count: nodeRecords.length, nodes: nodeRecords };
+    return { graph_id: graphId, feed_id: feedId, title: parsed.title || feedName, node_count: nodeRecords.length, nodes: nodeRecords };
+}
+
+// ============================================================
+// Generate lessons for all ungenerated nodes in a graph (background)
+// Pass excludeNodeIds to skip nodes already being handled by the main lesson flow
+// ============================================================
+export async function generateGraphLessons(graphId, feedId, grokClient, excludeNodeIds = []) {
+    setImmediate(async () => {
+        try {
+            const feed = await Feeds.findByPk(feedId, { attributes: ['type'], raw: true });
+            const isPrivate = feed?.type === 'private';
+            const whereClause = {
+                graph_id: graphId,
+                post_id: null,
+                is_generating: false,
+                ...(excludeNodeIds.length ? { node_id: { [Op.notIn]: excludeNodeIds } } : {})
+            };
+            const nodes = await KnowledgeNodes.findAll({
+                where: whereClause,
+                attributes: ['node_id', 'title', 'topic_id'],
+                raw: true
+            });
+            if (!nodes.length) return;
+            await KnowledgeNodes.update(
+                { is_generating: true },
+                { where: { node_id: nodes.map(n => n.node_id) } }
+            );
+            for (const node of nodes) {
+                generateLessonFromNode({
+                    grok: grokClient,
+                    node,
+                    feedId,
+                    channelId: node.topic_id || null,
+                    isPrivate,
+                    callGrok,
+                    logPrefix: '[graph]'
+                });
+            }
+        } catch (err) {
+            console.error(`[generateGraphLessons] Failed for graph ${graphId}:`, err.message);
+        }
+    });
 }
 
 // ============================================================
