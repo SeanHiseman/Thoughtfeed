@@ -1,6 +1,11 @@
-import { Posts, KnowledgeNodes } from '../../models/relationships.js';
+import OpenAI from 'openai';
+import { Feeds, Posts, KnowledgeNodes } from '../../models/relationships.js';
 import { CONCEPTS_RULE, LATEX_RULE, NO_EMOJI_RULE, SECTION_TYPES_DOC, STRUCTURE_RULES, WIKIPEDIA_LINKS_RULE, WRITING_STYLE_DOC } from './lessonPrompts.js';
+import { generateLessonExtras } from './audioFlashcards.js';
+import { callGrok } from './api.js';
 import { v4 } from 'uuid';
+
+const grok = new OpenAI({ apiKey: process.env.XAI_API_KEY, baseURL: 'https://api.x.ai/v1' });
 
 const GRAPH_SYSTEM_PROMPT = `Generate educational JSON lessons. The JSON response MUST include a top-level "concepts" array — this is mandatory, not optional. Advanced difficulty. Body: 1-2 short paragraphs (3-4 sentences each), plain text, no markdown except Wikipedia links.
 ${CONCEPTS_RULE}
@@ -48,6 +53,7 @@ export const generateLessonFromNode = async ({ grok, node, feedId, channelId, is
             { post_id: postId, is_generating: false },
             { where: { node_id: node.node_id } }
         );
+        generateLessonExtras(postId, lesson, lesson.title || node.title, feedId, channelId).catch(() => {});
         console.log(`${logPrefix} ✓ ${node.node_id} -> ${postId}`);
         return postId;
     } catch (err) {
@@ -58,4 +64,33 @@ export const generateLessonFromNode = async ({ grok, node, feedId, channelId, is
         ).catch(() => {});
         return null;
     }
+};
+
+/**
+ * Generate lessons for an array of graph nodes sequentially.
+ * Used by the populateGraphNodeLessons script.
+ * Returns { processed, failed }.
+ */
+export const submitBatchJob = async (nodes, feedId, graphId) => {
+    const feed = await Feeds.findByPk(feedId, { attributes: ['type'], raw: true });
+    const isPrivate = feed?.type === 'private';
+    let processed = 0;
+    let failed = 0;
+    await KnowledgeNodes.update(
+        { is_generating: true },
+        { where: { node_id: nodes.map(n => n.node_id) } }
+    );
+    for (const node of nodes) {
+        const postId = await generateLessonFromNode({
+            grok,
+            node,
+            feedId,
+            channelId: node.topic_id || null,
+            isPrivate,
+            callGrok,
+            logPrefix: '[batch]'
+        });
+        if (postId) processed++; else failed++;
+    }
+    return { processed, failed };
 };

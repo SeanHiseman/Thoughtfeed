@@ -863,42 +863,8 @@ export async function generateLessonWidgetBank(postId, lessonContent, feedId, ch
             allSections.push(...lessonContent.sections);
         }
 
-        // --- 2. Build quiz bank entries ---
-        const quizBankEntries = [];
-        for (let si = 0; si < allSections.length; si++) {
-            const s = allSections[si];
-            if (s.type !== 'quiz' || !Array.isArray(s.question_bank)) continue;
-            const prevSection = si > 0 ? allSections[si - 1] : null;
-            const sourceContent = prevSection?.body
-                ? String(prevSection.body).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 600)
-                : null;
-            for (const q of s.question_bank) {
-                if (!q.question || !Array.isArray(q.options) || q.correct === undefined) continue;
-                quizBankEntries.push({
-                    bank_id: v4(),
-                    source_post_id: postId,
-                    feed_id: feedId,
-                    channel_id: channelId,
-                    widget_type: 'standalone_quiz',
-                    widget_data: {
-                        question: q.question,
-                        options: q.options,
-                        correct: q.correct,
-                        explanation: q.explanation || '',
-                        concepts: q.concepts || [],
-                        source_lesson_title: lessonContent.title || '',
-                        source_content: sourceContent
-                    }
-                });
-            }
-        }
-        if (quizBankEntries.length > 0) {
-            await WidgetBank.bulkCreate(quizBankEntries, { ignoreDuplicates: true });
-            // Validate answer correctness in background
-            validateQuizBankEntries(quizBankEntries.map(b => b.bank_id)).catch(() => {});
-        }
-
-        // --- 3. Generate category-specific widget from lesson content ---
+        // --- 2. Generate category-specific widget from lesson content ---
+        // (Quiz bank entries are handled by generateLessonExtras in audioFlashcards.js)
         if (!feedCategory) return;
         const CATEGORY_WIDGET_TYPE = {
             arts:            'arts_critique',

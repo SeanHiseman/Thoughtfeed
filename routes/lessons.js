@@ -17,7 +17,7 @@ import { Router } from 'express';
 import { standardLimiter, higherLimiter } from '../functions/checks/limiters.js';
 import { UploadToS3 } from '../functions/media_handling/s3Handling.js';
 import { v4 } from 'uuid';
-import { generateLessonAudio, generateLessonFlashcards } from '../functions/lessons/audioFlashcards.js';
+import { generateLessonAudio, generateLessonExtras, generateLessonFlashcards } from '../functions/lessons/audioFlashcards.js';
 import { fetchOpenverseImage, resolveAllSections, resolveSourcesBackground } from '../functions/lessons/mediaFetchers.js';
 import { CONCEPTS_RULE, estimateTokenBudget, LATEX_RULE, LESSON_LENGTH_MAP, NO_EMOJI_RULE, SECTION_LENGTH_MAP, SECTION_TYPES_DOC, STRUCTURE_RULES, WIKIPEDIA_LINKS_RULE, WRITING_STYLE_DOC } from '../functions/lessons/lessonPrompts.js';
 import { awardXP, convXP } from '../functions/lessons/xp.js';
@@ -112,7 +112,6 @@ further_learning: include 3-5 topics the learner could explore next to deepen or
                         maxTokensOverride: tokenBudget
                     });
                     if (lesson.sections) lesson.sections = fixTakeawaysOrder(await resolveAllSections(lesson.sections, lesson.title || title));
-                    if (sessionData.has_membership) lesson.audio_auto_generated = true;
                     await Posts.update({ title: lesson.title || title, lesson_content: lesson }, { where: { post_id: regenPostId } });
                     await trackUsage(completion, sessionData).catch(() => {});
                     const [feedRecord, channelRecord] = await Promise.all([
@@ -121,10 +120,7 @@ further_learning: include 3-5 topics the learner could explore next to deepen or
                     ]);
                     //resolveSourcesBackground(regenPostId, lesson.title || title, false);
                     extractAndStoreConceptsBackground(regenPostId, lesson, channelId, grok);
-                    if (sessionData.has_membership) {
-                        generateLessonAudio(regenPostId, lesson, lesson.title || title).catch(() => {});
-                        generateLessonFlashcards(regenPostId, lesson, lesson.title || title).catch(() => {});
-                    }
+                    generateLessonExtras(regenPostId, lesson, lesson.title || title, feedId, channelId).catch(() => {});
                     getGenerateLessonWidgetBank().then(fn => fn(
                         regenPostId, lesson, feedId, channelId,
                         feedRecord?.feed_name || '', channelRecord?.channel_name || '',
@@ -311,7 +307,6 @@ further_learning: include 3-5 topics the learner could explore next to deepen or
             })(),
             contentAnalyser.extractTextBody(finalHtml)
         ]);
-        if (hasMembership) lesson.audio_auto_generated = true;
         const postId = v4();
         const [,, feedRecord, channelRecord] = await Promise.all([
             Posts.create({
@@ -358,10 +353,7 @@ further_learning: include 3-5 topics the learner could explore next to deepen or
             await KnowledgeNodes.update({ post_id: postId, is_generating: false }, { where: { node_id: graphNodeId } });
             await UserNodeProgress.upsert({ progress_id: v4(), user_id: userId, node_id: graphNodeId, graph_id: graphId, status: 'in_progress' });
         }
-        if (hasMembership) {
-            generateLessonAudio(postId, lesson, lesson.title || '').catch(() => {});
-            generateLessonFlashcards(postId, lesson, lesson.title || '').catch(() => {});
-        }
+        generateLessonExtras(postId, lesson, lesson.title || '', effectiveFeedId, effectiveChannelId).catch(() => {});
         //resolveSourcesBackground(postId, lesson.title || '', false);
         extractAndStoreConceptsBackground(postId, lesson, effectiveChannelId, grok);
         linkLessonToGraphNode(postId, effectiveChannelId, grok, matchedNodeId, lesson.title || '');

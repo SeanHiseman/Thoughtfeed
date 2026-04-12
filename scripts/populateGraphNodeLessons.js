@@ -16,7 +16,7 @@
 import dotenv from 'dotenv';
 import sequelize from '../databaseSetup.js';
 import { KnowledgeGraphs, KnowledgeNodes } from '../models/relationships.js';
-import { submitBatchJob } from '../functions/lessons/api.js';
+import { submitBatchJob } from '../functions/lessons/lessonGenerator.js';
 
 dotenv.config();
 

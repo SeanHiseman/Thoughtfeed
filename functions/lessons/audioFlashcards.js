@@ -1,10 +1,12 @@
 import fs from 'fs';
 import OpenAI from 'openai';
+import { Op } from 'sequelize';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { Posts } from '../../models/relationships.js';
+import { Posts, WidgetBank } from '../../models/relationships.js';
 import { UploadToS3 } from '../media_handling/s3Handling.js';
 import { safeJsonRepair } from './lessonUtils.js';
+import { v4 } from 'uuid';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -221,11 +223,88 @@ const generateLessonFlashcards = async (postId, lessonContent, title) => {
     }
 };
 
+// ============================================================
+// Quiz bank creation
+// ============================================================
+
+// Lazy import to avoid loading lessonChat at startup
+let _validateQuizBankEntries;
+const getValidateQuizBankEntries = async () => {
+    if (!_validateQuizBankEntries) {
+        const mod = await import('../../routes/lessonChat.js');
+        _validateQuizBankEntries = mod.validateQuizBankEntries;
+    }
+    return _validateQuizBankEntries;
+};
+
+/** Extract quiz sections from lesson and create widget_bank entries. */
+const createQuizBankEntries = async (postId, lessonContent, feedId, channelId) => {
+    const allSections = [];
+    if (lessonContent.parts) {
+        for (const part of Object.values(lessonContent.parts)) {
+            if (Array.isArray(part?.sections)) allSections.push(...part.sections);
+        }
+    } else if (Array.isArray(lessonContent.sections)) {
+        allSections.push(...lessonContent.sections);
+    }
+    const quizBankEntries = [];
+    for (let si = 0; si < allSections.length; si++) {
+        const s = allSections[si];
+        if (s.type !== 'quiz' || !Array.isArray(s.question_bank)) continue;
+        const prevSection = si > 0 ? allSections[si - 1] : null;
+        const sourceContent = prevSection?.body
+            ? String(prevSection.body).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 600)
+            : null;
+        for (const q of s.question_bank) {
+            if (!q.question || !Array.isArray(q.options) || q.correct === undefined) continue;
+            quizBankEntries.push({
+                bank_id: v4(),
+                channel_id: channelId,
+                feed_id: feedId,
+                source_post_id: postId,
+                widget_data: {
+                    concepts: q.concepts || [],
+                    correct: q.correct,
+                    explanation: q.explanation || '',
+                    options: q.options,
+                    question: q.question,
+                    source_content: sourceContent,
+                    source_lesson_title: lessonContent.title || '',
+                },
+                widget_type: 'standalone_quiz',
+            });
+        }
+    }
+    if (quizBankEntries.length > 0) {
+        await WidgetBank.bulkCreate(quizBankEntries, { ignoreDuplicates: true });
+        getValidateQuizBankEntries()
+            .then(fn => fn(quizBankEntries.map(b => b.bank_id)))
+            .catch(() => {});
+    }
+};
+
+// ============================================================
+// Combined extras generation (flashcards + quiz bank)
+// ============================================================
+
+/** Generate flashcards and quiz bank entries for a lesson in one consolidated call. */
+const generateLessonExtras = async (postId, lessonContent, title, feedId, channelId) => {
+    try {
+        await Promise.all([
+            generateLessonFlashcards(postId, lessonContent, title),
+            createQuizBankEntries(postId, lessonContent, feedId, channelId),
+        ]);
+    } catch (err) {
+        console.error(`[generateLessonExtras] Failed for ${postId}:`, err.message);
+    }
+};
+
 export {
     addSectionsText,
     extractLessonText,
     extractPartText,
     generateAudioChunk,
     generateLessonAudio,
+    generateLessonExtras,
     generateLessonFlashcards,
 };
