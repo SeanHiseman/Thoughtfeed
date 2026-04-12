@@ -1,93 +1,71 @@
 import api from '../../api';
-import { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
+import { useEffect, useState } from 'react';
 import '../../css/authentication.css';
-import '../../css/basicStyles.css';
 
 const ResetPassword = () => {
-	const [confirmPassword, setConfirmPassword] = useState('');
-	const [message, setMessage] = useState('');
-	const [password, setPassword] = useState('');
-	const location = useLocation();
-	const token = new URLSearchParams(location.search).get('token');
+    const [confirmPassword, setConfirmPassword] = useState('');
+    const [message, setMessage] = useState('');
+    const [password, setPassword] = useState('');
+    const location = useLocation();
+    const token = new URLSearchParams(location.search).get('token');
+    const isDisabled = !password || !confirmPassword || password !== confirmPassword;
 
-	const handleSubmit = async event => {
-		event.preventDefault();
-		try {
-			const { data } = await api.post('/reset-password', { password, token });
-			setMessage(data?.message);
-		} catch (error) {
-			if (error.response?.status === 400) {
-				setMessage(error.response?.data?.message);
-			} else {
-				setMessage('Failed to reset password. Please try again.');
-			}
-			setTimeout(() => setMessage(''), 5000);
-		}
-	};
+    useEffect(() => { document.title = 'Reset Password'; }, []);
 
-	document.title = 'Reset Password';
-	return (
-		<div className="authentication-container">
-			<p className="welcome-text">Set New Password</p>
-			<div className="authentication-box">
-				<p className="error-message">{message}</p>
-				<form onSubmit={handleSubmit}>
-					<input
-						className="authentication-input-box"
-						name="password"
-						placeholder="New password"
-						required
-						type="password"
-						value={password}
-						onChange={e => {
-							const input = e.target.value;
-							if (input.length <= 50) {
-								setPassword(input);
-								setMessage('');
-							} else {
-								setMessage('Password cannot exceed 50 characters');
-							}
-						}}
-					/>
-					<input
-						className="authentication-input-box"
-						name="confirmPassword"
-						placeholder="Confirm new password"
-						required
-						type="password"
-						value={confirmPassword}
-						onChange={e => {
-							const input = e.target.value;
-							if (input.length <= 50) {
-								setConfirmPassword(input);
-								if (password && input !== password) {
-									setMessage('Passwords do not match');
-								} else {
-									setMessage('');
-								}
-							} else {
-								setMessage('Password cannot exceed 50 characters');
-							}
-						}}
-					/>
-				    <input
-						className={
-							'submit' +
-							((!password || !confirmPassword || password !== confirmPassword) ? ' disabled' : '')
-						}
-                        disabled={!password || !confirmPassword || password !== confirmPassword}
-                        title={message}
-						type="submit"
-						value="Reset Password"
-					/>
-				</form>
-				<Link to="/login">
-                    <p className="small-text underline">Back to Login</p>
-                </Link>
-			</div>
-		</div>
-	);
+    const handleSubmit = async event => {
+        event.preventDefault();
+        try {
+            const { data } = await api.post('/reset-password', { password, token });
+            setMessage(data?.message);
+        } catch (error) {
+            setMessage(
+                error.response?.status === 400
+                    ? error.response?.data?.message
+                    : 'Failed to reset password. Please try again.'
+            );
+        }
+    };
+
+    return (
+        <div className="auth-page-container">
+            <div className="auth-card">
+                <p className="auth-card-title">Set new password</p>
+                {message && <p className="error-message">{message}</p>}
+                <form onSubmit={handleSubmit}>
+                    <input
+                        className="authentication-input-box"
+                        name="password"
+                        placeholder="New password"
+                        required
+                        type="password"
+                        value={password}
+                        onChange={e => {
+                            if (e.target.value.length <= 50) { setPassword(e.target.value); setMessage(''); }
+                            else setMessage('Password cannot exceed 50 characters');
+                        }}
+                    />
+                    <input
+                        className="authentication-input-box"
+                        name="confirmPassword"
+                        placeholder="Confirm new password"
+                        required
+                        type="password"
+                        value={confirmPassword}
+                        onChange={e => {
+                            if (e.target.value.length <= 50) {
+                                setConfirmPassword(e.target.value);
+                                if (password && e.target.value !== password) setMessage('Passwords do not match');
+                                else setMessage('');
+                            } else setMessage('Password cannot exceed 50 characters');
+                        }}
+                    />
+                    <input className={`submit${isDisabled ? ' disabled' : ''}`} disabled={isDisabled} title={message} type="submit" value="Reset Password" />
+                </form>
+                <Link to="/login"><p className="small-text underline auth-card-footer-link">Back to Login</p></Link>
+            </div>
+        </div>
+    );
 };
 
 export default ResetPassword;

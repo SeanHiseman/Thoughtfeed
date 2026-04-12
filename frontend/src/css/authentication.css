@@ -110,6 +110,98 @@
     font-weight: 400;
     padding: 0 4px;
 }
+/* ============================================================
+   AUTH CARD (shared widget used on welcome, login, join pages)
+   ============================================================ */
+.auth-card {
+    background: linear-gradient(145deg, #2a2c2e, #1f2123);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: clamp(14px, 2.5vw, 20px);
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
+    padding: clamp(20px, 3vw, 28px);
+    width: 100%;
+    max-width: 400px;
+}
+.auth-card .authentication-input-box {
+    margin-bottom: 8px;
+    margin-top: 0;
+}
+.auth-card .password-container {
+    margin-bottom: 8px;
+}
+.auth-card .submit {
+    margin-top: 4px;
+}
+.auth-card .google-oauth-button {
+    width: 100%;
+}
+.auth-card .divider-container {
+    margin: 12px 0;
+}
+.auth-card-footer-link {
+    text-align: center;
+    margin-top: 8px;
+}
+.auth-card-title {
+    color: var(--lightest);
+    font-size: clamp(18px, 3vw, 22px);
+    font-weight: 600;
+    margin: 0 0 clamp(6px, 1vw, 8px);
+    text-align: center;
+}
+.auth-card-subtitle {
+    color: rgba(255, 255, 255, 0.5);
+    font-size: clamp(13px, 2vw, 14px);
+    line-height: 1.5;
+    margin: 0 0 clamp(14px, 2vw, 18px);
+    text-align: center;
+}
+.auth-card--wide {
+    max-width: 520px;
+}
+.auth-card-message {
+    color: rgba(255, 255, 255, 0.7);
+    font-size: clamp(13px, 2vw, 14px);
+    line-height: 1.5;
+    margin-bottom: 12px;
+    text-align: center;
+}
+.auth-tabs {
+    background: rgba(255, 255, 255, 0.04);
+    border-radius: 10px;
+    display: flex;
+    gap: 4px;
+    margin-bottom: clamp(14px, 2vw, 18px);
+    padding: 4px;
+}
+.auth-tab {
+    background: none;
+    border: none;
+    border-radius: 7px;
+    color: rgba(255, 255, 255, 0.5);
+    cursor: pointer;
+    flex: 1;
+    font-family: inherit;
+    font-size: clamp(13px, 2vw, 15px);
+    font-weight: 500;
+    padding: 8px 0;
+}
+.auth-tab.active {
+    background: rgba(255, 255, 255, 0.1);
+    color: var(--lightest);
+    font-weight: 600;
+}
+.auth-page-container {
+    align-items: center;
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+    padding: clamp(24px, 4vw, 48px) clamp(16px, 4vw, 32px);
+}
+.auth-page-container .welcome-text {
+    margin-bottom: clamp(20px, 3vw, 32px);
+}
+
 @media (max-width: 480px) {
     .google-oauth-button {
         font-size: 14px;

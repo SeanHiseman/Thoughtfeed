@@ -1,7 +1,8 @@
+import AuthCard from '../../components/authCard';
 import { Link } from 'react-router-dom';
 import { useEffect, useState } from 'react';
 import '../../css/welcome.css';
-import { FaArrowRight, FaBookOpen, FaGraduationCap, FaUsers, FaCheck, FaTimes, FaChartBar, FaVideo, FaLightbulb, FaHeadphones, FaComments, FaRoute, FaUpload, FaFileAlt, FaFilePdf, FaSlideshare } from 'react-icons/fa';
+import { FaArrowRight, FaBookOpen, FaCheck, FaChartBar, FaComments, FaFileAlt, FaFilePdf, FaGraduationCap, FaHeadphones, FaLightbulb, FaRoute, FaSlideshare, FaTimes, FaUpload, FaUsers, FaVideo } from 'react-icons/fa';
 
 const WelcomeHome = () => {
     const [quizAnswer, setQuizAnswer] = useState(null);
@@ -29,14 +30,9 @@ const WelcomeHome = () => {
                         Create personalised lessons on any topic. Follow subjects you care about.
                         Track your progress through visual learning paths.
                     </p>
-                    <div className="join-login">
-                        <Link to="/login">
-                            <button className="button join welcome">Login</button>
-                        </Link>
-                        <Link to="/join">
-                            <button className="button join welcome">Join</button>
-                        </Link>
-                    </div>
+
+                    <AuthCard />
+
                     <Link to="/explore" className="welcome-explore-link">
                         <FaArrowRight />
                         <span>Explore lessons</span>

@@ -2,11 +2,12 @@ import api from '../../api';
 import Cropper from 'react-easy-crop';
 import GetCroppedImg from '../../functions/getCroppedImg';
 import { FaFileUpload } from 'react-icons/fa';
-import { useState, useCallback } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ValidateTextInput } from '../../functions/validateTextInput';
+import { useCallback, useEffect, useState } from 'react';
 import '../../css/authentication.css';
-import '../../css/basicStyles.css';
+
+const EXCLUDED_PATHS = ['/login', '/join', '/register', '/welcome', '/auth', '/verify-email', '/forgot-password', '/reset-password', '/profile-setup', '/onboarding'];
 
 const ProfileSetup = () => {
     const [crop, setCrop] = useState({ x: 0, y: 0 });
@@ -24,24 +25,21 @@ const ProfileSetup = () => {
     const user = JSON.parse(localStorage.getItem('user') || '{}');
     const hasMembership = user?.has_membership;
     const MAX_FILE_SIZE = hasMembership ? 500 * 1024 * 1024 : 5 * 1024 * 1024;
+    const canSubmit = (isFileSelected || description.trim()) && !descriptionError && !isUploading;
 
-    const handleFileChange = async (event) => {
+    useEffect(() => { document.title = 'Set Up Profile'; }, []);
+
+    const handleFileChange = (event) => {
         const file = event.target.files[0];
-        if (!file) {
-            setFeedPhotoFile('No file chosen');
-            setIsFileSelected(false);
-            return;
-        }
+        if (!file) { setFeedPhotoFile('No file chosen'); setIsFileSelected(false); return; }
         const allowedTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif'];
         if (!allowedTypes.includes(file.type)) {
             setErrorMessage('Please upload a valid image file (JPEG, PNG, WebP, HEIC, or HEIF)');
-            setTimeout(() => { setErrorMessage(''); }, 10000);
             event.target.value = '';
             return;
         }
         if (file.size > MAX_FILE_SIZE) {
             setErrorMessage(hasMembership ? 'File exceeds max size limit.' : 'File exceeds max size limit. Get membership for more.');
-            setTimeout(() => { setErrorMessage(''); }, 10000);
             return;
         }
         setFeedPhotoFile(file.name);
@@ -55,21 +53,25 @@ const ProfileSetup = () => {
         setCroppedAreaPixels(croppedPixels);
     }, []);
 
+    const navigateAfter = () => {
+        const storedUser = JSON.parse(localStorage.getItem('user') || '{}');
+        if (!storedUser?.has_onboarded) { navigate('/onboarding'); return; }
+        const storedPath = localStorage.getItem('authRedirectPath');
+        localStorage.removeItem('authRedirectPath');
+        const isExcluded = EXCLUDED_PATHS.some(p => storedPath?.startsWith(p));
+        navigate((storedPath && !isExcluded) ? storedPath : '/lessons');
+    };
+
     const handleSubmit = async (event) => {
         event.preventDefault();
-        //Check if there's anything to submit
         if (!isFileSelected && !description.trim()) {
             setErrorMessage('Please add a profile photo, description, or both');
-            setTimeout(() => { setErrorMessage(''); }, 5000);
             return;
         }
         setIsUploading(true);
         try {
             const feed_id = user?.viewer_id;
-            if (!feed_id) {
-                throw new Error('Feed ID not found');
-            }
-            //Upload photo if selected
+            if (!feed_id) throw new Error('Feed ID not found');
             if (isFileSelected && imageSrc && croppedAreaPixels) {
                 const croppedBlob = await GetCroppedImg(imageSrc, croppedAreaPixels);
                 const formData = new FormData();
@@ -79,58 +81,38 @@ const ProfileSetup = () => {
                 });
                 if (photoResponse.data?.success) {
                     const storedUser = JSON.parse(localStorage.getItem("user")) || {};
-                    const updatedUser = { ...storedUser, feed_photo: photoResponse.data?.newPhotoPath };
-                    localStorage.setItem("user", JSON.stringify(updatedUser));
+                    localStorage.setItem("user", JSON.stringify({ ...storedUser, feed_photo: photoResponse.data?.newPhotoPath }));
                 } else {
                     setErrorMessage(photoResponse.data?.message || 'Failed to update profile photo');
-                    setTimeout(() => { setErrorMessage(''); }, 5000);
                     return;
                 }
             }
-            //Save description if provided
             if (description.trim()) {
-                const descResponse = await api.post('/change_description', {
-                    description: description.trim(),
-                    feedId: feed_id
-                });
+                const descResponse = await api.post('/change_description', { description: description.trim(), feedId: feed_id });
                 if (!descResponse.data?.success) {
                     setErrorMessage(descResponse.data?.message || 'Failed to update description');
-                    setTimeout(() => { setErrorMessage(''); }, 5000);
                     return;
                 }
             }
-            //Navigate to onboarding for new users, or stored redirect path
-            const storedUser = JSON.parse(localStorage.getItem('user') || '{}');
-            const isNewUser = !storedUser?.has_onboarded;
-            if (isNewUser) {
-                navigate('/onboarding');
-            } else {
-                const storedPath = localStorage.getItem('authRedirectPath');
-                localStorage.removeItem('authRedirectPath');
-                const excludedPaths = ['/login', '/join', '/register', '/welcome', '/auth', '/verify-email', '/forgot-password', '/reset-password', '/profile-setup', '/onboarding'];
-                const isExcluded = excludedPaths.some(path => storedPath?.startsWith(path));
-                const redirectPath = (storedPath && !isExcluded) ? storedPath : '/lessons';
-                try {
-                    const meta = JSON.parse(localStorage.getItem('lessonsFeedMeta') || 'null');
-                    const cacheValid = meta?.generated_at && Date.now() - meta.generated_at < 24 * 60 * 60 * 1000;
-                    if (!cacheValid) {
-                        const lq = await api.get('/knowledge/lessons_queue');
-                        const items = Array.isArray(lq.data?.feed_items) ? lq.data.feed_items : (lq.data?.posts || []).map(p => ({ feed_item_type: 'lesson', ...p }));
-                        if (items.length) {
-                            localStorage.setItem('lessonsFeedItems', JSON.stringify(items));
-                            localStorage.setItem('lessonsFeedMeta', JSON.stringify({ generated_at: lq.data?.generated_at || Date.now() }));
-                        }
+            try {
+                const meta = JSON.parse(localStorage.getItem('lessonsFeedMeta') || 'null');
+                const cacheValid = meta?.generated_at && Date.now() - meta.generated_at < 24 * 60 * 60 * 1000;
+                if (!cacheValid) {
+                    const lq = await api.get('/knowledge/lessons_queue');
+                    const items = Array.isArray(lq.data?.feed_items) ? lq.data.feed_items : (lq.data?.posts || []).map(p => ({ feed_item_type: 'lesson', ...p }));
+                    if (items.length) {
+                        localStorage.setItem('lessonsFeedItems', JSON.stringify(items));
+                        localStorage.setItem('lessonsFeedMeta', JSON.stringify({ generated_at: lq.data?.generated_at || Date.now() }));
                     }
-                } catch {}
-                navigate(redirectPath);
-            }
+                }
+            } catch {}
+            navigateAfter();
         } catch (error) {
-            if (error.response?.status === 413) {
-                setErrorMessage(error.response?.data?.message + (!user?.has_membership ? ". Get membership for more" : ""));
-            } else {
-                setErrorMessage(error.response?.data?.message || "Error, please try again");
-            }
-            setTimeout(() => { setErrorMessage(''); }, 10000);
+            setErrorMessage(
+                error.response?.status === 413
+                    ? (error.response?.data?.message + (!user?.has_membership ? '. Get membership for more' : ''))
+                    : (error.response?.data?.message || 'Error, please try again')
+            );
         } finally {
             setIsUploading(false);
         }
@@ -140,119 +122,60 @@ const ProfileSetup = () => {
         const input = e.target.value;
         if (input.length <= 200) {
             setDescription(input);
-            if (input) {
-                const result = ValidateTextInput(input, 0, 200, false);
-                if (result.valid) {
-                    setDescriptionError('');
-                } else {
-                    setDescriptionError(result.error);
-                }
-            } else {
-                setDescriptionError('');
-            }
+            setDescriptionError(input ? (ValidateTextInput(input, 0, 200, false).error || '') : '');
         } else {
             setDescriptionError('No more than 200 characters');
         }
     };
 
-    const canSubmit = (isFileSelected || description.trim()) && !descriptionError && !isUploading;
-
-    document.title = 'Set Up Profile';
     return (
-        <div className="authentication-container">
-            <p className="welcome-text">Welcome to Thoughtfeed</p>
-            <p className="large-text">Set up your profile</p>
-            <div className="authentication-box">
+        <div className="auth-page-container">
+            <div className="auth-card auth-card--wide">
+                <p className="auth-card-title">Set up your profile</p>
+                <p className="auth-card-subtitle">Add a photo and bio so others know who you are</p>
+
                 <form onSubmit={handleSubmit}>
-                    <div className="file-input" style={{ marginBottom: '20px' }}>
-                        <label htmlFor="profile-photo" className="button" style={{ cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px', justifyContent: 'center' }}>
+                    <div style={{ marginBottom: 16 }}>
+                        <label htmlFor="profile-photo" className="submit" style={{ cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 8, justifyContent: 'center', marginBottom: 8 }}>
                             <FaFileUpload />
                             <span>Choose profile photo</span>
                         </label>
-                        <input
-                            type="file"
-                            id="profile-photo"
-                            name="profile_photo"
-                            accept="image/*"
-                            onChange={handleFileChange}
-                            hidden
-                        />
-                        <p className="small-text" style={{ marginTop: '10px', textAlign: 'center' }}>{feedPhotoFile}</p>
+                        <input accept="image/*" hidden id="profile-photo" name="profile_photo" onChange={handleFileChange} type="file" />
+                        {feedPhotoFile !== 'No file chosen' && <p className="small-text" style={{ textAlign: 'center' }}>{feedPhotoFile}</p>}
                     </div>
+
                     {imageSrc && (
                         <>
-                            <div className="crop-container" style={{ position: 'relative', width: '100%', height: 300, marginBottom: '20px', backgroundColor: '#f0f0f0' }}>
-                                <Cropper
-                                    image={imageSrc}
-                                    crop={crop}
-                                    zoom={zoom}
-                                    aspect={1}
-                                    onCropChange={setCrop}
-                                    onZoomChange={setZoom}
-                                    onCropComplete={onCropComplete}
-                                />
+                            <div style={{ position: 'relative', width: '100%', height: 280, marginBottom: 16, borderRadius: 8, overflow: 'hidden' }}>
+                                <Cropper aspect={1} crop={crop} image={imageSrc} onCropChange={setCrop} onCropComplete={onCropComplete} onZoomChange={setZoom} zoom={zoom} />
                             </div>
-                            <div style={{ marginBottom: '20px' }}>
-                                <label className="small-text">Zoom:</label>
-                                <input
-                                    type="range"
-                                    min={1}
-                                    max={3}
-                                    step={0.1}
-                                    value={zoom}
-                                    onChange={(e) => setZoom(Number(e.target.value))}
-                                    style={{ width: '100%' }}
-                                />
+                            <div style={{ marginBottom: 16 }}>
+                                <label className="small-text">Zoom</label>
+                                <input max={3} min={1} onChange={e => setZoom(Number(e.target.value))} step={0.1} style={{ width: '100%', marginTop: 4 }} type="range" value={zoom} />
                             </div>
                         </>
                     )}
-                    <div style={{ marginBottom: '20px' }}>
-                        <label className="small-text" style={{ display: 'block', marginBottom: '8px' }}>
-                            Tell us about yourself
-                        </label>
+
+                    <div style={{ marginBottom: 16 }}>
+                        <label className="small-text" style={{ display: 'block', marginBottom: 6 }}>Tell us about yourself</label>
                         <textarea
                             className="authentication-input-box"
-                            placeholder="Write a short bio..."
-                            value={description}
                             onChange={handleDescriptionChange}
+                            placeholder="Write a short bio..."
                             rows={4}
-                            style={{ width: '100%', resize: 'vertical', minHeight: '80px' }}
+                            style={{ resize: 'vertical', minHeight: 80 }}
+                            value={description}
                         />
-                        {descriptionError && <p className="error-message" style={{ marginTop: '5px' }}>{descriptionError}</p>}
-                        <p className="tiny-text faded-text" style={{ marginTop: '5px' }}>
-                            {description.length}/200 characters
-                        </p>
+                        {descriptionError && <p className="error-message">{descriptionError}</p>}
+                        <p className="tiny-text faded-text">{description.length}/200</p>
                     </div>
+
                     {errorMessage && <p className="error-message">{errorMessage}</p>}
-                    <button
-                        className={canSubmit ? 'submit' : 'submit disabled'}
-                        type="submit"
-                        disabled={!canSubmit}
-                        style={{ width: '100%', marginBottom: '10px' }}
-                    >
+                    <button className={`submit${canSubmit ? '' : ' disabled'}`} disabled={!canSubmit} type="submit">
                         {isUploading ? 'Saving...' : 'Continue'}
                     </button>
-                    <p
-                        className="small-text underline"
-                        style={{ cursor: 'pointer' }}
-                        onClick={() => {
-                            const storedUser = JSON.parse(localStorage.getItem('user') || '{}');
-                            const isNewUser = !storedUser?.has_onboarded;
-                            if (isNewUser) {
-                                navigate('/onboarding');
-                            } else {
-                                const storedPath = localStorage.getItem('authRedirectPath');
-                                localStorage.removeItem('authRedirectPath');
-                                const excludedPaths = ['/login', '/join', '/register', '/welcome', '/auth', '/verify-email', '/forgot-password', '/reset-password', '/profile-setup', '/onboarding'];
-                                const isExcluded = excludedPaths.some(path => storedPath?.startsWith(path));
-                                const redirectPath = (storedPath && !isExcluded) ? storedPath : '/lessons';
-                                navigate(redirectPath);
-                            }
-                        }}
-                    >
-                        Skip for now
-                    </p>
                 </form>
+                <p className="small-text underline auth-card-footer-link" onClick={navigateAfter} style={{ cursor: 'pointer' }}>Skip for now</p>
             </div>
         </div>
     );

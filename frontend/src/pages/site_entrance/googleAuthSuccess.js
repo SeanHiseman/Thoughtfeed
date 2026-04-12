@@ -1,10 +1,11 @@
-import { useContext, useEffect, useRef, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
-import { FcGoogle } from 'react-icons/fc';
 import api from '../../api';
 import { ThemeContext } from '../../themeProvider';
+import { FcGoogle } from 'react-icons/fc';
+import { useContext, useEffect, useRef, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import '../../css/authentication.css';
-import '../../css/basicStyles.css';
+
+const EXCLUDED_PATHS = ['/login', '/join', '/register', '/welcome', '/auth', '/verify-email', '/forgot-password', '/reset-password', '/onboarding'];
 
 const GoogleAuthSuccess = () => {
     const navigate = useNavigate();
@@ -16,9 +17,9 @@ const GoogleAuthSuccess = () => {
     useEffect(() => {
         if (hasFetched.current) return;
         hasFetched.current = true;
+
         const handleGoogleAuth = async () => {
-            const errorParam = searchParams.get('error');
-            if (errorParam) {
+            if (searchParams.get('error')) {
                 setError('Authentication failed. Please try again.');
                 setTimeout(() => navigate('/login'), 2000);
                 return;
@@ -34,15 +35,11 @@ const GoogleAuthSuccess = () => {
                     localStorage.setItem("recentUpvotes", JSON.stringify(response.data?.recentUpvotes || []));
                     localStorage.setItem("savedChannels", JSON.stringify(response.data?.savedChannels || []));
                     localStorage.setItem("user", JSON.stringify(response.data?.user));
-                    //Store feed channels
                     const feedChannels = response.data?.feedChannels || {};
                     Object.keys(feedChannels).forEach(feedId => {
                         localStorage.setItem(`feedChannels_${feedId}`, JSON.stringify(feedChannels[feedId]));
                     });
-                    //Store channel view history for unread indicators
-                    const channelViews = response.data?.channelViews || {};
-                    localStorage.setItem('feedChannelViews', JSON.stringify(channelViews));
-                    //Store followed subjects and their topics
+                    localStorage.setItem('feedChannelViews', JSON.stringify(response.data?.channelViews || {}));
                     const followedSubjects = response.data?.followedSubjects || [];
                     localStorage.setItem('followedSubjects', JSON.stringify(followedSubjects));
                     followedSubjects.forEach(subject => {
@@ -51,13 +48,10 @@ const GoogleAuthSuccess = () => {
                     await refreshTheme();
                     const storedPath = localStorage.getItem('authRedirectPath');
                     localStorage.removeItem('authRedirectPath');
-                    const excludedPaths = ['/login', '/join', '/register', '/welcome', '/auth', '/verify-email', '/forgot-password', '/reset-password', '/onboarding'];
-                    const isExcluded = excludedPaths.some(path => storedPath?.startsWith(path));
+                    const isExcluded = EXCLUDED_PATHS.some(p => storedPath?.startsWith(p));
                     const isNewUser = !response.data?.user?.has_onboarded;
                     let redirectPath = isNewUser ? '/onboarding' : '/lessons';
-                    if (!isNewUser && storedPath && !isExcluded) {
-                        redirectPath = storedPath;
-                    }
+                    if (!isNewUser && storedPath && !isExcluded) redirectPath = storedPath;
                     try {
                         const meta = JSON.parse(localStorage.getItem('lessonsFeedMeta') || 'null');
                         const cacheValid = meta?.generated_at && Date.now() - meta.generated_at < 24 * 60 * 60 * 1000;
@@ -75,7 +69,7 @@ const GoogleAuthSuccess = () => {
                     setError('Failed to complete authentication');
                     setTimeout(() => navigate('/login'), 2000);
                 }
-            } catch (error) {
+            } catch {
                 setError('Authentication failed. Please try again.');
                 setTimeout(() => navigate('/login'), 2000);
             }
@@ -85,22 +79,18 @@ const GoogleAuthSuccess = () => {
     }, []);
 
     return (
-        <div className="authentication-container">
-            <div className="authentication-box" style={{ textAlign: 'center', padding: '40px' }}>
+        <div className="auth-page-container">
+            <div className="auth-card" style={{ textAlign: 'center' }}>
                 {error ? (
                     <>
-                        <p style={{ color: '#e74c3c', marginBottom: '20px', fontSize: '16px' }}>{error}</p>
-                        <p style={{ color: '#666' }}>Redirecting to login...</p>
+                        <p className="error-message">{error}</p>
+                        <p className="auth-card-subtitle">Redirecting to login...</p>
                     </>
                 ) : (
                     <>
-                        <div className="auth-success-icon" style={{ marginBottom: '20px' }}>
-                            <FcGoogle size={48} />
-                        </div>
-                        <p style={{ fontSize: '18px', marginBottom: '20px', fontWeight: '500' }}>
-                            Completing authentication...
-                        </p>
-                        <div className="spinner" />
+                        <FcGoogle size={44} style={{ marginBottom: 16 }} />
+                        <p className="auth-card-title">Completing authentication...</p>
+                        <div className="spinner" style={{ margin: '16px auto 0' }} />
                     </>
                 )}
             </div>
