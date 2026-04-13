@@ -465,14 +465,16 @@ const findExistingLessonBroad = async (prompt) => {
         const promptSlug = conceptSlug(prompt);
         for (const m of matches) {
             const titleSlug = conceptSlug(m.title || '');
-            if (titleSlug.includes(promptSlug) || promptSlug.includes(titleSlug)) {
+            // Prompt must contain the full title slug (not the reverse — prevents "japanese" matching "japanese emperors")
+            if (promptSlug.includes(titleSlug)) {
                 console.log(`[broad-search] Match: "${m.title}" (${m.post_id})`);
                 return m;
             }
             const pWords = promptSlug.split(' ').filter(w => w.length > 2);
             const tWords = titleSlug.split(' ').filter(w => w.length > 2);
             const overlap = pWords.filter(w => tWords.includes(w)).length;
-            if (pWords.length > 0 && overlap / pWords.length >= 0.7) {
+            // Require high overlap in both directions so a short prompt can't match a longer, more specific title
+            if (pWords.length > 0 && tWords.length > 0 && overlap / pWords.length >= 0.7 && overlap / tWords.length >= 0.7) {
                 console.log(`[broad-search] Match (${Math.round(overlap / pWords.length * 100)}% overlap): "${m.title}" (${m.post_id})`);
                 return m;
             }
@@ -511,14 +513,14 @@ const findExistingLesson = async (prompt, channelId) => {
         const promptSlug = conceptSlug(prompt);
         for (const m of matches) {
             const titleSlug = conceptSlug(m.title || '');
-            if (titleSlug.includes(promptSlug) || promptSlug.includes(titleSlug)) {
+            if (promptSlug.includes(titleSlug)) {
                 //console.log(`[duplicate] Match: "${m.title}" (${m.post_id})`);
                 return m;
             }
             const pWords = promptSlug.split(' ').filter(w => w.length > 2);
             const tWords = titleSlug.split(' ').filter(w => w.length > 2);
             const overlap = pWords.filter(w => tWords.includes(w)).length;
-            if (pWords.length > 0 && overlap / pWords.length >= 0.7) {
+            if (pWords.length > 0 && tWords.length > 0 && overlap / pWords.length >= 0.7 && overlap / tWords.length >= 0.7) {
                 //console.log(`[duplicate] Match (${Math.round(overlap / pWords.length * 100)}% overlap): "${m.title}" (${m.post_id})`);
                 return m;
             }
