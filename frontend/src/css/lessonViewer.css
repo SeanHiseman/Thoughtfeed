@@ -4,6 +4,12 @@
    LESSON CONTENT — inline embeddable component
    ============================================================ */
 
+
+/* Loading placeholder for sections not yet generated (Stage 1 streaming) */
+.lesson-loading-placeholder {
+    padding: var(--medium-margin) 0;
+}
+
 /* Container — no internal scroll, natural height */
 .lesson-container {
     width: 100%;

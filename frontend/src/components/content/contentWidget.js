@@ -67,6 +67,24 @@ const ContentWidget = ({ canRemove = false, collapsed = false, display = false, 
 	const [regenerating, setRegenerating] = useState(false);
 	const rawLessonContent = editableLessonContent || post?.lesson_content || lazyLessonContent;
 	const effectiveLessonContent = typeof rawLessonContent === 'string' ? (() => { try { return JSON.parse(rawLessonContent); } catch { return null; } })() : rawLessonContent;
+	// Poll while lesson is generating in background (_streaming: true)
+	useEffect(() => {
+		if (!effectiveLessonContent?._streaming || !post?.post_id) return;
+		const interval = setInterval(async () => {
+			try {
+				const res = await api.get(`/lesson_content/${post.post_id}`);
+				const lc = res.data?.lesson_content;
+				if (lc) {
+					setEditableLessonContent(lc);
+					if (!lc._streaming) {
+						setRegenerating(false);
+						clearInterval(interval);
+					}
+				}
+			} catch {}
+		}, 3000);
+		return () => clearInterval(interval);
+	}, [effectiveLessonContent?._streaming, post?.post_id]);
 	const dropdownRef = useRef(null);
 	const [upvotes, setUpvotes] = useState(post?.upvotes);
 	const [views, setViews] = useState(post?.views);
@@ -492,7 +510,11 @@ const ContentWidget = ({ canRemove = false, collapsed = false, display = false, 
 					</Link>
 				</div>
 			)}
-			{post?.is_lesson && !effectiveLessonContent ? (
+			{post?.is_lesson && effectiveLessonContent?._streaming && !effectiveLessonContent?.sections?.length ? (
+				<p className="small-text faded-text">Creating lesson...</p>
+			) : post?.is_lesson && effectiveLessonContent?._error ? (
+				<p className="small-text faded-text">{effectiveLessonContent._error}</p>
+			) : post?.is_lesson && !effectiveLessonContent ? (
 				<p className="small-text faded-text">Loading lesson...</p>
 			) : isLesson ? (
 				editingLesson ? (

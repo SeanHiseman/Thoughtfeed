@@ -42,6 +42,7 @@ const SectionRenderer = ({ sections, lessonTitle, postId, answers, setAnswers, w
         if (userSettings.includeVideo === false) hiddenTypes.add('video');
         const processed = sections.filter(s => {
             if (!s || !s.type) return false;
+            if (s._loading) return !hiddenTypes.has(s.type); // show loading placeholder unless user hid that type
             if (hiddenTypes.has(s.type)) return false;
             if (s.type === 'content' && !s.body) return false;
             if (s.type === 'quiz' && !s.question && (!s.question_bank || !s.question_bank.length)) return false;
@@ -50,6 +51,7 @@ const SectionRenderer = ({ sections, lessonTitle, postId, answers, setAnswers, w
             if (s.type === 'takeaways' && !s.items?.length && !s.body) return false;
             return true;
         }).map((s, idx) => {
+            if (s._loading) return s;
             if (s.type !== 'quiz') return s;
             if (!isNewAttempt && shuffledRef.current?.[idx]?.type === 'quiz' && shuffledRef.current[idx]._srcIdx === idx) {
                 return shuffledRef.current[idx];
@@ -149,7 +151,16 @@ const SectionRenderer = ({ sections, lessonTitle, postId, answers, setAnswers, w
         <div className="lesson-sections">
             {displaySections.map((section, idx) => (
                 <div key={idx} className={`lesson-section lesson-section--${section.type}`}>
-                    {section.type === 'content' && (
+                    {section._loading && (
+                        <p className="small-text faded-text lesson-loading-placeholder">
+                            {section.title && <strong>{section.title} — </strong>}
+                            {section.type === 'quiz' ? 'Quiz loading...' :
+                             section.type === 'video' ? 'Video loading...' :
+                             section.type === 'written' ? 'Written question loading...' :
+                             section.type === 'takeaways' ? 'Key takeaways loading...' : 'Loading...'}
+                        </p>
+                    )}
+                    {!section._loading && section.type === 'content' && (
                         <div className="lesson-content-section">
                             <h2 className="lesson-section-title">{section.title}</h2>
                             <div className="lesson-body">
@@ -159,7 +170,7 @@ const SectionRenderer = ({ sections, lessonTitle, postId, answers, setAnswers, w
                             </div>
                         </div>
                     )}
-                    {section.type === 'quiz' && (
+                    {!section._loading && section.type === 'quiz' && (
                         <div className="lesson-quiz-section">
                             <p className="lesson-question">
                                 <MathText text={section.question} />
@@ -196,7 +207,7 @@ const SectionRenderer = ({ sections, lessonTitle, postId, answers, setAnswers, w
                             )}
                         </div>
                     )}
-                    {section.type === 'written' && (
+                    {!section._loading && section.type === 'written' && (
                         <div className="lesson-quiz-section">
                             <p className="lesson-question">
                                 <MathText text={section.question} />
@@ -328,7 +339,7 @@ const SectionRenderer = ({ sections, lessonTitle, postId, answers, setAnswers, w
                     )}
                     */}
 
-                    {section.type === 'takeaways' && Array.isArray(section.items) && (
+                    {!section._loading && section.type === 'takeaways' && Array.isArray(section.items) && (
                         <div className="lesson-takeaways">
                             <h3 className="lesson-takeaways-title">Key Takeaways</h3>
                             <div className="lesson-takeaways-list">

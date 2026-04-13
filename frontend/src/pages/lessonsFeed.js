@@ -46,13 +46,16 @@ const LessonsFeed = () => {
 
     const fetchFeedItems = async () => {
         const response = await api.get('/knowledge/lessons_queue');
-        const feedItems = Array.isArray(response.data?.feed_items) ? response.data.feed_items : [];
-        const items = feedItems.length
-            ? feedItems
+        const serverItems = Array.isArray(response.data?.feed_items) ? response.data.feed_items
             : (response.data?.posts || []).map(p => ({ feed_item_type: 'lesson', ...p }));
-        fetchOffsetRef.current = items.filter(i => i.feed_item_type === 'lesson').length;
+        fetchOffsetRef.current = serverItems.filter(i => i.feed_item_type === 'lesson').length;
         initialOffsetSetRef.current = true;
         if (!response.data?.has_more) setNoMoreQueue(true);
+        // Preserve locally-inserted lessons (e.g. just created) that aren't in the server response yet
+        const serverPostIds = new Set(serverItems.filter(i => i.post_id).map(i => i.post_id));
+        const existingCached = (() => { try { return JSON.parse(localStorage.getItem('lessonsFeedItems') || '[]'); } catch { return []; } })();
+        const localOnly = existingCached.filter(i => i.feed_item_type === 'lesson' && i.post_id && !serverPostIds.has(i.post_id));
+        const items = localOnly.length ? [...localOnly, ...serverItems] : serverItems;
         localStorage.setItem('lessonsFeedItems', JSON.stringify(items));
         return items;
     };
@@ -450,19 +453,18 @@ const LessonsFeed = () => {
     const wasAlreadyMounted = useRef(false);
     const hasRestoredScroll = useRef(false);
 
-    // Handle navigation from lesson creation
+    const pendingNewPostId = useRef(null);
+
+    // Handle navigation from lesson creation — find post by ID, don't rely on a fixed index
     useEffect(() => {
-        if (location.state?.newLessonIndex === undefined) return;
-        const insertIndex = location.state.newLessonIndex;
-        const lastViewed = parseInt(localStorage.getItem('lessonsLastViewedIndex') || '-1', 10);
-        if (lastViewed >= insertIndex) {
-            localStorage.setItem('lessonsLastViewedIndex', String(lastViewed + 1));
-        }
+        const newPostId = location.state?.newPostId;
+        if (!newPostId) return;
+        window.history.replaceState({}, '');
+        pendingNewPostId.current = newPostId;
+        // Seed query cache from localStorage so the new post is visible immediately
         queryClient.setQueryData(['lessonsFeed'], () => {
             return JSON.parse(localStorage.getItem('lessonsFeedItems') || '[]');
         });
-        newLessonRef.current = insertIndex;
-        window.history.replaceState({}, '');
     }, [location.state, queryClient]);
 
     const scrollToElement = useCallback((el, behavior = 'instant') => {
@@ -474,17 +476,27 @@ const LessonsFeed = () => {
         container.scrollTo({ top: scrollOffset, behavior });
     }, []);
 
-    // Scroll to newly inserted lesson or restore scroll position
+    // Scroll to newly inserted lesson
     useEffect(() => {
         if (!feedItems.length) return;
+        // Resolve a pending new post ID to an index once it's in the rendered list
+        if (pendingNewPostId.current && newLessonRef.current === null) {
+            const idx = feedItems.findIndex(item => item.post_id === pendingNewPostId.current);
+            if (idx >= 0) {
+                pendingNewPostId.current = null;
+                newLessonRef.current = idx;
+            }
+        }
         if (newLessonRef.current !== null) {
             const idx = newLessonRef.current;
             const behavior = scrollBehaviorRef.current;
             scrollBehaviorRef.current = 'instant';
+            newLessonRef.current = null;
+            hasRestoredScroll.current = true;
+            wasAlreadyMounted.current = true;
             const el = itemRefs.current[idx];
             if (el) {
                 scrollToElement(el, behavior);
-                newLessonRef.current = null;
                 // ResizeObserver keeps position pinned as lazy content loads above —
                 // only needed for instant restores, not smooth next-lesson scrolls
                 if (behavior !== 'smooth') {
@@ -501,17 +513,6 @@ const LessonsFeed = () => {
                     }
                 }
             }
-            hasRestoredScroll.current = true;
-            wasAlreadyMounted.current = true;
-            return;
-        }
-        if (!hasRestoredScroll.current) {
-            const savedIndex = parseInt(localStorage.getItem('lessonsLastViewedIndex') || '-1', 10);
-            if (savedIndex > 0 && itemRefs.current[savedIndex]) {
-                scrollToElement(itemRefs.current[savedIndex]);
-            }
-            hasRestoredScroll.current = true;
-            wasAlreadyMounted.current = true;
         }
     }, [feedItems, scrollToElement]);
 

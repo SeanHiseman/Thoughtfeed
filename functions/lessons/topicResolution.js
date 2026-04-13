@@ -13,18 +13,19 @@ import { getCreateGraphForFeed, getGenerateGraphLessons } from './lazyImports.js
  * If an existing lesson already covers the prompt, returns { existing_post_id } instead.
  */
 const resolveTopicForLesson = async (prompt, userId, viewerId, grok, hasMembership, hasAttachment = false, isPrivateSubject = false) => {
-    console.log("resolveTopicForLesson isPrivateSubject:", isPrivateSubject);
-    const log = (step) => console.log(`[resolve] ${step}`);
+    const _resolveStart = Date.now();
+    const log = (step) => console.log(`[resolve] ${step} — ${Date.now() - _resolveStart}ms`);
     const promptLower = prompt.toLowerCase().trim();
     let _classifyUsage = null;
     let _totalCostTicks = 0;
-    //log(`START prompt="${prompt.slice(0, 60)}"`);
+    log(`START prompt="${prompt.slice(0, 60)}"`);
     // 1. Get all public subjects + any private ones the user follows
     const followedRows = await Followers.findAll({
         where: { follower_id: viewerId },
         attributes: ['feed_id'],
         raw: true
     });
+    log(`Followers.findAll done (${followedRows.length} rows)`);
     const followedFeedIds = new Set(followedRows.map(r => r.feed_id));
     const subjects = await Feeds.findAll({
         where: {
@@ -41,6 +42,7 @@ const resolveTopicForLesson = async (prompt, userId, viewerId, grok, hasMembersh
         attributes: ['feed_id', 'feed_name', 'description', 'type'],
         raw: true
     });
+    log(`Feeds.findAll done (${subjects.length} subjects)`);
     // 2. For each subject, get its topics
     const subjectFeedIds = subjects.map(s => s.feed_id);
     let allTopics = [];
@@ -51,9 +53,10 @@ const resolveTopicForLesson = async (prompt, userId, viewerId, grok, hasMembersh
             raw: true
         });
     }
-    //log(`Found ${subjects.length} subjects, ${allTopics.length} topics (${followedFeedIds.size} followed)`);
+    log(`FeedChannels.findAll done (${allTopics.length} topics)`);
     // Broad search for existing lessons in the Posts table (skip when materials are attached)
     if (!hasAttachment) {
+        log(`findExistingLessonBroad...`);
         const existing = await findExistingLessonBroad(prompt);
         if (existing) {
             const feedId = existing.feed_id;
@@ -121,7 +124,8 @@ const resolveTopicForLesson = async (prompt, userId, viewerId, grok, hasMembersh
             bestMatch = topic;
         }
     }
-    if (bestMatch) log(`Topic match: "${bestMatch.channel_name}" (score=${bestScore.toFixed(2)})`);
+    if (bestMatch) log(`String topic match: "${bestMatch.channel_name}" (score=${bestScore.toFixed(2)})`);
+    else log(`No string topic match`);
     // 4. If no fast match, try matching against subject names
     // ALL meaningful subject words must appear in the prompt
     if (!bestMatch) {
@@ -138,7 +142,7 @@ const resolveTopicForLesson = async (prompt, userId, viewerId, grok, hasMembersh
     }
     // 5. If still no match, use AI to classify — but only into genuinely matching subjects
     if (!bestMatch && subjects.length > 0) {
-        //log('No string match — calling AI classifier');
+        log(`No string match — calling AI classifier`);
         try {
             const subjectList = subjects.map(s => {
                 const topics = allTopics.filter(t => t.feed_id === s.feed_id).map(t => t.channel_name);
@@ -163,7 +167,7 @@ Return JSON: {"subject":"exact subject name or new","topic":"exact topic name or
             _classifyUsage, _totalCostTicks = classifyCompletion.usage;
             _totalCostTicks += classifyCompletion.usage?.cost_in_usd_ticks || 0;
             logTokenCost('topic classifier', classifyCompletion.usage);
-            //log(`AI classified: subject="${classified.subject}", topic="${classified.topic}"`);
+            log(`AI classified: subject="${classified.subject}", topic="${classified.topic}"`);
             if (classified.subject && classified.subject !== 'new') {
                 const matchedSubject = subjects.find(s => s.feed_name.toLowerCase() === classified.subject.toLowerCase());
                 if (matchedSubject) {
@@ -403,70 +407,31 @@ Rules:
         await Followers.create({
             follow_id: v4(), follower_id: viewerId, feed_id: newFeedId,
         });
-        // Generate subject-level knowledge graph synchronously so the lesson can link to it
-        const createGraph = await getCreateGraphForFeed();
-        let promptGraphResult = null;
-        try {
-            promptGraphResult = await createGraph(newFeedId, feedName, topicChannels, grok, hasMembership);
-            //log(`Subject graph ready for "${feedName}" (${promptGraphResult?.node_count} nodes)`);
-        } catch (err) {
-            console.error(`[resolve] Graph generation failed for "${feedName}":`, err.message);
-        }
-        // Find a subject photo in background
-        let feedPhoto = null;
-        try {
-            if (!isPrivateSubject) {
-                feedPhoto = await fetchSubjectPhoto(feedName, prompt);
-            }
-            if (feedPhoto) {
-                await Feeds.update({ feed_photo: feedPhoto }, { where: { feed_id: newFeedId } });
-                //log(`Set photo for "${feedName}"`);
-            } else {
-                //log(`No photo found for "${feedName}"`);
-            }
-        } catch (err) {
-            console.error(`[resolve] Photo fetch failed for "${feedName}":`, err.message);
-        }
-        // Find the best-matching node in the subject graph for the lesson (prefer prompt topic's nodes)
-        let matchedNodeId = null;
-        if (promptGraphResult?.graph_id) {
+        // Background: create knowledge graph + fetch photo — don't block the lesson response
+        const _bgFeedId = newFeedId;
+        const _bgFeedName = feedName;
+        const _bgTopicChannels = [...topicChannels];
+        ;(async () => {
             try {
-                const nodes = await KnowledgeNodes.findAll({
-                    where: { graph_id: promptGraphResult.graph_id, topic_id: promptChannel?.channel_id },
-                    attributes: ['node_id', 'title', 'post_id'], raw: true
-                });
-                const pSlug = conceptSlug(prompt);
-                const match = nodes.find(n => {
-                    if (n.post_id) return false;
-                    const nSlug = conceptSlug(n.title);
-                    return nSlug.includes(pSlug) || pSlug.includes(nSlug);
-                });
-                if (match) {
-                    matchedNodeId = match.node_id;
-                    //log(`Matched prompt to graph node "${match.title}"`);
-                } else {
-                    // Try word overlap
-                    const pWords = pSlug.split(' ').filter(w => w.length > 2);
-                    for (const n of nodes) {
-                        if (n.post_id) continue;
-                        const nWords = conceptSlug(n.title).split(' ').filter(w => w.length > 2);
-                        const overlap = pWords.filter(w => nWords.includes(w)).length;
-                        if (pWords.length > 0 && overlap / pWords.length >= 0.5) {
-                            matchedNodeId = n.node_id;
-                            //log(`Matched prompt to graph node "${n.title}" (${Math.round(overlap / pWords.length * 100)}% overlap)`);
-                            break;
-                        }
-                    }
-                }
+                const createGraph = await getCreateGraphForFeed();
+                await createGraph(_bgFeedId, _bgFeedName, _bgTopicChannels, grok, hasMembership);
             } catch (err) {
-                console.error(`[resolve] Node matching failed:`, err.message);
+                console.error(`[resolve] Graph generation failed for "${_bgFeedName}":`, err.message);
             }
-        }
+            if (!isPrivateSubject) {
+                try {
+                    const feedPhoto = await fetchSubjectPhoto(_bgFeedName, prompt);
+                    if (feedPhoto) await Feeds.update({ feed_photo: feedPhoto }, { where: { feed_id: _bgFeedId } });
+                } catch (err) {
+                    console.error(`[resolve] Photo fetch failed for "${_bgFeedName}":`, err.message);
+                }
+            }
+        })();
         //log(`RESULT: created subject "${feedName}" with ${topicChannels.length} topics, lesson in "${promptChannel?.channel_name}"`);
         return {
             feed_id: newFeedId, channel_id: promptChannel?.channel_id,
             feed_name: feedName, channel_name: promptChannel?.channel_name,
-            feed_photo: feedPhoto, node_id: matchedNodeId, graph_id: promptGraphResult?.graph_id || null,
+            feed_photo: null, node_id: null, graph_id: null,
             is_subject: true, created: 'subject', _classifyUsage, _totalCostTicks
         };
     } catch (err) {

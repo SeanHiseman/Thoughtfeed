@@ -23,7 +23,7 @@ import { CONCEPTS_RULE, estimateTokenBudget, LATEX_RULE, LESSON_LENGTH_MAP, NO_E
 import { awardXP, convXP } from '../functions/lessons/xp.js';
 import { extractAndStoreConceptsBackground, updateConceptMastery, calcEffectiveMastery } from '../functions/lessons/concepts.js';
 import { resolveTopicForLesson, linkLessonToGraphNode } from '../functions/lessons/topicResolution.js';
-import { logTokenCost, trackUsage, callGrok } from '../functions/lessons/api.js';
+import { callGrok, callGrokStreaming, logTokenCost, trackUsage } from '../functions/lessons/api.js';
 import { fixTakeawaysOrder } from '../functions/lessons/formatting.js';
 import { getGenerateGraphLessons, getGenerateLessonWidgetBank } from '../functions/lessons/lazyImports.js';
 
@@ -85,8 +85,8 @@ router.post('/generate_lesson', authenticateCheck, fileUpload.single('attachment
             res.json({ success: true });
             (async () => {
                 try {
-                    const sectionCount = LESSON_LENGTH_MAP['Long'];
-                    const paragraphLength = SECTION_LENGTH_MAP['Long'];
+                    const sectionCount = LESSON_LENGTH_MAP['Medium'];
+                    const paragraphLength = SECTION_LENGTH_MAP['Medium'];
                     const systemPrompt = `Generate educational JSON lessons. The JSON response MUST include a top-level "concepts" array — this is mandatory, not optional. Advanced difficulty. Body: ${paragraphLength}, plain text, no markdown except Wikipedia links.
 ${CONCEPTS_RULE}
 Stay strictly within the practical domain of the topic — teach only what is directly relevant and useful to the learner for that subject.
@@ -167,7 +167,7 @@ further_learning: include 3-5 topics the learner could explore next to deepen or
                     const result = await pdf.getText();
                     attachmentContext = (result?.text || '').slice(0, 30000);
                     attachmentType = 'pdf';
-                    //log(`PDF parsed: ${attachmentContext.length} chars from "${req.file.originalname}"`);
+                    log(`PDF parsed: ${attachmentContext.length} chars from "${req.file.originalname}"`);
                 } catch (pdfErr) {
                     log(`PDF parse failed: ${pdfErr.message}`);
                 }
@@ -175,10 +175,10 @@ further_learning: include 3-5 topics the learner could explore next to deepen or
                 attachmentBase64 = req.file.buffer.toString('base64');
                 attachmentMime = mime === 'image/jpg' ? 'image/jpeg' : mime;
                 attachmentType = 'image';
-                //log(`Image attached: ${req.file.originalname} (${(req.file.buffer.length / 1024).toFixed(0)}KB)`);
+                log(`Image attached: ${req.file.originalname} (${(req.file.buffer.length / 1024).toFixed(0)}KB)`);
             }
         }
-        //log(`START "${prompt?.slice(0, 60)}"${attachmentType ? ` +${attachmentType}` : ''}`);
+        log(`START "${prompt?.slice(0, 60)}"${attachmentType ? ` +${attachmentType}` : ''}`);
         if (!prompt || !prompt.trim()) {
             clearTimeout(timeout);
             return res.status(400).json({ success: false, error: 'Prompt is required' });
@@ -192,24 +192,29 @@ further_learning: include 3-5 topics the learner could explore next to deepen or
         let effectiveFeedId, effectiveChannelId, matchedNodeId, isSubject, resolvedGraphId = null;
         let isPrivateLesson = false;
         if (graphNodeId && graphId) {
+            log(`Graph node path: node=${graphNodeId}`);
             const node = await KnowledgeNodes.findOne({ where: { node_id: graphNodeId, graph_id: graphId } });
+            log(`KnowledgeNodes.findOne done`);
             if (!node) { clearTimeout(timeout); return res.status(404).json({ success: false, error: 'Node not found' }); }
             if (node.post_id) { clearTimeout(timeout); return res.json({ success: true, post_id: node.post_id, existing: true }); }
             if (node.is_generating) { clearTimeout(timeout); return res.status(409).json({ success: false, error: 'Lesson is currently being created' }); }
             await KnowledgeNodes.update({ is_generating: true }, { where: { node_id: graphNodeId } });
+            log(`KnowledgeNodes.update(is_generating) done`);
             const graph = await KnowledgeGraphs.findByPk(graphId);
+            log(`KnowledgeGraphs.findByPk done`);
             effectiveFeedId = graph.feed_id;
             effectiveChannelId = node.topic_id;
             matchedNodeId = graphNodeId;
             isSubject = true;
-            //log(`Graph node: feed=${effectiveFeedId} channel=${effectiveChannelId} node=${matchedNodeId}`);
+            log(`Graph node resolved: feed=${effectiveFeedId} channel=${effectiveChannelId} node=${matchedNodeId}`);
         } else {
+            log(`Calling resolveTopicForLesson...`);
             // Resolve the right subject/topic for this lesson
             const resolved = await resolveTopicForLesson(prompt, userId, viewerId, grok, hasMembership, !!req.file, isPrivateSubject);
             if (resolved?._totalCostTicks) {
                 _routeClassifyUsage = { cost_in_usd_ticks: resolved._totalCostTicks };
             }
-            //log(`Topic resolved`);
+            log(`Topic resolved: feed=${resolved?.feed_id} channel=${resolved?.channel_id}${resolved?.created ? ` (new ${resolved.created})` : ''}${resolved?.existing_post_id ? ` EXISTING` : ''}`);
             if (resolved?.existing_post_id) {
                 clearTimeout(timeout);
                 //log(`EXISTING LESSON — redirecting to ${resolved.existing_post_id}`);
@@ -235,15 +240,16 @@ further_learning: include 3-5 topics the learner could explore next to deepen or
             matchedNodeId = resolved?.node_id || null;
             isSubject = resolved?.is_subject || false;
             resolvedGraphId = resolved?.graph_id || null;
-            //log(`Target: feed=${effectiveFeedId} channel=${effectiveChannelId}${resolved?.created ? ` (new ${resolved.created})` : ''}${matchedNodeId ? ` node=${matchedNodeId}` : ''}`);
+            log(`Target: feed=${effectiveFeedId} channel=${effectiveChannelId}${resolved?.created ? ` (new ${resolved.created})` : ''}${matchedNodeId ? ` node=${matchedNodeId}` : ''}`);
         }
         if (!effectiveFeedId || !effectiveChannelId) {
             clearTimeout(timeout);
             if (graphNodeId) await KnowledgeNodes.update({ is_generating: false }, { where: { node_id: graphNodeId } });
             return res.status(400).json({ success: false, error: 'Could not determine where to place this lesson' });
         }
-        const sectionCount = LESSON_LENGTH_MAP['Long'];
-        const paragraphLength = SECTION_LENGTH_MAP['Long'];
+        // Build prompts (can be done before responding)
+        const sectionCount = LESSON_LENGTH_MAP['Medium'];
+        const paragraphLength = SECTION_LENGTH_MAP['Medium'];
         const imagePayload = attachmentType === 'image' ? { base64: attachmentBase64, mime: attachmentMime } : null;
         let attachmentInstruction = '';
         if (attachmentType === 'pdf' && attachmentContext) {
@@ -261,81 +267,45 @@ ${WRITING_STYLE_DOC['Formal']}
 ${STRUCTURE_RULES}
 ${SECTION_TYPES_DOC}
 For video search_query fields: use 2-4 specific words that uniquely identify the subject. Include disambiguating context (e.g. "minesweeper video game" not just "minesweeper"). Avoid generic descriptive phrases.
-further_learning: include 3-5 topics the learner could explore next to deepen or broaden their understanding. Each needs a short title and a 1-2 sentence description of what it covers and why it follows naturally from this lesson.${attachmentInstruction}`;
-        //const userPrompt = `"${prompt}"
-        //{"title":"...","sections":[<${sectionCount} sections: mix of content, video where appropriate, quiz — LAST section MUST be takeaways>],"sources":[],"further_learning":[{"title":"...","description":"..."}],"concepts":["specific concept 1","specific concept 2","..."]}`;
+further_learning: include 3-5 topics the learner could explore next to deepen or broaden their understanding. Each needs a short title and a 1-2 sentence description of what it covers and why it follows naturally from this lesson.
+SECTION ORDER: Generate all "content" type sections first, then quiz/written/video sections, then takeaways last.${attachmentInstruction}`;
         const userPrompt = `"${prompt}"
             {"title":"...","sections":[<${sectionCount} sections: mix of content, video where appropriate, quiz — LAST section MUST be takeaways>],//"sources":[],"further_learning":[{"title":"...","description":"..."}],"concepts":["specific concept 1","specific concept 2","..."]}`;
-        const tokenBudget = estimateTokenBudget(sectionCount, 'Long');
-        log(`Calling Grok (${tokenBudget} tokens)`);
-        const { parsed: lesson, completion } = await callGrok({
-            client: grok,
-            systemPrompt,
-            userPrompt,
-            imageAttachment: imagePayload,
-            maxTokensOverride: tokenBudget
-        });
-        //log(`Parsed: "${lesson.title}" (${lesson.sections?.length} sections, ${lesson.concepts?.length || 0} concepts)`);
-        const lessonCost = logTokenCost('lesson generation', completion.usage);
-        const lessonRawTicks = completion.usage?.cost_in_usd_ticks || 0;
-        clearTimeout(timeout);
-        if (lesson.sections) lesson.sections = fixTakeawaysOrder(await resolveAllSections(lesson.sections, lesson.title || ''));
-        // Build HTML summary
-        const htmlParts = [`<h1>${lesson.title || 'Lesson'}</h1>`];
-        for (const section of (lesson.sections || [])) {
-            if (section.type === 'content') {
-                htmlParts.push(`<h2>${section.title}</h2>`);
-                for (const p of section.body.split('\n\n')) htmlParts.push(`<p>${p}</p>`);
-            } else if (section.type === 'video') {
-                htmlParts.push(`<p><strong>[Video: ${section.title || 'Untitled'}]</strong></p>`);
-            }
-        }
-        const finalHtml = htmlParts.join('\n');
-        const htmlFileName = GenerateFileName({ originalname: 'post.html' }, 'post');
-        let contentUrl;
-        const [, textBody] = await Promise.all([
-            (async () => {
-                if (process.env.NODE_ENV === 'production') {
-                    const s3Key = `posts/${htmlFileName}`;
-                    await UploadToS3(s3Key, Buffer.from(finalHtml), 'text/html');
-                    contentUrl = `https://${process.env.CLOUDFRONT_DOMAIN}/${s3Key}`;
-                } else {
-                    const localPath = path.join(postsDir, htmlFileName);
-                    fs.writeFileSync(localPath, finalHtml);
-                    contentUrl = `/media/posts/${htmlFileName}`;
-                }
-            })(),
-            contentAnalyser.extractTextBody(finalHtml)
-        ]);
+        const tokenBudget = estimateTokenBudget(sectionCount, 'Medium');
+        // === Create placeholder post and respond immediately ===
         const postId = v4();
-        const [,, feedRecord, channelRecord] = await Promise.all([
+        const initialTitle = prompt?.slice(0, 120) || 'Loading...';
+        const sessionSnapshot = { user_id: req.session.user_id, has_membership: req.session.has_membership };
+        const [feedRecord, channelRecord] = await Promise.all([
+            Feeds.findByPk(effectiveFeedId, { attributes: ['feed_name', 'feed_photo', 'is_group', 'category'] }),
+            FeedChannels.findByPk(effectiveChannelId, { attributes: ['channel_name'] })
+        ]);
+        log(`Feed/channel fetched, creating placeholder post`);
+        await Promise.all([
             Posts.create({
                 post_id: postId,
                 feed_id: effectiveFeedId,
                 channel_id: effectiveChannelId,
                 poster_id: null,
-                title: lesson.title || 'Untitled Lesson',
-                content: contentUrl,
-                text_body: textBody,
+                title: initialTitle,
+                content: '',
+                text_body: '',
                 is_lesson: true,
                 is_private: isPrivateSubject,
-                lesson_content: lesson,
+                lesson_content: { _streaming: true, title: initialTitle },
                 rank_hotness: 0.1,
                 boost_amount: 1.0
             }),
-            Promise.all([
-                Feeds.increment('post_count', { by: 1, where: { feed_id: effectiveFeedId } }),
-                FeedChannels.increment('post_count', { by: 1, where: { channel_id: effectiveChannelId } }),
-                !isPrivateSubject && viewerId !== effectiveFeedId ? Feeds.increment('post_count', { by: 1, where: { feed_id: viewerId } }) : null,
-                trackUsage(completion, req.session)
-            ]),
-            Feeds.findByPk(effectiveFeedId, { attributes: ['feed_name', 'feed_photo', 'is_group', 'category'] }),
-            FeedChannels.findByPk(effectiveChannelId, { attributes: ['channel_name'] })
+            Feeds.increment('post_count', { by: 1, where: { feed_id: effectiveFeedId } }),
+            FeedChannels.increment('post_count', { by: 1, where: { channel_id: effectiveChannelId } }),
+            !isPrivateSubject && viewerId !== effectiveFeedId ? Feeds.increment('post_count', { by: 1, where: { feed_id: viewerId } }) : null,
         ]);
-        const resolveRawTicks = _routeClassifyUsage?.cost_in_usd_ticks || 0;
-        const totalRawTicks = lessonRawTicks + resolveRawTicks;
-        const totalCost = lessonCost.cost + (resolveRawTicks / 10000000000);
-        log(`[cost] TOTAL (sync only): lesson=${lessonRawTicks} + resolve=${resolveRawTicks} = ${totalRawTicks} raw_ticks — $${totalCost.toFixed(5)} [background tasks log separately]`);
+        if (graphNodeId) {
+            await KnowledgeNodes.update({ post_id: postId, is_generating: true }, { where: { node_id: graphNodeId } });
+            await UserNodeProgress.upsert({ progress_id: v4(), user_id: userId, node_id: graphNodeId, graph_id: graphId, status: 'in_progress' });
+        }
+        clearTimeout(timeout);
+        log(`Placeholder created (${postId}), responding to frontend`);
         res.status(201).json({
             success: true,
             post_id: postId,
@@ -346,30 +316,113 @@ further_learning: include 3-5 topics the learner could explore next to deepen or
             channel_name: channelRecord?.channel_name,
             is_subject: feedRecord?.is_group || false,
             is_private: isPrivateSubject,
-            title: lesson.title || 'Untitled Lesson',
+            title: initialTitle,
             poster_id: null
         });
-        if (graphNodeId) {
-            await KnowledgeNodes.update({ post_id: postId, is_generating: false }, { where: { node_id: graphNodeId } });
-            await UserNodeProgress.upsert({ progress_id: v4(), user_id: userId, node_id: graphNodeId, graph_id: graphId, status: 'in_progress' });
-        }
-        generateLessonExtras(postId, lesson, lesson.title || '', effectiveFeedId, effectiveChannelId).catch(() => {});
-        //resolveSourcesBackground(postId, lesson.title || '', false);
-        extractAndStoreConceptsBackground(postId, lesson, effectiveChannelId, grok);
-        linkLessonToGraphNode(postId, effectiveChannelId, grok, matchedNodeId, lesson.title || '');
-        getGenerateLessonWidgetBank().then(fn => fn(
-            postId, lesson, effectiveFeedId, effectiveChannelId,
-            feedRecord?.feed_name || '', channelRecord?.channel_name || '',
-            feedRecord?.category || null
-        )).catch(() => {});
-        // Generate lessons for remaining graph nodes in the background
-        if (graphNodeId && graphId) {
-            // Explicit graph node path — generate sibling nodes
-            getGenerateGraphLessons().then(fn => fn(graphId, effectiveFeedId, grok, [graphNodeId])).catch(() => {});
-        } else if (resolvedGraphId) {
-            // New subject was created — generate all other graph nodes (main lesson's node is excluded)
-            getGenerateGraphLessons().then(fn => fn(resolvedGraphId, effectiveFeedId, grok, matchedNodeId ? [matchedNodeId] : [])).catch(() => {});
-        }
+        // === Background: generate lesson with Grok streaming, then update post ===
+        (async () => {
+            try {
+                // === Stream lesson — content sections appear first, then loading placeholders for the rest ===
+                let streamingTitle = initialTitle;
+                const streamingSections = [];
+                const streamingUpdate = () => Posts.update(
+                    { title: streamingTitle, lesson_content: { _streaming: true, title: streamingTitle, sections: [...streamingSections] } },
+                    { where: { post_id: postId } }
+                ).catch(() => {});
+                log(`[bg ${postId}] Streaming (${tokenBudget} tokens)`);
+                const { parsed: lesson, completion } = await callGrokStreaming({
+                    client: grok,
+                    systemPrompt,
+                    userPrompt,
+                    imageAttachment: imagePayload,
+                    maxTokensOverride: tokenBudget,
+                    onTitle: (title) => {
+                        streamingTitle = title;
+                        streamingUpdate();
+                    },
+                    onSection: (section) => {
+                        // Replace loading placeholder for this type if present
+                        const loadingIdx = streamingSections.findIndex(s => s._loading && s.type === section.type);
+                        if (loadingIdx >= 0) streamingSections.splice(loadingIdx, 1);
+                        streamingSections.push(section);
+                        streamingUpdate();
+                    },
+                    onPartialSection: (partial) => {
+                        // Only add loading placeholder for non-content types not already present
+                        if (partial.type === 'content') return;
+                        if (streamingSections.some(s => s._loading && s.type === partial.type)) return;
+                        streamingSections.push({ type: partial.type, title: partial.title, _loading: true });
+                        streamingUpdate();
+                    }
+                });
+                log(`[bg ${postId}] Streaming done: "${lesson.title}" (${lesson.sections?.length} sections, in=${completion.usage?.prompt_tokens} out=${completion.usage?.completion_tokens})`);
+                const lessonCost = logTokenCost('lesson generation', completion.usage);
+                const lessonRawTicks = completion.usage?.cost_in_usd_ticks || 0;
+                if (lesson.sections) lesson.sections = fixTakeawaysOrder(await resolveAllSections(lesson.sections, lesson.title || ''));
+                // Build HTML summary
+                const htmlParts = [`<h1>${lesson.title || 'Lesson'}</h1>`];
+                for (const section of (lesson.sections || [])) {
+                    if (section.type === 'content') {
+                        htmlParts.push(`<h2>${section.title}</h2>`);
+                        for (const p of section.body.split('\n\n')) htmlParts.push(`<p>${p}</p>`);
+                    } else if (section.type === 'video') {
+                        htmlParts.push(`<p><strong>[Video: ${section.title || 'Untitled'}]</strong></p>`);
+                    }
+                }
+                const finalHtml = htmlParts.join('\n');
+                const htmlFileName = GenerateFileName({ originalname: 'post.html' }, 'post');
+                let contentUrl;
+                const [, textBody] = await Promise.all([
+                    (async () => {
+                        if (process.env.NODE_ENV === 'production') {
+                            const s3Key = `posts/${htmlFileName}`;
+                            await UploadToS3(s3Key, Buffer.from(finalHtml), 'text/html');
+                            contentUrl = `https://${process.env.CLOUDFRONT_DOMAIN}/${s3Key}`;
+                        } else {
+                            const localPath = path.join(postsDir, htmlFileName);
+                            fs.writeFileSync(localPath, finalHtml);
+                            contentUrl = `/media/posts/${htmlFileName}`;
+                        }
+                    })(),
+                    contentAnalyser.extractTextBody(finalHtml)
+                ]);
+                await Promise.all([
+                    Posts.update(
+                        { title: lesson.title || initialTitle, content: contentUrl, text_body: textBody, lesson_content: lesson },
+                        { where: { post_id: postId } }
+                    ),
+                    trackUsage(completion, sessionSnapshot).catch(() => {})
+                ]);
+                const resolveRawTicks = _routeClassifyUsage?.cost_in_usd_ticks || 0;
+                const totalRawTicks = lessonRawTicks + resolveRawTicks;
+                const totalCost = lessonCost.cost + (resolveRawTicks / 10000000000);
+                log(`[bg ${postId}] lesson saved — TOTAL: lesson=${lessonRawTicks} + resolve=${resolveRawTicks} = ${totalRawTicks} raw_ticks — $${totalCost.toFixed(5)}`);
+                if (graphNodeId) {
+                    await KnowledgeNodes.update({ is_generating: false }, { where: { node_id: graphNodeId } });
+                }
+                generateLessonExtras(postId, lesson, lesson.title || '', effectiveFeedId, effectiveChannelId).catch(() => {});
+                //resolveSourcesBackground(postId, lesson.title || '', false);
+                extractAndStoreConceptsBackground(postId, lesson, effectiveChannelId, grok);
+                linkLessonToGraphNode(postId, effectiveChannelId, grok, matchedNodeId, lesson.title || '');
+                getGenerateLessonWidgetBank().then(fn => fn(
+                    postId, lesson, effectiveFeedId, effectiveChannelId,
+                    feedRecord?.feed_name || '', channelRecord?.channel_name || '',
+                    feedRecord?.category || null
+                )).catch(() => {});
+                if (graphNodeId && graphId) {
+                    getGenerateGraphLessons().then(fn => fn(graphId, effectiveFeedId, grok, [graphNodeId])).catch(() => {});
+                } else if (resolvedGraphId) {
+                    getGenerateGraphLessons().then(fn => fn(resolvedGraphId, effectiveFeedId, grok, matchedNodeId ? [matchedNodeId] : [])).catch(() => {});
+                }
+            } catch (err) {
+                console.error(`[bg ${postId}] generation failed:`, err.message);
+                await Posts.update(
+                    { lesson_content: { _error: 'Lesson creation failed. Please try again.', title: initialTitle } },
+                    { where: { post_id: postId } }
+                ).catch(() => {});
+                if (graphNodeId) await KnowledgeNodes.update({ is_generating: false }, { where: { node_id: graphNodeId } }).catch(() => {});
+            }
+        })();
     } catch (error) {
         clearTimeout(timeout);
         if (graphNodeId) await KnowledgeNodes.update({ is_generating: false }, { where: { node_id: graphNodeId } }).catch(() => {});

@@ -161,6 +161,7 @@ Rules:
 // Pass excludeNodeIds to skip nodes already being handled by the main lesson flow
 // ============================================================
 export async function generateGraphLessons(graphId, feedId, grokClient, excludeNodeIds = []) {
+    if (process.env.NODE_ENV !== 'production') return;
     setImmediate(async () => {
         try {
             const feed = await Feeds.findByPk(feedId, { attributes: ['type'], raw: true });

@@ -270,12 +270,17 @@ const IMAGE_FETCHERS = { nasa: fetchNASAImage, met: fetchMetImage, wikimedia: fe
 /** Resolve all image and video sections in parallel. Interactive HTML is generated separately in the background. */
 const resolveAllSections = async (sections, lessonTitle) => {
     if (!Array.isArray(sections) || sections.length === 0) return sections;
+    const _start = Date.now();
+    const videoSections = sections.filter(s => s.type === 'video').length;
+    const imageSections = sections.filter(s => s.type === 'image' || s.type === 'chart' || s.type === 'diagram').length;
+    console.log(`[resolveAllSections] START: ${sections.length} sections (${videoSections} video, ${imageSections} image)`);
     const results = await Promise.all(sections.map(async (section) => {
+        const _t = Date.now();
         if (section.type === 'chart' || section.type === 'diagram') {
             const cleanTitle = section.title.replace(/\([\d\s–-]+\)/g, '').replace(/[^\w\s]/g, ' ').replace(/\s+/g, ' ').trim();
             const imageResult = await fetchVisualizationImage(cleanTitle);
+            console.log(`[resolveAllSections] ${section.type} "${section.title?.slice(0, 40)}" — ${Date.now() - _t}ms${imageResult ? '' : ' (no result)'}`);
             if (imageResult) {
-                //console.log(`[resolveAll] Found Wikimedia image for ${section.type} "${section.title}"`);
                 return { ...section, url: imageResult.url, image_alt: imageResult.alt, image_source: imageResult.source, image_source_url: imageResult.sourceUrl };
             }
             return section;
@@ -287,28 +292,27 @@ const resolveAllSections = async (sections, lessonTitle) => {
             if (!result && hint !== 'wikimedia') {
                 result = await fetchOpenverseImage(section.search_query || section.title || '');
             }
-            if (!result) {
-                //console.log(`[resolveAll] Dropping image section "${section.title}" — no result`);
-                return null;
-            }
+            console.log(`[resolveAllSections] image "${section.title?.slice(0, 40)}" — ${Date.now() - _t}ms${result ? '' : ' (no result, dropped)'}`);
+            if (!result) return null;
             // Preserve Grok's caption; use result fields for url/alt/source
             return { ...section, url: result.url, alt: result.alt, source: result.source, sourceUrl: result.sourceUrl };
         }
         if (section.type === 'video') {
             const searchTerm = section.search_query || section.title || '';
             const result = await fetchYouTubeVideo(searchTerm);
+            console.log(`[resolveAllSections] video "${searchTerm.slice(0, 40)}" — ${Date.now() - _t}ms${result ? ` (${result.videoId})` : ' (no result, dropped)'}`);
             if (result) {
                 section.videoId = result.videoId;
                 section.channelTitle = result.channelTitle;
                 section.thumbnail = result.thumbnail;
                 return section;
             }
-            //console.log(`[resolveAll] Dropping video section "${section.title}" — no YouTube result`);
             return null;
         }
         return section; // interactive sections passed through with html: null, generated in background
     }));
 
+    console.log(`[resolveAllSections] DONE — ${Date.now() - _start}ms`);
     return results.filter(Boolean);
 };
 

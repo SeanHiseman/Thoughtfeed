@@ -33,13 +33,15 @@ const WRITING_STYLE_DOC = {
 const LESSON_LENGTH_MAP = { Short: 3, Medium: 5, Long: 8 };
 const SECTION_LENGTH_MAP = { Short: '2-3 sentences maximum', Medium: '1 short paragraph (3-4 sentences)', Long: '1-2 short paragraphs (3-4 sentences each)' };
 
-// Per-section token cost: content body + quiz bank (4 questions × ~75 tokens = ~300) + video overhead
-const TOKENS_PER_SECTION = { Short: 600, Medium: 850, Long: 1150 };
+// Per-section token cost calibrated from real output: ~263 tokens/section observed across 9 sections.
+// Content sections are longest; quiz/video/takeaway sections are shorter.
+const TOKENS_PER_SECTION = { Short: 200, Medium: 270, Long: 320 };
 
 /** Estimate a right-sized max_tokens budget for the generation. */
 const estimateTokenBudget = (sectionCount, sectionLength) => {
-    const perSection = TOKENS_PER_SECTION[sectionLength] || 550;
-    const base = sectionCount * perSection + 500;
+    const perSection = TOKENS_PER_SECTION[sectionLength] || 270;
+    // 400 overhead covers further_learning, concepts array, title, and structural JSON
+    const base = sectionCount * perSection + 400;
     return Math.min(Math.ceil(base * 1.5), 16384);
 };
 

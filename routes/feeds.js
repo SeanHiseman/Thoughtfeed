@@ -403,7 +403,7 @@ router.post('/create_feed', standardLimiter, authenticateCheck, checkProfileStor
                         const graphResult = await createGraphForFeed(feed.feed_id, feed.feed_name, topicChannels, grok, hasMembership);
                         const sortedNodes = [...(graphResult.nodes || [])].sort((a, b) => (a.depth || 0) - (b.depth || 0));
                         const firstNode = sortedNodes[0];
-                        if (firstNode) {
+                        if (firstNode && process.env.NODE_ENV === 'production') {
                             await KnowledgeNodes.update({ is_generating: true }, { where: { node_id: firstNode.node_id } });
                             firstPostId = await generateLessonFromNode({
                                 grok,

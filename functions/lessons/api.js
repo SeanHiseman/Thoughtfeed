@@ -35,6 +35,123 @@ const trackUsage = async (completion, session) => {
     console.log(`[usage] user=${session.user_id} tokens=${totalTokens} | raw_ticks=${rawTicks} ($${costUsd.toFixed(5)})`);
 };
 
+/**
+ * Extract the title value from a partial JSON buffer.
+ * Returns null if not yet present.
+ */
+const extractStreamTitle = (buffer) => {
+    const match = buffer.match(/"title"\s*:\s*"((?:[^"\\]|\\.)*)"/);
+    if (!match) return null;
+    try { return JSON.parse(`"${match[1]}"`); } catch { return match[1]; }
+};
+
+/**
+ * Scan the buffer for completed section objects inside the "sections" array.
+ * Also detects the currently-generating (incomplete) section so callers can
+ * show a loading placeholder while it streams in.
+ * Returns { completed, newCount, partial: {type, title} | null }.
+ */
+const extractCompletedSections = (buffer, lastCount) => {
+    // Use regex to tolerate whitespace in "sections" : [ vs "sections":[
+    const markerMatch = buffer.match(/"sections"\s*:\s*\[/);
+    if (!markerMatch) return { completed: [], newCount: lastCount, partial: null };
+    let depth = 0, inString = false, escaped = false, sectionStart = -1, sectionIndex = 0;
+    const completed = [];
+    for (let i = markerMatch.index + markerMatch[0].length; i < buffer.length; i++) {
+        const ch = buffer[i];
+        if (escaped) { escaped = false; continue; }
+        if (ch === '\\' && inString) { escaped = true; continue; }
+        if (ch === '"') { inString = !inString; continue; }
+        if (inString) continue;
+        if (ch === '{') {
+            if (depth === 0) sectionStart = i;
+            depth++;
+        } else if (ch === '}') {
+            depth--;
+            if (depth === 0 && sectionStart !== -1) {
+                sectionIndex++;
+                if (sectionIndex > lastCount) {
+                    try { completed.push(JSON.parse(buffer.slice(sectionStart, i + 1))); } catch {}
+                }
+                sectionStart = -1;
+            }
+        } else if (ch === ']' && depth === 0) {
+            break;
+        }
+    }
+    // Detect currently-generating (incomplete) section for loading placeholder
+    let partial = null;
+    if (sectionStart !== -1 && sectionIndex >= lastCount) {
+        const partialText = buffer.slice(sectionStart);
+        const typeMatch = partialText.match(/"type"\s*:\s*"([^"]+)"/);
+        const titleMatch = partialText.match(/"title"\s*:\s*"((?:[^"\\]|\\.)*)"/);
+        if (typeMatch) {
+            partial = { type: typeMatch[1], title: titleMatch ? titleMatch[1] : '' };
+        }
+    }
+    return { completed, newCount: lastCount + completed.length, partial };
+};
+
+/**
+ * Stream a Grok call. Fires onTitle(title), onSection(section), and
+ * onPartialSection({ type, title }) callbacks as they arrive.
+ * Returns { parsed, completion } when complete.
+ */
+const callGrokStreaming = async ({ client, systemPrompt, userPrompt, imageAttachment = null, maxTokensOverride = 16384, onTitle, onSection, onPartialSection }) => {
+    let userContent;
+    if (imageAttachment?.base64 && imageAttachment?.mime) {
+        userContent = [
+            { type: 'image_url', image_url: { url: `data:${imageAttachment.mime};base64,${imageAttachment.base64}` } },
+            { type: 'text', text: userPrompt }
+        ];
+    } else {
+        userContent = userPrompt;
+    }
+    const tokens = maxTokensOverride || 16384;
+    const model = 'grok-4-1-fast-non-reasoning';
+    const stream = await client.chat.completions.create({
+        model,
+        max_tokens: tokens,
+        stream: true,
+        stream_options: { include_usage: true },
+        messages: [
+            { role: 'system', content: systemPrompt },
+            { role: 'user', content: userContent }
+        ]
+    });
+    let buffer = '';
+    let titleEmitted = false;
+    let lastSectionCount = 0;
+    let lastPartialKey = null;
+    let usage = null;
+    for await (const chunk of stream) {
+        buffer += chunk.choices[0]?.delta?.content || '';
+        if (chunk.usage) usage = chunk.usage;
+        if (!titleEmitted) {
+            const title = extractStreamTitle(buffer);
+            if (title) {
+                titleEmitted = true;
+                if (onTitle) onTitle(title);
+            }
+        }
+        const { completed, newCount, partial } = extractCompletedSections(buffer, lastSectionCount);
+        if (completed.length > 0) {
+            lastSectionCount = newCount;
+            lastPartialKey = null;
+            if (onSection) completed.forEach(s => onSection(s));
+        }
+        if (partial) {
+            const key = `${partial.type}:${partial.title}`;
+            if (key !== lastPartialKey) {
+                lastPartialKey = key;
+                if (onPartialSection) onPartialSection(partial);
+            }
+        }
+    }
+    const parsed = JSON.parse(safeJsonRepair(buffer.trim(), 'lesson'));
+    return { parsed, completion: { usage } };
+};
+
 /** Call Grok and parse JSON response. */
 const callGrok = async ({ client, systemPrompt, userPrompt, imageAttachment = null, maxTokensOverride = 16384 }) => {
     let userContent;
@@ -62,4 +179,4 @@ const callGrok = async ({ client, systemPrompt, userPrompt, imageAttachment = nu
     return { parsed, completion };
 };
 
-export { logTokenCost, trackUsage, callGrok };
+export { callGrok, callGrokStreaming, logTokenCost, trackUsage };

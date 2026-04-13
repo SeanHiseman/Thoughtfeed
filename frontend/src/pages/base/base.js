@@ -217,11 +217,8 @@ const BaseLayout = () => {
 					updateFeeds();
 				}
 				const cachedItems = JSON.parse(localStorage.getItem('lessonsFeedItems') || '[]');
-				// If already in cache, scroll to it; otherwise insert and navigate
 				const existingIndex = data.existing ? cachedItems.findIndex(p => p.post_id === data.post_id) : -1;
-				if (existingIndex >= 0) {
-					navigate('/lessons', { state: { newLessonIndex: existingIndex } });
-				} else {
+				if (existingIndex < 0) {
 					const newPost = {
 						feed_item_type: 'lesson',
 						post_id: data.post_id,
@@ -251,12 +248,17 @@ const BaseLayout = () => {
 							}
 						}
 					};
-					const lastViewedIndex = parseInt(localStorage.getItem('lessonsLastFullyViewedIndex') || '-1', 10);
-					const insertIndex = Math.min(lastViewedIndex + 1, cachedItems.length);
-					cachedItems.splice(insertIndex, 0, newPost);
+					const alreadyOnFeed = location.pathname === '/lessons';
+					if (alreadyOnFeed) {
+						const lastViewed = parseInt(localStorage.getItem('lessonsLastFullyViewedIndex') || '-1', 10);
+						const insertIndex = Math.min(lastViewed + 1, cachedItems.length);
+						cachedItems.splice(insertIndex, 0, newPost);
+					} else {
+						cachedItems.unshift(newPost);
+					}
 					localStorage.setItem('lessonsFeedItems', JSON.stringify(cachedItems));
-					navigate('/lessons', { state: { newLessonIndex: insertIndex } });
 				}
+				navigate('/lessons', { state: { newPostId: data.post_id } });
 			} else {
 				setLearnError(data.error || 'Failed to create lesson');
 			}

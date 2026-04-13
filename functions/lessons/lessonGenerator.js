@@ -1,13 +1,17 @@
 import OpenAI from 'openai';
 import { Feeds, Posts, KnowledgeNodes } from '../../models/relationships.js';
-import { CONCEPTS_RULE, LATEX_RULE, NO_EMOJI_RULE, SECTION_TYPES_DOC, STRUCTURE_RULES, WIKIPEDIA_LINKS_RULE, WRITING_STYLE_DOC } from './lessonPrompts.js';
+import { CONCEPTS_RULE, estimateTokenBudget, LATEX_RULE, LESSON_LENGTH_MAP, NO_EMOJI_RULE, SECTION_LENGTH_MAP, SECTION_TYPES_DOC, STRUCTURE_RULES, WIKIPEDIA_LINKS_RULE, WRITING_STYLE_DOC } from './lessonPrompts.js';
 import { generateLessonExtras } from './audioFlashcards.js';
 import { callGrok } from './api.js';
 import { v4 } from 'uuid';
 
 const grok = new OpenAI({ apiKey: process.env.XAI_API_KEY, baseURL: 'https://api.x.ai/v1' });
 
-const GRAPH_SYSTEM_PROMPT = `Generate educational JSON lessons. The JSON response MUST include a top-level "concepts" array — this is mandatory, not optional. Advanced difficulty. Body: 1-2 short paragraphs (3-4 sentences each), plain text, no markdown except Wikipedia links.
+const NODE_SECTION_COUNT = LESSON_LENGTH_MAP['Medium'];
+const NODE_SECTION_LENGTH = SECTION_LENGTH_MAP['Medium'];
+const NODE_TOKEN_BUDGET = estimateTokenBudget(NODE_SECTION_COUNT, 'Medium');
+
+const GRAPH_SYSTEM_PROMPT = `Generate educational JSON lessons. The JSON response MUST include a top-level "concepts" array — this is mandatory, not optional. Advanced difficulty. Body: ${NODE_SECTION_LENGTH}, plain text, no markdown except Wikipedia links.
 ${CONCEPTS_RULE}
 Stay strictly within the practical domain of the topic — teach only what is directly relevant and useful to the learner for that subject.
 ${LATEX_RULE}
@@ -23,13 +27,13 @@ export const generateLessonFromNode = async ({ grok, node, feedId, channelId, is
 }) => {
     try {
         const userPrompt = `"${node.title}"
-{"title":"...","sections":[<5 sections: mix of content, video where appropriate, quiz — LAST section MUST be takeaways>],"further_learning":[{"title":"...","description":"..."}],"concepts":["specific concept 1","specific concept 2","..."]}`;
+{"title":"...","sections":[<${NODE_SECTION_COUNT} sections: mix of content, video where appropriate, quiz — LAST section MUST be takeaways>],"further_learning":[{"title":"...","description":"..."}],"concepts":["specific concept 1","specific concept 2","..."]}`;
         const { parsed: lesson } = await callGrok({
             client: grok,
             systemPrompt: GRAPH_SYSTEM_PROMPT,
             userPrompt,
             imageAttachment: null,
-            maxTokensOverride: 6000
+            maxTokensOverride: NODE_TOKEN_BUDGET
         });
         if (!lesson?.sections) {
             throw new Error('Invalid lesson structure');
