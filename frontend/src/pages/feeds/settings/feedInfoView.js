@@ -1,4 +1,5 @@
 import api from '../../../api';
+import '../../../css/modal.css';
 import { useState, useEffect, useCallback } from 'react';
 import { useNavigate, useOutletContext } from 'react-router-dom';
 import Cropper from 'react-easy-crop';
@@ -296,9 +297,9 @@ const FeedInfoView = () => {
                             <button className="small-icon" onClick={() => { setIsEditingDescription(true); setDescription(feed?.description); }} title="Change description"><FaPencilAlt /></button>
                         </div>
                     )}
-                    <div className="option-toggle">
-                        <button className={feed?.type === 'public' ? 'active-mode' : 'passive-mode'} onClick={(e) => { e.preventDefault(); togglePrivate(); }} disabled={feed?.type === 'public'} title={`Visible to everyone${feed?.type === 'public' ? ' (current)' : ''}`}>Public</button>
-                        <button className={feed?.type === 'private' ? 'active-mode' : 'passive-mode'} onClick={(e) => { e.preventDefault(); togglePrivate(); }} disabled={feed?.type === 'private'} title={`${feed?.is_group ? "Visible only to followers" : "Visible only to connections"}${feed?.type === 'private' ? ' (current)' : ''}`}>Private</button>
+                    <div className="modal-toggle">
+                        <button className={feed?.type === 'public' ? 'active' : ''} onClick={(e) => { e.preventDefault(); togglePrivate(); }} disabled={feed?.type === 'public'} title={`Visible to everyone${feed?.type === 'public' ? ' (current)' : ''}`}>Public</button>
+                        <button className={feed?.type === 'private' ? 'active' : ''} onClick={(e) => { e.preventDefault(); togglePrivate(); }} disabled={feed?.type === 'private'} title={`${feed?.is_group ? "Visible only to followers" : "Visible only to connections"}${feed?.type === 'private' ? ' (current)' : ''}`}>Private</button>
                     </div>
                     {feed?.is_group && (
                         <div>

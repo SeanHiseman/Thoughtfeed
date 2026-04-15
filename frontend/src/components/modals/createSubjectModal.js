@@ -183,15 +183,15 @@ const CreateSubjectModal = ({
                     )}
 
                     <label className="modal-label">Visibility</label>
-                    <div className="option-toggle">
-                        <button type="button" className={feedType === 'public' ? 'active-mode' : 'passive-mode'} onClick={() => setFeedType('public')}>Public</button>
-                        <button type="button" className={feedType === 'private' ? 'active-mode' : 'passive-mode'} onClick={() => setFeedType('private')}>Private</button>
+                    <div className="modal-toggle">
+                        <button type="button" className={feedType === 'public' ? 'active' : ''} onClick={() => setFeedType('public')}>Public</button>
+                        <button type="button" className={feedType === 'private' ? 'active' : ''} onClick={() => setFeedType('private')}>Private</button>
                     </div>
 
                     <label className="modal-label">Topics</label>
-                    <div className="option-toggle">
-                        <button type="button" className={topicMode === 'auto' ? 'active-mode' : 'passive-mode'} onClick={() => setTopicMode('auto')}>Auto-generate</button>
-                        <button type="button" className={topicMode === 'manual' ? 'active-mode' : 'passive-mode'} onClick={() => setTopicMode('manual')}>Manual</button>
+                    <div className="modal-toggle">
+                        <button type="button" className={topicMode === 'auto' ? 'active' : ''} onClick={() => setTopicMode('auto')}>Auto-generate</button>
+                        <button type="button" className={topicMode === 'manual' ? 'active' : ''} onClick={() => setTopicMode('manual')}>Manual</button>
                     </div>
 
                     {topicMode === 'auto' ? (

@@ -1,4 +1,5 @@
 import api from '../../api';
+import '../../css/modal.css';
 import { AuthContext } from '../../components/authContext';
 import ChannelList from '../../components/channels/channelList';
 import ChatChannel from '../../components/channels/chatChannel';
@@ -997,15 +998,15 @@ if (!channelRender) return null;
                         </button>
                     )}
                     {channelRender && channelRender.is_posts && channelRender.is_chat && feed?.is_group &&(
-                        <div className="option-toggle">
+                        <div className="modal-toggle">
                             <button
-                                className={channelMode === 'post' ? 'active-mode' : 'passive-mode'}
+                                className={channelMode === 'post' ? 'active' : ''}
                                 onClick={() => navigate(`/${urlPrefix}/${feed_name}/${channel_name}`)}
                             >
                                 Lessons
                             </button>
                             <button
-                                className={channelMode === 'chat' ? 'active-mode' : 'passive-mode'}
+                                className={channelMode === 'chat' ? 'active' : ''}
                                 onClick={() => navigate(`/${urlPrefix}/${feed_name}/${channel_name}/chat`)}
                             >
                                 Chat

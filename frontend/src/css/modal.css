@@ -158,6 +158,32 @@ textarea.modal-input {
     margin: 0;
 }
 
+/* ── Toggle ── */
+.modal-toggle {
+    background: rgba(255, 255, 255, 0.04);
+    border-radius: 10px;
+    display: flex;
+    gap: 4px;
+    padding: 4px;
+}
+.modal-toggle button {
+    background: none;
+    border: none;
+    border-radius: 7px;
+    color: var(--light);
+    cursor: pointer;
+    flex: 1;
+    font-family: inherit;
+    font-size: var(--tiny-text);
+    font-weight: 500;
+    padding: 7px 0;
+}
+.modal-toggle button.active {
+    background: rgba(255, 255, 255, 0.1);
+    color: var(--lightest);
+    font-weight: 600;
+}
+
 /* ── Create Subject specifics ── */
 .modal-upload-row {
     display: flex;
