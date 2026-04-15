@@ -84,9 +84,11 @@
 
 /* ── Buttons ── */
 .modal-btn {
+    align-items: center;
     border: none;
     border-radius: 6px;
     cursor: pointer;
+    display: inline-flex;
     font-family: inherit;
     font-size: var(--tiny-text);
     font-weight: 600;
