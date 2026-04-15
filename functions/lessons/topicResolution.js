@@ -12,7 +12,7 @@ import { getCreateGraphForFeed, getGenerateGraphLessons } from './lazyImports.js
  * Returns { feed_id, channel_id, feed_name, channel_name, node_id, is_subject, created }.
  * If an existing lesson already covers the prompt, returns { existing_post_id } instead.
  */
-const resolveTopicForLesson = async (prompt, userId, viewerId, grok, hasMembership, hasAttachment = false, isPrivateSubject = false) => {
+const resolveTopicForLesson = async (prompt, userId, viewerId, grok, hasMembership, hasAttachment = false, isPrivateSubject = false, attachmentHint = null, imageAttachment = null) => {
     const _resolveStart = Date.now();
     const log = (step) => console.log(`[resolve] ${step} — ${Date.now() - _resolveStart}ms`);
     const promptLower = prompt.toLowerCase().trim();
@@ -160,11 +160,10 @@ CRITICAL RULES:
 - When in doubt, return "new". It is much better to create a new subject than to misfile a lesson.
 - Topic names MUST be short and concise (1-3 words, max 25 characters).
 Return JSON: {"subject":"exact subject name or new","topic":"exact topic name or new"}` },
-                    { role: 'user', content: `Prompt: "${prompt}"\n\nExisting subjects and topics:\n${subjectList}` }
+                    { role: 'user', content: `Prompt: "${prompt}"${attachmentHint ? `\n\nAttachment content:\n${attachmentHint}` : ''}\n\nExisting subjects and topics:\n${subjectList}` }
                 ]
             });
             const classified = JSON.parse(classifyCompletion.choices[0].message.content.trim());
-            _classifyUsage, _totalCostTicks = classifyCompletion.usage;
             _totalCostTicks += classifyCompletion.usage?.cost_in_usd_ticks || 0;
             logTokenCost('topic classifier', classifyCompletion.usage);
             log(`AI classified: subject="${classified.subject}", topic="${classified.topic}"`);
@@ -255,9 +254,9 @@ Return JSON: {"subject":"exact subject name or new","topic":"exact topic name or
                 if (existingGraph) {
                     const existingNodes = await KnowledgeNodes.findAll({ where: { graph_id: existingGraph.graph_id }, raw: true });
                     const existingNodesSummary = existingNodes.map(n => `${n.title} (depth ${n.depth})`).join(', ');
-                    const { parsed, completion } = await callGrok(
-                        grok,
-                        `You are an expert curriculum designer. An existing knowledge graph for "${bestMatch.feed_name}" has these nodes: ${existingNodesSummary}.
+                    const { parsed, completion } = await callGrok({
+                        client: grok,
+                        systemPrompt: `You are an expert curriculum designer. An existing knowledge graph for "${bestMatch.feed_name}" has these nodes: ${existingNodesSummary}.
 
 A new topic "${topicName}" has been added. Generate 3-6 new nodes for this topic that fit into the existing graph.
 
@@ -273,9 +272,9 @@ Rules:
 - Set depth based on the longest path from a root node
 - Cross-topic prerequisites are encouraged
 - Make nodes complementary to existing ones, not duplicative`,
-                        `Add nodes for topic "${topicName}" to the ${bestMatch.feed_name} knowledge graph`,
-                        hasMembership, null, 4096
-                    );
+                        userPrompt: `Add nodes for topic "${topicName}" to the ${bestMatch.feed_name} knowledge graph`,
+                        maxTokensOverride: 4096
+                    });
                     _totalCostTicks += completion.usage?.cost_in_usd_ticks || 0;
                     logTokenCost('graph expansion', completion.usage);
                     if (parsed.nodes?.length) {
@@ -338,20 +337,37 @@ Rules:
     // 8. No match at all — create a new subject with a full set of topics
     try {
         //log('Creating new subject via AI classification');
+        // Build user message — include attachment content so the subject name reflects the material
+        let classifyUserContent;
+        if (imageAttachment?.base64 && imageAttachment?.mime) {
+            classifyUserContent = [
+                { type: 'image_url', image_url: { url: `data:${imageAttachment.mime};base64,${imageAttachment.base64}` } },
+                { type: 'text', text: `The user wants a lesson about: "${prompt}". Based on the attached image, determine the academic subject and topics.` }
+            ];
+        } else if (attachmentHint) {
+            classifyUserContent = `The user wants a lesson about: "${prompt}".\n\nDocument content:\n${attachmentHint}`;
+        } else {
+            classifyUserContent = `"${prompt}"`;
+        }
         const classifyCompletion = await grok.chat.completions.create({
             model: 'grok-4-1-fast-non-reasoning',
             max_tokens: 512,
             response_format: { type: 'json_object' },
             messages: [
-                { role: 'system', content: 'Given a lesson prompt, determine the academic subject and generate a full list of core topics for that subject ordered by learning progression. Also identify which topic the prompt belongs to. Topic names MUST be short and concise (1-3 words, max 25 characters). Return JSON: {"subject":"broad subject name","topics":["Topic 1","Topic 2",...],"promptTopic":"the specific topic from the list that best fits the prompt"}' },
-                { role: 'user', content: `"${prompt}"` }
+                { role: 'system', content: 'Given a lesson prompt (and optionally an attached document or image), determine the academic subject and generate a full list of core topics for that subject ordered by learning progression. Also identify which topic the prompt belongs to. Topic names MUST be short and concise (1-3 words, max 25 characters). Return JSON: {"subject":"broad subject name","topics":["Topic 1","Topic 2",...],"promptTopic":"the specific topic from the list that best fits the prompt"}' },
+                { role: 'user', content: classifyUserContent }
             ]
         });
         const classified = JSON.parse(classifyCompletion.choices[0].message.content.trim());
-        _classifyUsage, _totalCostTicks = classifyCompletion.usage;
         _totalCostTicks += classifyCompletion.usage?.cost_in_usd_ticks || 0;
         logTokenCost('subject classifier', classifyCompletion.usage);
-        const feedName = (classified.subject || prompt).slice(0, 30);
+        let feedName = (classified.subject || prompt).slice(0, 30);
+        // Ensure no name collision with existing subjects (private URLs are name-based)
+        const nameConflict = await Feeds.findOne({ where: { feed_name: feedName, is_group: true }, attributes: ['feed_id'] });
+        if (nameConflict) {
+            const disambig = prompt.replace(/[^a-zA-Z0-9 ]/g, ' ').trim().split(/\s+/).filter(w => !feedName.toLowerCase().includes(w.toLowerCase())).slice(0, 3).join(' ');
+            feedName = `${feedName} (${disambig || 'My Notes'})`.slice(0, 30);
+        }
         const topicNames = Array.isArray(classified.topics) ? classified.topics.slice(0, 8) : [];
         const promptTopic = (classified.promptTopic || topicNames[0] || prompt).slice(0, 25);
         // Ensure the prompt's topic is in the list
@@ -536,8 +552,9 @@ const findExistingLesson = async (prompt, channelId) => {
 /**
  * Link a newly generated lesson post to a knowledge graph node.
  * If matchedNodeId is provided, links directly. Otherwise finds or creates a node.
+ * Retries if the graph is still being created (race condition for new subjects).
  */
-const linkLessonToGraphNode = async (postId, channelId, grok, matchedNodeId, lessonTitle) => {
+const linkLessonToGraphNode = async (postId, channelId, grok, matchedNodeId, lessonTitle, _retryCount = 0) => {
     try {
         let _totalCostTicks = 0;
         if (matchedNodeId) {
@@ -547,8 +564,30 @@ const linkLessonToGraphNode = async (postId, channelId, grok, matchedNodeId, les
         }
         const channel = await FeedChannels.findByPk(channelId, { attributes: ['feed_id'] });
         if (!channel) { console.log(`[graph-link] Channel ${channelId} not found — skipping`); return; }
-        const graph = await KnowledgeGraphs.findOne({ where: { feed_id: channel.feed_id }, attributes: ['graph_id'] });
-        if (!graph) { console.log(`[graph-link] No graph for feed ${channel.feed_id} — skipping`); return; }
+        let graph = await KnowledgeGraphs.findOne({ where: { feed_id: channel.feed_id }, attributes: ['graph_id'] });
+        if (!graph) {
+            // Graph may still be generating (new subject race condition) — retry up to 6 times
+            if (_retryCount < 6) {
+                setTimeout(() => linkLessonToGraphNode(postId, channelId, grok, matchedNodeId, lessonTitle, _retryCount + 1), 10000);
+                return;
+            }
+            // Still no graph after retries — create one now
+            console.log(`[graph-link] No graph for feed ${channel.feed_id} after retries — creating`);
+            try {
+                const allTopics = await FeedChannels.findAll({
+                    where: { feed_id: channel.feed_id, channel_name: { [Op.ne]: 'Main' } },
+                    attributes: ['channel_id', 'channel_name'],
+                    order: [['display_order', 'ASC']]
+                });
+                const feed = await Feeds.findByPk(channel.feed_id, { attributes: ['feed_name'] });
+                const createGraph = await getCreateGraphForFeed();
+                const result = await createGraph(channel.feed_id, feed?.feed_name || '', allTopics, grok, false);
+                graph = { graph_id: result.graph_id };
+            } catch (err) {
+                console.error(`[graph-link] Graph creation fallback failed:`, err.message);
+                return;
+            }
+        }
         const nodes = await KnowledgeNodes.findAll({ where: { graph_id: graph.graph_id }, attributes: ['node_id', 'title', 'post_id', 'depth', 'topic_id'], raw: true });
         const titleSlug = conceptSlug(lessonTitle);
         const match = nodes.find(n => {
@@ -562,9 +601,9 @@ const linkLessonToGraphNode = async (postId, channelId, grok, matchedNodeId, les
             // Use AI to determine where the new lesson fits in the existing graph
             try {
                 const nodeList = nodes.map(n => `${n.node_id}: "${n.title}" (depth ${n.depth || 0})`).join('\n');
-                const { parsed, completion } = await callGrok(
-                    grok,
-                    `You are an expert curriculum designer. A new lesson has been created that doesn't match any existing node in a knowledge graph. Determine where it fits.
+                const { parsed, completion } = await callGrok({
+                    client: grok,
+                    systemPrompt: `You are an expert curriculum designer. A new lesson has been created that doesn't match any existing node in a knowledge graph. Determine where it fits.
 
 Existing nodes:
 ${nodeList}
@@ -572,9 +611,9 @@ ${nodeList}
 Return JSON: {"description":"1-2 sentence description of the new node","prerequisites":["node_id_1"],"depth":N}
 - prerequisites: array of node_ids from the existing graph that should be learned before this topic (can be empty for foundational topics)
 - depth: the appropriate depth level (0 = foundational, higher = more advanced). Must be at least max(prerequisite depths) + 1 if prerequisites exist`,
-                    `New lesson title: "${lessonTitle}"`,
-                    false, null, 256
-                );
+                    userPrompt: `New lesson title: "${lessonTitle}"`,
+                    maxTokensOverride: 256
+                });
                 _totalCostTicks += completion.usage?.cost_in_usd_ticks || 0;
                 logTokenCost('graph node placement', completion.usage);
                 const prereqs = Array.isArray(parsed.prerequisites)

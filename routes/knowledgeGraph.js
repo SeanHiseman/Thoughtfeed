@@ -71,6 +71,12 @@ export async function createGraphForFeed(feedId, feedName, topics, grok, hasMemb
     if (existing) return existing;
     const topicList = topics.map(t => t.channel_name || t).filter(Boolean);
     const topicNames = topicList.join(', ');
+    const topicCount = topicList.length;
+    const [minNodes, maxNodes] =
+        topicCount <= 2 ? [4, 10] :
+        topicCount <= 4 ? [8, 18] :
+        topicCount <= 6 ? [14, 24] :
+        [20, 35];
     const systemPrompt = `You are an expert curriculum designer. Given a subject and its topics, generate a knowledge graph — a structured learning map that spans the entire subject.
 
 Return JSON with this exact structure:
@@ -84,7 +90,7 @@ Return JSON with this exact structure:
 }
 
 Rules:
-- Generate 12-40 nodes spread across all topics
+- Generate ${minNodes}-${maxNodes} nodes spread across all topics
 - Each node's "topic" field MUST exactly match one of the provided topic names
 - Distribute nodes roughly evenly across topics, with more for broader topics
 - Cross-topic prerequisites are encouraged — learning in one topic can unlock nodes in another

@@ -8,9 +8,7 @@ import { GenerateFileName } from '../functions/media_handling/generateFileName.j
 import { Concepts, Feeds, FeedChannels, Followers, KnowledgeGraphs, KnowledgeNodes, LessonConcepts, LessonConversations, LessonScores, LessonSections, Posts, UserConceptMastery, UserLessonHistory, UserNodeProgress } from '../models/relationships.js';
 import multer from 'multer';
 import path from 'path';
-import { createRequire } from 'module';
-const require = createRequire(import.meta.url);
-const { PDFParse } = require('pdf-parse');
+import { extractPdfContent } from '../functions/lessons/pdfExtractor.js';
 import { Op } from 'sequelize';
 import OpenAI from 'openai';
 import { Router } from 'express';
@@ -158,19 +156,15 @@ further_learning: include 3-5 topics the learner could explore next to deepen or
         let attachmentType = '';
         let attachmentBase64 = '';
         let attachmentMime = '';
+        let _pdfVisionUsage = null;
         if (req.file) {
             const mime = req.file.mimetype || '';
             if (mime === 'application/pdf') {
-                try {
-                    const pdf = new PDFParse({ data: req.file.buffer });
-                    await pdf.load();
-                    const result = await pdf.getText();
-                    attachmentContext = (result?.text || '').slice(0, 30000);
-                    attachmentType = 'pdf';
-                    log(`PDF parsed: ${attachmentContext.length} chars from "${req.file.originalname}"`);
-                } catch (pdfErr) {
-                    log(`PDF parse failed: ${pdfErr.message}`);
-                }
+                const { content, visionUsage, pageCount } = await extractPdfContent(req.file.buffer, grok, log);
+                attachmentContext = content;
+                attachmentType = 'pdf';
+                _pdfVisionUsage = visionUsage;
+                log(`PDF extracted: ${attachmentContext.length} chars, ${pageCount} pages, vision=${!!visionUsage} — "${req.file.originalname}"`);
             } else if (mime.startsWith('image/')) {
                 attachmentBase64 = req.file.buffer.toString('base64');
                 attachmentMime = mime === 'image/jpg' ? 'image/jpeg' : mime;
@@ -210,7 +204,9 @@ further_learning: include 3-5 topics the learner could explore next to deepen or
         } else {
             log(`Calling resolveTopicForLesson...`);
             // Resolve the right subject/topic for this lesson
-            const resolved = await resolveTopicForLesson(prompt, userId, viewerId, grok, hasMembership, !!req.file, isPrivateSubject);
+            const attachmentHint = attachmentType === 'pdf' ? attachmentContext.slice(0, 800) : null;
+            const imageAttachmentForResolve = attachmentType === 'image' ? { base64: attachmentBase64, mime: attachmentMime } : null;
+            const resolved = await resolveTopicForLesson(prompt, userId, viewerId, grok, hasMembership, !!req.file, isPrivateSubject, attachmentHint, imageAttachmentForResolve);
             if (resolved?._totalCostTicks) {
                 _routeClassifyUsage = { cost_in_usd_ticks: resolved._totalCostTicks };
             }
@@ -355,8 +351,9 @@ SECTION ORDER: Generate all "content" type sections first, then quiz/written/vid
                         streamingUpdate();
                     }
                 });
-                log(`[bg ${postId}] Streaming done: "${lesson.title}" (${lesson.sections?.length} sections, in=${completion.usage?.prompt_tokens} out=${completion.usage?.completion_tokens})`);
-                const lessonCost = logTokenCost('lesson generation', completion.usage);
+                const attachmentLabel = attachmentType ? ` +${attachmentType}` : '';
+                log(`[bg ${postId}] Streaming done: "${lesson.title}" (${lesson.sections?.length} sections, in=${completion.usage?.prompt_tokens} out=${completion.usage?.completion_tokens}${attachmentLabel})`);
+                const lessonCost = logTokenCost(`lesson generation${attachmentLabel}`, completion.usage);
                 const lessonRawTicks = completion.usage?.cost_in_usd_ticks || 0;
                 if (lesson.sections) lesson.sections = fixTakeawaysOrder(await resolveAllSections(lesson.sections, lesson.title || ''));
                 // Build HTML summary
@@ -394,9 +391,15 @@ SECTION ORDER: Generate all "content" type sections first, then quiz/written/vid
                     trackUsage(completion, sessionSnapshot).catch(() => {})
                 ]);
                 const resolveRawTicks = _routeClassifyUsage?.cost_in_usd_ticks || 0;
-                const totalRawTicks = lessonRawTicks + resolveRawTicks;
-                const totalCost = lessonCost.cost + (resolveRawTicks / 10000000000);
-                log(`[bg ${postId}] lesson saved — TOTAL: lesson=${lessonRawTicks} + resolve=${resolveRawTicks} = ${totalRawTicks} raw_ticks — $${totalCost.toFixed(5)}`);
+                const pdfVisionRawTicks = _pdfVisionUsage?.cost_in_usd_ticks || 0;
+                const totalRawTicks = lessonRawTicks + resolveRawTicks + pdfVisionRawTicks;
+                const totalCost = totalRawTicks / 10000000000;
+                const costBreakdown = [
+                    `lesson=${lessonRawTicks}`,
+                    resolveRawTicks ? `resolve=${resolveRawTicks}` : null,
+                    pdfVisionRawTicks ? `pdf_vision=${pdfVisionRawTicks}` : null,
+                ].filter(Boolean).join(' + ');
+                log(`[bg ${postId}] lesson saved${attachmentLabel} — TOTAL: ${costBreakdown} = ${totalRawTicks} raw_ticks — $${totalCost.toFixed(5)}`);
                 if (graphNodeId) {
                     await KnowledgeNodes.update({ is_generating: false }, { where: { node_id: graphNodeId } });
                 }
