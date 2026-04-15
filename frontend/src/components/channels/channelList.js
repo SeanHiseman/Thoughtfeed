@@ -8,7 +8,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { UnreadContext } from '../messages/unreadContext';
 import { useCallback, useContext, useEffect, useState } from 'react';
 
-const SortableFeedChannelItem = ({ channel, id, url }) => {
+const SortableFeedChannelItem = ({ channel, id, onChannelClick, url }) => {
 	const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id });
 	const location = useLocation();
 	const isSelected = location.pathname === url;
@@ -31,7 +31,7 @@ const SortableFeedChannelItem = ({ channel, id, url }) => {
 			{...attributes}
 			{...listeners}
 		>
-			<Link to={url} style={{ pointerEvents: isDragging ? 'none' : 'auto' }}>
+			<Link to={url} style={{ pointerEvents: isDragging ? 'none' : 'auto' }} onClick={onChannelClick}>
 				<div className={`channel-link ${isSelected ? 'selected' : ''}`}>
 					{channel?.channel_name}
 					{hasUnread && !isSelected && (
@@ -43,7 +43,7 @@ const SortableFeedChannelItem = ({ channel, id, url }) => {
 	);
 };
 
-const ChannelList = ({ canReorder = false, channels, feedId, feedName, isChat, isGroup, isSaved, setChannels, setKnowledgeGraphs }) => {
+const ChannelList = ({ canReorder = false, channels, feedId, feedName, isChat, isGroup, isSaved, onChannelClick, setChannels, setKnowledgeGraphs }) => {
 	const [errorMessage, setErrorMessage] = useState('');
 	const location = useLocation();
 	const { state: unreadState } = useContext(UnreadContext);
@@ -186,7 +186,7 @@ const ChannelList = ({ canReorder = false, channels, feedId, feedName, isChat, i
 									const isSelected = location.pathname === url;
 									return (
 										<li key={mainChannel?.channel_id} className={`channel-item ${isSelected ? 'selected' : ''}`}>
-											<Link to={url}>
+											<Link to={url} onClick={onChannelClick}>
 												<div className={`channel-link ${isSelected ? 'selected' : ''}`}>
 													{mainChannel.channel_name}
 												</div>
@@ -199,6 +199,7 @@ const ChannelList = ({ canReorder = false, channels, feedId, feedName, isChat, i
 										key={channel?.channel_id}
 										id={channel?.channel_id}
 										channel={channel}
+										onChannelClick={onChannelClick}
 										url={isSaved ? `/saved/${channel?.channel_name}` : `/${urlLetter}/${feedName}/${channel?.channel_name}`}
 									/>
 								))}
@@ -218,7 +219,7 @@ const ChannelList = ({ canReorder = false, channels, feedId, feedName, isChat, i
 						const hasUnread = hasUnreadMessages(channel?.channel_id, channel?.updated_at, channel?.is_chat);
 						return (
 							<li key={channel?.channel_id || channel?.channelId} className={`channel-item ${isSelected ? 'selected' : ''}`}>
-								<Link to={url}>
+								<Link to={url} onClick={onChannelClick}>
 									<div className={`channel-link ${isSelected ? 'selected' : ''}`}>
 										{channel?.channel_name}
 										{hasUnread && !isSelected && (

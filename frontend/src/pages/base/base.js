@@ -593,8 +593,12 @@ const BaseLayout = () => {
 		if (!followedFeeds.some(f => f.feed_id === created?.feed_id)) {
 			localStorage.setItem('followedFeeds', JSON.stringify([...followedFeeds, newFeed]));
 		}
+		if (lessonInfo?.lessons_generating) {
+			localStorage.setItem(`lessonsGenerating_${created?.feed_id}`, '1');
+		}
 		updateFeeds();
 		setShowCreateSubjectModal(false);
+		navigate(`/s/${created?.feed_name}/Main`);
 		if (lessonInfo?.post_id) {
 			const cachedItems = JSON.parse(localStorage.getItem('lessonsFeedItems') || '[]');
 			const lastViewedIndex = parseInt(localStorage.getItem('lessonsLastFullyViewedIndex') || '-1', 10);
@@ -615,9 +619,6 @@ const BaseLayout = () => {
 				}
 			});
 			localStorage.setItem('lessonsFeedItems', JSON.stringify(cachedItems));
-			navigate('/lessons', { state: { newLessonIndex: insertIndex } });
-		} else {
-			navigate('/lessons');
 		}
 	};
 

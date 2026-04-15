@@ -1,91 +1,123 @@
+import Anthropic from '@anthropic-ai/sdk';
 import { createRequire } from 'module';
-import { logTokenCost } from './api.js';
+import dotenv from 'dotenv';
+dotenv.config();
 
 const require = createRequire(import.meta.url);
+const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
+const HAIKU = 'claude-haiku-4-5-20251001';
 
-const MAX_VISION_PAGES = 10;
-const RENDER_SCALE = 1.5; // higher = more detail, larger images, more tokens
+const EXTRACT_PROMPT = 'Extract all content from this document comprehensively: text, headings, data, tables, descriptions of diagrams and figures, labels, captions, and any other meaningful information. Preserve the structure and be thorough.';
+
+const callWithRetry = async (fn, retries = 3) => {
+    for (let i = 0; i < retries; i++) {
+        try {
+            return await fn();
+        } catch (err) {
+            const isOverloaded = err.status === 529 || err.message?.includes('overloaded');
+            if (isOverloaded && i < retries - 1) {
+                const delay = (i + 1) * 3000;
+                console.log(`[haiku] Overloaded, retrying in ${delay / 1000}s…`);
+                await new Promise(r => setTimeout(r, delay));
+            } else {
+                throw err;
+            }
+        }
+    }
+};
+
+const logCost = (label, usage) => {
+    if (!usage) return;
+    const inTok = usage.input_tokens || 0;
+    const outTok = usage.output_tokens || 0;
+    const usd = (inTok * 0.0000008) + (outTok * 0.000004);
+    console.log(`[cost] ${label}: in=${inTok} out=${outTok} — $${usd.toFixed(5)}`);
+};
 
 /**
- * Extract content from a PDF buffer using both text extraction (pdf-parse)
- * and vision-based extraction (Grok, rendered pages via pdfjs-dist + canvas).
- *
- * Returns { content, visionUsage, pageCount } where:
- *   content      — combined text + vision extraction, ready to inject into system prompt
- *   visionUsage  — Grok usage object from the vision call (null if vision failed)
- *   pageCount    — total pages in the PDF
+ * Quick text-only extraction from a PDF buffer using pdf-parse.
+ * Free, instant. Used for subject naming, topic generation, and graph creation.
+ * Returns a plain string.
  */
-export const extractPdfContent = async (buffer, grokClient, log = () => {}) => {
-    let textContent = '';
-    let pageCount = 0;
-
-    // Step 1: Fast text extraction — good for text-heavy PDFs, free fallback for vision failures
+export const extractPdfText = (buffer, log = () => {}) => {
     try {
         const { PDFParse } = require('pdf-parse');
-        const pdf = new PDFParse({ data: buffer });
-        await pdf.load();
-        const result = await pdf.getText();
-        textContent = (result?.text || '').replace(/\s+/g, ' ').trim().slice(0, 20000);
-    } catch (err) {
-        log(`PDF text extraction failed: ${err.message}`);
-    }
-
-    // Step 2: Vision extraction — captures diagrams, equations, layout, images
-    let visionContent = '';
-    let visionUsage = null;
-    try {
-        const { createCanvas } = require('canvas');
-        const pdfjsLib = require('pdfjs-dist/legacy/build/pdf.js');
-        // Disable worker — not available in Node without extra setup
-        pdfjsLib.GlobalWorkerOptions.workerSrc = null;
-
-        const pdfDoc = await pdfjsLib.getDocument({
+        const pdf = new PDFParse({
             data: new Uint8Array(buffer),
+            disableFontFace: true,
             useWorkerFetch: false,
             isEvalSupported: false,
-            useSystemFonts: true
-        }).promise;
-        pageCount = pdfDoc.numPages;
-        const pagesToRender = Math.min(pageCount, MAX_VISION_PAGES);
-        log(`PDF: ${pageCount} pages, rendering ${pagesToRender} for vision`);
-
-        const imageContents = [];
-        for (let i = 1; i <= pagesToRender; i++) {
-            const page = await pdfDoc.getPage(i);
-            const viewport = page.getViewport({ scale: RENDER_SCALE });
-            const canvas = createCanvas(viewport.width, viewport.height);
-            const ctx = canvas.getContext('2d');
-            await page.render({ canvasContext: ctx, viewport }).promise;
-            const b64 = canvas.toBuffer('image/jpeg', { quality: 80 }).toString('base64');
-            imageContents.push({ type: 'image_url', image_url: { url: `data:image/jpeg;base64,${b64}` } });
-        }
-        imageContents.push({
-            type: 'text',
-            text: `These are ${pagesToRender} pages from a PDF document. Extract all content comprehensively: text, equations/formulas, descriptions of diagrams and figures, table data, bullet points, headings, and any other meaningful information. Preserve structure and be thorough.`
         });
-
-        const completion = await grokClient.chat.completions.create({
-            model: 'grok-4-1-fast-non-reasoning',
-            max_tokens: 4096,
-            messages: [
-                { role: 'system', content: 'You are a document content extractor. Extract all meaningful content from PDF pages comprehensively and accurately.' },
-                { role: 'user', content: imageContents }
-            ]
+        return pdf.getText().then(result => {
+            const text = (result?.text || '').replace(/\s+/g, ' ').trim().slice(0, 20000);
+            log(`PDF text extracted: ${text.length} chars`);
+            return text;
+        }).catch(err => {
+            log(`PDF text extraction failed: ${err.message}`);
+            return '';
         });
-        visionContent = completion.choices[0]?.message?.content || '';
-        visionUsage = completion.usage;
-        logTokenCost(`PDF vision extraction (${pagesToRender}pp)`, visionUsage);
-        log(`PDF vision done: ${visionContent.length} chars`);
     } catch (err) {
-        log(`PDF vision extraction failed: ${err.message}`);
-        // Falls back to text-only content
+        log(`PDF text extraction failed: ${err.message}`);
+        return Promise.resolve('');
     }
+};
 
-    // Merge: prefer vision output as primary (it includes text too), use text-only as supplement
-    const parts = [];
-    if (visionContent) parts.push(visionContent);
-    if (textContent && !visionContent) parts.push(textContent); // only if vision failed
-    const content = parts.join('\n\n').slice(0, 40000);
+/**
+ * Full extraction from a PDF buffer using Claude Haiku's native PDF support.
+ * Reads text, images, diagrams, tables. Used for lesson generation.
+ * Returns { content, visionUsage, pageCount }.
+ */
+export const extractPdfContent = async (buffer, _grokClient, log = () => {}) => {
+    try {
+        const b64 = Buffer.from(buffer).toString('base64');
+        const response = await callWithRetry(() => anthropic.messages.create({
+            model: HAIKU,
+            max_tokens: 4096,
+            messages: [{
+                role: 'user',
+                content: [
+                    { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: b64 } },
+                    { type: 'text', text: EXTRACT_PROMPT }
+                ]
+            }]
+        }));
+        const content = response.content[0]?.text || '';
+        logCost('PDF extraction (Haiku)', response.usage);
+        log(`PDF extracted: ${content.length} chars`);
+        log(`PDF extraction preview: ${content.slice(0, 400).replace(/\n/g, ' ')}…`);
+        return { content: content.slice(0, 40000), visionUsage: null, pageCount: 0 };
+    } catch (err) {
+        log(`PDF extraction failed: ${err.message}`);
+        return { content: '', visionUsage: null, pageCount: 0 };
+    }
+};
 
-    return { content, visionUsage, pageCount };
+/**
+ * Full extraction from an image buffer using Claude Haiku's vision.
+ * Returns { content }.
+ */
+export const extractImageContent = async (buffer, mime, _grokClient, log = () => {}) => {
+    try {
+        const b64 = Buffer.from(buffer).toString('base64');
+        const normalizedMime = mime === 'image/jpg' ? 'image/jpeg' : mime;
+        const response = await callWithRetry(() => anthropic.messages.create({
+            model: HAIKU,
+            max_tokens: 2048,
+            messages: [{
+                role: 'user',
+                content: [
+                    { type: 'image', source: { type: 'base64', media_type: normalizedMime, data: b64 } },
+                    { type: 'text', text: EXTRACT_PROMPT }
+                ]
+            }]
+        }));
+        const content = response.content[0]?.text || '';
+        logCost('image extraction (Haiku)', response.usage);
+        log(`Image extracted: ${content.length} chars`);
+        log(`Image extraction preview: ${content.slice(0, 400).replace(/\n/g, ' ')}…`);
+        return { content: content.slice(0, 40000) };
+    } catch (err) {
+        log(`Image extraction failed: ${err.message}`);
+        return { content: '' };
+    }
 };

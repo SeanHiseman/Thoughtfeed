@@ -2,6 +2,8 @@ import { ApplyAlgorithm } from '../custom_algorithms/applyAlgorithm.js';
 import { scoreLessonPriority } from '../custom_algorithms/priorityEngine.js';
 import authenticateCheck from '../functions/checks/authenticateCheck.js';
 import { callGrok } from './lessons.js';
+import { extractImageContent, extractPdfContent, extractPdfText } from '../functions/lessons/pdfExtractor.js';
+import { logTokenCost } from '../functions/lessons/api.js';
 import { createGraphForFeed, generateGraphLessons } from './knowledgeGraph.js';
 import { generateLessonFromNode } from '../functions/lessons/lessonGenerator.js';
 import ConnectCheck from '../functions/checks/connectCheck.js';
@@ -31,6 +33,19 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const mediaDir = path.join(__dirname, '..', '/media', 'feed_images');
 const feedProfileUpload = imageUpload('/media/feed_images', 'new_feed_photo');
+// Accepts both the profile photo and an optional PDF/image attachment for subject creation
+const createFeedUpload = multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: 100 * 1024 * 1024 },
+    fileFilter: (req, file, cb) => {
+        if (file.fieldname === 'new_feed_photo') cb(null, file.mimetype.startsWith('image/'));
+        else if (file.fieldname === 'attachment') cb(null, file.mimetype === 'application/pdf' || file.mimetype.startsWith('image/'));
+        else cb(null, false);
+    },
+}).fields([
+    { name: 'new_feed_photo', maxCount: 1 },
+    { name: 'attachment', maxCount: 1 },
+]);
 
 const defaultImages = [process.env.DEFAULT_USER_IMAGE, process.env.DEFAULT_GROUP_IMAGE];
 
@@ -229,7 +244,7 @@ router.post('/change_description', standardLimiter, authenticateCheck, async (re
 router.post('/change_feed_name', standardLimiter, authenticateCheck, async (req, res) => {
     try {
         const { feed_id, newName } = req.body;
-        const nameCheck = ValidateTextInput(newName, 2, 30);
+        const nameCheck = ValidateTextInput(newName, 2, 60);
         if (!nameCheck.valid) {
             return res.status(400).json({ message: nameCheck.error });
         }
@@ -261,59 +276,66 @@ router.post('/change_feed_name', standardLimiter, authenticateCheck, async (req,
 });
 
 router.post('/create_feed', standardLimiter, authenticateCheck, checkProfileStorageLimit, async (req, res) => {
-    feedProfileUpload(req, res, async function (error) {
+    createFeedUpload(req, res, async function (error) {
         if (error instanceof multer.MulterError) {
             if (error.code === 'LIMIT_FILE_SIZE') {
                 return res.status(413).json({ success: false, message: 'File cannot be more than 100MB' });
             }
+            console.error(new Date().toISOString(), '/create_feed multer error:', error.code, error.message);
             return res.status(500).json({ success: false, message: 'Upload error occurred' });
         } else if (error) {
             console.error(new Date().toISOString(), 'file upload failed in /create_feed:', error);
             return res.status(500).json({ success: false, message: 'Upload failed' });
         }
         try {
+            const photoFile = req.files?.['new_feed_photo']?.[0] || null;
+            const attachmentFile = req.files?.['attachment']?.[0] || null;
             const { feedName, type, isGroup, feedOwner, viewerFeedId, description, topics: topicsJson, autoGenerateTopics } = req.body;
-            const nameCheck = ValidateTextInput(feedName, 3, 30); //Warning: do not change to 32 or over, or users could name feeds using uuids
+            console.log(`[create_feed] START "${feedName}" isGroup=${isGroup} autoTopics=${autoGenerateTopics} attachment=${attachmentFile?.originalname || 'none'}`);
+            const nameCheck = ValidateTextInput(feedName, 3, 60);
             if (!nameCheck.valid) {
                 return res.status(400).json({ success: false, message: nameCheck.error });
             }
             const existingFeed = await Feeds.findOne({ where: { feed_name: feedName } });
             if (existingFeed) {
-                if (req.file) {
-                    if (process.env.NODE_ENV === 'production') {
-                        const fileName = GenerateFileName(req.file, "feed-image");
-                        await DeleteFromS3(`feed-images/${fileName}`);
-                    } else {
-                        fs.unlinkSync(req.file.path);
-                    }
-                }
                 return res.status(400).json({ success: false, message: 'Name taken' });
             }
+            // Extract attachment content — quick text for naming/topics/graph, full Haiku for lessons
+            const log = (msg) => console.log(`[create_feed] ${msg}`);
+            let attachmentContent = '';       // quick text, used for topic/graph generation
+            let lessonAttachmentContent = ''; // rich Haiku content, used for lesson generation
+            let richContentPromise = Promise.resolve({ content: '' });
+            if (attachmentFile) {
+                if (attachmentFile.mimetype === 'application/pdf') {
+                    // Fire Haiku extraction immediately in background
+                    richContentPromise = extractPdfContent(attachmentFile.buffer, null, log);
+                    // Quick text extraction proceeds without waiting for Haiku
+                    attachmentContent = await extractPdfText(attachmentFile.buffer, log);
+                } else if (attachmentFile.mimetype.startsWith('image/')) {
+                    // Images: single Haiku call serves both purposes
+                    const { content } = await extractImageContent(attachmentFile.buffer, attachmentFile.mimetype, null, log);
+                    attachmentContent = content;
+                    lessonAttachmentContent = content;
+                    richContentPromise = null;
+                }
+            }
             let feed_photo = process.env.DEFAULT_GROUP_IMAGE;
-            if (req.file) {
-                const fileSize = calculateFileSize(req.file);
+            if (photoFile) {
+                const fileSize = calculateFileSize(photoFile);
                 const user = req.currentUser;
-                const maxStorage = user.has_membership ? 30 * 1024 : 300; //Weekly limit of 30GB for members, 300MB for non-members
+                const maxStorage = user.has_membership ? 30 * 1024 : 300;
                 if (user.storage_count + fileSize > maxStorage) {
-                    if (process.env.NODE_ENV === 'production') {
-                        const fileName = GenerateFileName(req.file, 'feed-image');
-                        await DeleteFromS3(`feed-images/${fileName}`);
-                    } else {
-                        fs.unlinkSync(req.file.path);
-                    }
                     return res.status(413).json({ success: false, message: `Weekly limit of ${maxStorage}MB exceeded` });
                 }
                 if (process.env.NODE_ENV === 'production') {
-                    const fileName = GenerateFileName(req.file, 'feed-image');
+                    const fileName = GenerateFileName(photoFile, 'feed-image');
                     const s3Key = `feed-images/${fileName}`;
-                    await UploadToS3(s3Key, req.file.buffer, req.file.mimetype);
+                    await UploadToS3(s3Key, photoFile.buffer, photoFile.mimetype);
                     feed_photo = `https://${process.env.CLOUDFRONT_DOMAIN}/${s3Key}`;
                 } else {
-                    const fileName = GenerateFileName(req.file, 'feed-image');
+                    const fileName = GenerateFileName(photoFile, 'feed-image');
                     const localPath = path.join(mediaDir, fileName);
-                    if (req.file.path !== localPath) {
-                        fs.copyFileSync(req.file.path, localPath);
-                    }
+                    fs.writeFileSync(localPath, photoFile.buffer);
                     feed_photo = '/' + path.join('media', 'feed_images', fileName).replace(/\\/g, '/');
                 }
                 user.storage_count += fileSize;
@@ -330,23 +352,26 @@ router.post('/create_feed', standardLimiter, authenticateCheck, checkProfileStor
                 description: description || null,
                 category: null
             });
-            // Classify category in background using AI — must be one of the valid widget category keys
+            // Classify category in background
             if (isGroup === 'true' || isGroup === true) {
                 (async () => {
                     try {
-                        const { parsed } = await callGrok({
+                        const { parsed, completion } = await callGrok({
                             client: grok,
                             systemPrompt: 'Given a subject name and optional description, choose the single best matching category from this exact list: arts, business, geography, health, humanities, language, law, social_sciences, stem, technology. Return JSON: {"category": "chosen_value"}.',
                             userPrompt: description ? `"${feedName}" — ${description}` : `"${feedName}"`,
                             imageAttachment: null,
                             maxTokensOverride: 64
                         });
+                        logTokenCost('category classifier', completion.usage);
                         const VALID = new Set(['arts', 'business', 'geography', 'health', 'humanities', 'language', 'law', 'social_sciences', 'stem', 'technology']);
                         const cat = String(parsed?.category || '').toLowerCase().trim();
                         if (VALID.has(cat)) {
                             await Feeds.update({ category: cat }, { where: { feed_id: feed.feed_id } });
                         }
-                    } catch {}
+                    } catch (err) {
+                        console.error('[create_feed] Category classification failed:', err.message);
+                    }
                 })();
             }
             await FeedChannels.create({
@@ -361,20 +386,27 @@ router.post('/create_feed', standardLimiter, authenticateCheck, checkProfileStor
                 follower_id: viewerFeedId,
                 feed_id: feed.feed_id,
             });
-            // Create topic channels + trigger knowledge graph generation in background
+            // Create topic channels + trigger knowledge graph generation
             const topicChannels = [];
             if (isGroup === 'true' || isGroup === true) {
                 let topicNames = [];
-                if (autoGenerateTopics === 'true' && (feedName || description)) {
+                if (autoGenerateTopics === 'true' && (feedName || description || attachmentContent)) {
                     try {
-                        const { parsed } = await callGrok({
+                        const attachmentSection = attachmentContent
+                            ? `\n\nDocument content (use this to derive specific topics):\n${attachmentContent.slice(0, 1500)}`
+                            : '';
+                        const { parsed, completion } = await callGrok({
                             client: grok,
-                            systemPrompt: 'You are an expert curriculum designer. Given a subject name and description, generate a list of at least 10 core academic topics ordered by expected learning progression, starting with foundational topics first.',
-                            userPrompt: `Subject: "${feedName}"\nDescription: "${description || feedName}"\n\nReturn JSON: {"topics": ["Topic 1", "Topic 2", ...]} where topics are ordered from first to last in a typical learning sequence.`,
+                            systemPrompt: attachmentContent
+                                ? 'You are an expert curriculum designer. Given a subject and attached document, generate 3-5 topics that directly reflect the content of the document. Topic names MUST be 1-3 words, max 25 characters.'
+                                : 'You are an expert curriculum designer. Given a subject name and description, generate a list of at least 10 core academic topics ordered by expected learning progression, starting with foundational topics first.',
+                            userPrompt: `Subject: "${feedName}"\nDescription: "${description || feedName}"${attachmentSection}\n\nReturn JSON: {"topics": ["Topic 1", "Topic 2", ...]} where topics are ordered from first to last in a typical learning sequence.`,
                             imageAttachment: null,
                             maxTokensOverride: 1024
                         });
-                        topicNames = Array.isArray(parsed?.topics) ? parsed.topics.slice(0, 10) : [];
+                        logTokenCost('topic generation', completion.usage);
+                        topicNames = Array.isArray(parsed?.topics) ? parsed.topics.slice(0, attachmentContent ? 5 : 10) : [];
+                        console.log(`[create_feed] Topics generated: ${topicNames.join(', ')}`);
                     } catch (err) {
                         console.error('[create_feed] Auto topic generation failed:', err.message);
                     }
@@ -395,54 +427,55 @@ router.post('/create_feed', standardLimiter, authenticateCheck, checkProfileStor
                     });
                     topicChannels.push({ channel_id: ch.channel_id, channel_name: ch.channel_name });
                 }
-                // Generate graph + first lesson synchronously, rest in background
+                // Generate graph, then respond immediately — lesson generation runs in background
                 if (topicChannels.length > 0) {
                     const hasMembership = req.currentUser?.has_membership || false;
-                    let firstPostId = null, firstPostTitle = null;
+                    let graphResult = null;
                     try {
-                        const graphResult = await createGraphForFeed(feed.feed_id, feed.feed_name, topicChannels, grok, hasMembership);
-                        const sortedNodes = [...(graphResult.nodes || [])].sort((a, b) => (a.depth || 0) - (b.depth || 0));
-                        const firstNode = sortedNodes[0];
-                        if (firstNode && process.env.NODE_ENV === 'production') {
-                            await KnowledgeNodes.update({ is_generating: true }, { where: { node_id: firstNode.node_id } });
-                            firstPostId = await generateLessonFromNode({
-                                grok,
-                                node: firstNode,
-                                feedId: feed.feed_id,
-                                channelId: firstNode.topic_id || null,
-                                isPrivate: type === 'private',
-                                callGrok,
-                                logPrefix: '[create_feed:first]'
-                            });
-                            if (firstPostId) {
-                                const post = await Posts.findByPk(firstPostId, { attributes: ['title'] });
-                                firstPostTitle = post?.title || firstNode.title;
-                            }
-                            generateGraphLessons(graphResult.graph_id, feed.feed_id, grok, firstNode ? [firstNode.node_id] : []);
-                        }
+                        graphResult = await createGraphForFeed(feed.feed_id, feed.feed_name, topicChannels, grok, hasMembership, attachmentContent || null);
                     } catch (err) {
-                        console.error(`[create_feed] Graph/lesson generation failed for "${feed.feed_name}":`, err.message);
+                        console.error(`[create_feed] Graph generation failed for "${feed.feed_name}":`, err.message);
                     }
-                    res.status(201).json({ success: true, feed, topicChannels, first_post_id: firstPostId, first_post_title: firstPostTitle });
+                    console.log(`[create_feed] DONE "${feed.feed_name}" — ${topicChannels.length} topics, graph created`);
+                    res.status(201).json({ success: true, feed, topicChannels, lessons_generating: true });
+                    // Everything below runs after the response is sent
+                    if (graphResult && process.env.NODE_ENV === 'production') {
+                        (async () => {
+                            try {
+                                // Await Haiku now — it has been running in parallel the whole time
+                                if (richContentPromise) {
+                                    const { content: richContent } = await richContentPromise;
+                                    lessonAttachmentContent = richContent || attachmentContent;
+                                }
+                                const sortedNodes = [...(graphResult.nodes || [])].sort((a, b) => (a.depth || 0) - (b.depth || 0));
+                                const firstNode = sortedNodes[0];
+                                if (firstNode) {
+                                    await KnowledgeNodes.update({ is_generating: true }, { where: { node_id: firstNode.node_id } });
+                                    await generateLessonFromNode({
+                                        grok,
+                                        node: firstNode,
+                                        feedId: feed.feed_id,
+                                        channelId: firstNode.topic_id || null,
+                                        isPrivate: type === 'private',
+                                        callGrok,
+                                        logPrefix: '[create_feed:first]',
+                                        attachmentContent: lessonAttachmentContent || ''
+                                    });
+                                    generateGraphLessons(graphResult.graph_id, feed.feed_id, grok, [firstNode.node_id], lessonAttachmentContent || '');
+                                }
+                            } catch (err) {
+                                console.error(`[create_feed] Lesson generation failed for "${feed.feed_name}":`, err.message);
+                            }
+                        })();
+                    }
                     return;
                 }
             }
+            console.log(`[create_feed] DONE "${feed.feed_name}"`);
             res.status(201).json({ success: true, feed, topicChannels });
         } catch (error) {
-            console.error(new Date().toISOString(), '/create_feed:', error);
-            if (req.file) {
-                try {
-                    if (process.env.NODE_ENV === 'production') {
-                        const fileName = GenerateFileName(req.file, 'feed-image');
-                        await DeleteFromS3(`feed-images/${fileName}`);
-                    } else if (req.file.path) {
-                        fs.unlinkSync(req.file.path);
-                    }
-                } catch (cleanupErr) {
-                    console.error(new Date().toISOString(), 'Failed to cleanup file:', cleanupErr);
-                }
-            }
-            res.status(500).json({ success: false, message: 'Failed to create feed' });
+            console.error(new Date().toISOString(), '/create_feed error:', error);
+            res.status(500).json({ success: false, message: 'Failed to create subject' });
         }
     });
 });

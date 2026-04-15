@@ -211,13 +211,13 @@ const AuthCard = ({ initialTab = 'login' }) => {
                         name="username"
                         onChange={e => {
                             const v = e.target.value;
-                            if (v.length <= 30) {
+                            if (v.length <= 60) {
                                 setUsername(v);
                                 if (v) {
-                                    const r = ValidateTextInput(v, 3, 30);
+                                    const r = ValidateTextInput(v, 3, 60);
                                     setAuthError(r.valid ? '' : r.error);
                                 } else setAuthError('');
-                            } else setAuthError('Username cannot exceed 30 characters');
+                            } else setAuthError('Username cannot exceed 60 characters');
                         }}
                         placeholder="Username"
                         required

@@ -224,13 +224,13 @@ const FeedInfoView = () => {
                 <div className="settings-feed-info">
                     {isEditingName ? (
                         <div className="change-name-settings">
-                            <textarea className="change-name-area large-text" value={newName} placeholder="Feed name..." 
+                            <textarea className="change-name-area large-text" value={newName} placeholder="Feed name..."
                                 onChange={(e) => {
                                     const input = e.target.value;
-                                    if (input.length <= 30) {
+                                    if (input.length <= 60) {
                                         setName(input);
                                         if (input) {
-                                            const result = ValidateTextInput(input, 0, 30);
+                                            const result = ValidateTextInput(input, 0, 60);
                                             if (result.valid) {
                                                 setErrorMessage("");
                                                 setIsNewNameValid(true);
@@ -243,7 +243,7 @@ const FeedInfoView = () => {
                                             setIsNewNameValid(false);
                                         }
                                     } else {
-                                        setErrorMessage("No more than 30 characters");
+                                        setErrorMessage("No more than 60 characters");
                                         setIsNewNameValid(false);
                                     }
                                 }}

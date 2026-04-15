@@ -141,7 +141,7 @@ const FeedSettings = () => {
                         {feed?.isOwner && (
                             <li className="channel-link">
                                 <Link to={`/settings/${feed_name}/deletion`} style={{color: 'red'}}>
-                                    {feed?.is_group ? 'Delete feed' : 'Delete account'}
+                                    {feed?.is_group ? 'Delete subject' : 'Delete account'}
                                 </Link>
                             </li>
                         )}

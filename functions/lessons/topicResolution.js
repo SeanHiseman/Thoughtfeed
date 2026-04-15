@@ -354,19 +354,36 @@ Rules:
             max_tokens: 512,
             response_format: { type: 'json_object' },
             messages: [
-                { role: 'system', content: 'Given a lesson prompt (and optionally an attached document or image), determine the academic subject and generate a full list of core topics for that subject ordered by learning progression. Also identify which topic the prompt belongs to. Topic names MUST be short and concise (1-3 words, max 25 characters). Return JSON: {"subject":"broad subject name","topics":["Topic 1","Topic 2",...],"promptTopic":"the specific topic from the list that best fits the prompt"}' },
+                { role: 'system', content: `Given a lesson prompt (and optionally an attached document or image), determine the subject name and topics.
+
+Subject name rules:
+- MUST be 60 characters or fewer (hard limit — truncate if needed)
+- When a document is attached: name the subject after the specific document described — NOT the broad academic field."
+- Without attachment: use a concise, descriptive name for the specific topic
+
+Topics rules:
+- When a document is attached: generate only 3-5 topics that reflect sections or themes actually present in the document — do not invent topics outside its scope
+- Without attachment: generate a full progression of topics for the subject (up to 8)
+- Topic names MUST be 1-3 words, max 28 characters
+
+Return JSON: {"subject":"specific name max 60 chars","topics":["Topic 1","Topic 2",...],"promptTopic":"the topic from the list that best fits the prompt"}` },
                 { role: 'user', content: classifyUserContent }
             ]
         });
         const classified = JSON.parse(classifyCompletion.choices[0].message.content.trim());
         _totalCostTicks += classifyCompletion.usage?.cost_in_usd_ticks || 0;
         logTokenCost('subject classifier', classifyCompletion.usage);
-        let feedName = (classified.subject || prompt).slice(0, 30);
+        let feedName = (classified.subject || prompt).slice(0, 60);
         // Ensure no name collision with existing subjects (private URLs are name-based)
         const nameConflict = await Feeds.findOne({ where: { feed_name: feedName, is_group: true }, attributes: ['feed_id'] });
         if (nameConflict) {
-            const disambig = prompt.replace(/[^a-zA-Z0-9 ]/g, ' ').trim().split(/\s+/).filter(w => !feedName.toLowerCase().includes(w.toLowerCase())).slice(0, 3).join(' ');
-            feedName = `${feedName} (${disambig || 'My Notes'})`.slice(0, 30);
+            // Prefer meaningful words from attachment content; fall back to prompt words; last resort 'My Notes'
+            let disambig = '';
+            const disambigSource = attachmentHint || prompt;
+            const cleanWords = disambigSource.replace(/[^a-zA-Z0-9 ]/g, ' ').trim().split(/\s+/)
+                .filter(w => w.length >= 4 && !STOP_WORDS.has(w.toLowerCase()) && !feedName.toLowerCase().includes(w.toLowerCase()));
+            disambig = cleanWords.slice(0, 3).join(' ');
+            feedName = `${feedName} (${disambig || 'My Notes'})`.slice(0, 60);
         }
         const topicNames = Array.isArray(classified.topics) ? classified.topics.slice(0, 8) : [];
         const promptTopic = (classified.promptTopic || topicNames[0] || prompt).slice(0, 25);
@@ -427,10 +444,11 @@ Rules:
         const _bgFeedId = newFeedId;
         const _bgFeedName = feedName;
         const _bgTopicChannels = [...topicChannels];
+        const _bgAttachmentHint = attachmentHint || null;
         ;(async () => {
             try {
                 const createGraph = await getCreateGraphForFeed();
-                await createGraph(_bgFeedId, _bgFeedName, _bgTopicChannels, grok, hasMembership);
+                await createGraph(_bgFeedId, _bgFeedName, _bgTopicChannels, grok, hasMembership, _bgAttachmentHint);
             } catch (err) {
                 console.error(`[resolve] Graph generation failed for "${_bgFeedName}":`, err.message);
             }

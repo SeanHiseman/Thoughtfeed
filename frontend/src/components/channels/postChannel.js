@@ -2,12 +2,12 @@ import api from '../../api';
 import { AuthContext } from '../../components/authContext';
 import ContentWidget from '../content/contentWidget';
 import RepostIndicator from '../content/repostIndicator';
-import { useCallback, useContext, useEffect, useRef } from 'react';
+import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 const FETCH_LIMIT = 50;
 
-const PostChannel = ({ channelId, channelName, feed, isDraft, isEditMode, isGroup, refreshTrigger, setFeedErrorMessage }) => {
+const PostChannel = ({ channelId, channelName, feed, isDraft, isEditMode, isGroup, refreshTrigger, setFeedErrorMessage, lessonsGenerating }) => {
 	const { channel_name, post_id } = useParams();
 	const feedId = feed?.feed_id;
 	const isMain = channel_name === 'Main';
@@ -90,6 +90,8 @@ const PostChannel = ({ channelId, channelName, feed, isDraft, isEditMode, isGrou
 		queryKey: ['singlePost', post_id]
 	});
 
+	const [generating, setGenerating] = useState(() => !!lessonsGenerating);
+
 	const { data: postsData, error: postsError, fetchNextPage, hasNextPage, isFetchingNextPage, isLoading: postsLoading } = useInfiniteQuery({
 		enabled: !post_id && !isDraft && channelReady,
 		getNextPageParam: (lastPage, allPages) => {
@@ -97,7 +99,8 @@ const PostChannel = ({ channelId, channelName, feed, isDraft, isEditMode, isGrou
 			return nextParam;
 		},
 		queryFn: getPosts,
-		queryKey: ['posts', channelId, channelName, feedId, isGroup]
+		queryKey: ['posts', channelId, channelName, feedId, isGroup],
+		refetchInterval: generating ? 4000 : false,
 	});
 
 	const handlePostRemoved = (removedId) => {
@@ -153,6 +156,13 @@ const PostChannel = ({ channelId, channelName, feed, isDraft, isEditMode, isGrou
 	}, [isDraft, isFetchingDrafts, hasMoreDrafts, fetchNextDrafts, isFetchingNextPage, hasNextPage, fetchNextPage]);
 
 	const allPosts = postsData?.pages.flat() || [];
+
+	useEffect(() => {
+		if (generating && allPosts.length > 0) {
+			localStorage.removeItem(`lessonsGenerating_${feedId}`);
+			setGenerating(false);
+		}
+	}, [allPosts.length, feedId, generating]);
 	const filteredPosts = allPosts;
 	let channelMessage = '';
 
@@ -174,7 +184,7 @@ const PostChannel = ({ channelId, channelName, feed, isDraft, isEditMode, isGrou
 		} else if (!postsLoading && allPosts.length && !filteredPosts.length) {
 			channelMessage = 'All lessons hidden';
 		} else if (!postsLoading && !allPosts.length) {
-			channelMessage = 'No lessons yet';
+			channelMessage = generating ? 'Lessons are being created...' : 'No lessons yet';
 		}
 	}
 

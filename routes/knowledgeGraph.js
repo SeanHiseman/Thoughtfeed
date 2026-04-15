@@ -66,17 +66,19 @@ router.post('/knowledge/create', authenticateCheck, standardLimiter, async (req,
 // ============================================================
 // Shared helper — create a knowledge graph for an entire subject (feed)
 // ============================================================
-export async function createGraphForFeed(feedId, feedName, topics, grok, hasMembership = false) {
+export async function createGraphForFeed(feedId, feedName, topics, grok, hasMembership = false, attachmentContent = null) {
     const existing = await KnowledgeGraphs.findOne({ where: { feed_id: feedId } });
     if (existing) return existing;
     const topicList = topics.map(t => t.channel_name || t).filter(Boolean);
     const topicNames = topicList.join(', ');
     const topicCount = topicList.length;
-    const [minNodes, maxNodes] =
-        topicCount <= 2 ? [4, 10] :
-        topicCount <= 4 ? [8, 18] :
-        topicCount <= 6 ? [14, 24] :
-        [20, 35];
+    // Attachment-based subjects cover specific material — keep the graph small and targeted
+    const [minNodes, maxNodes] = attachmentContent
+        ? [3, 8]
+        : topicCount <= 2 ? [4, 10]
+        : topicCount <= 4 ? [8, 18]
+        : topicCount <= 6 ? [14, 24]
+        : [20, 35];
     const systemPrompt = `You are an expert curriculum designer. Given a subject and its topics, generate a knowledge graph — a structured learning map that spans the entire subject.
 
 Return JSON with this exact structure:
@@ -102,10 +104,13 @@ Rules:
 - Make descriptions concise but informative (1-2 sentences)
 - Title should be clear and descriptive (max 200 chars)`;
 
+    const attachmentSection = attachmentContent
+        ? `\n\nCRITICAL: This subject was created from a specific document. Generate nodes ONLY for concepts, components, or sections present in this document — do not add nodes from the broader field. Keep the graph small and tightly scoped to the material.\n---\n${attachmentContent.slice(0, 2000)}\n---`
+        : '';
     const { parsed, completion } = await callGrok({
         client: grok,
         systemPrompt,
-        userPrompt: `Create a knowledge graph for the subject "${feedName}" with these topics: ${topicNames}`,
+        userPrompt: `Create a knowledge graph for the subject "${feedName}" with these topics: ${topicNames}${attachmentSection}`,
         imageAttachment: null,
         maxTokensOverride: 8192
     });
@@ -166,12 +171,13 @@ Rules:
 // Generate lessons for all ungenerated nodes in a graph (background)
 // Pass excludeNodeIds to skip nodes already being handled by the main lesson flow
 // ============================================================
-export async function generateGraphLessons(graphId, feedId, grokClient, excludeNodeIds = []) {
+export async function generateGraphLessons(graphId, feedId, grokClient, excludeNodeIds = [], attachmentContent = '') {
     if (process.env.NODE_ENV !== 'production') return;
     setImmediate(async () => {
         try {
             const feed = await Feeds.findByPk(feedId, { attributes: ['type'], raw: true });
             const isPrivate = feed?.type === 'private';
+            const sourceContent = attachmentContent;
             const whereClause = {
                 graph_id: graphId,
                 post_id: null,
@@ -196,7 +202,8 @@ export async function generateGraphLessons(graphId, feedId, grokClient, excludeN
                     channelId: node.topic_id || null,
                     isPrivate,
                     callGrok,
-                    logPrefix: '[graph]'
+                    logPrefix: '[graph]',
+                    attachmentContent: sourceContent
                 });
             }
         } catch (err) {

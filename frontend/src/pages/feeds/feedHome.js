@@ -642,6 +642,7 @@ const FeedHome = () => {
             />
         );
     };
+    const lessonsGenerating = !!localStorage.getItem(`lessonsGenerating_${feed?.feed_id}`);
     const renderPostChannel = (isDraft = false) => (
         <PostChannel
             channelId={channelRender?.channel_id}
@@ -650,6 +651,7 @@ const FeedHome = () => {
             isDraft={isDraft}
             isEditMode={isEditMode}
             isGroup={feed?.is_group}
+            lessonsGenerating={!isDraft && lessonsGenerating}
             refreshTrigger={isDraft ? undefined : refreshTrigger}
             setFeedErrorMessage={setFeedErrorMessage}
         />
@@ -714,7 +716,7 @@ if (!channelRender) return null;
                 <SwipeableAside className={computedRightClasses} position="right" isOpen={mobileOpen === "right"} onClose={closeDrawers}>
                     <div id="feed-summary">
                         <img className="large-feed-photo" src={`${feed?.feed_photo}`} onError={(e) => e.currentTarget.src = '/media/site_images/blank-profile.png'} />
-                        <p className="large-text bold">{feed?.feed_name}</p>
+                        <p className="medium-text bold">{feed?.feed_name}</p>
                         <p className="description" >{feed?.description}</p>
                         {viewer && isAuthenticated && (
                             <FollowerChangeButton feed={feed} showVertical={true} updateFeeds={updateFeeds} viewerId={viewer?.feed_id} />
@@ -786,7 +788,7 @@ if (!channelRender) return null;
                         </Link>
                         <div className="feed-name">
                             <Link to={`/${urlPrefix}/${feed_name}/Main`}>
-                                <p className="large-text bold">{feed?.feed_name}</p>
+                                <p className="medium-text bold">{feed?.feed_name}</p>
                             </Link>
                             {!feed?.is_group && feed?.ownerLevel && (
                                 <span className="level-badge" title={`Level ${feed.ownerLevel}`}>Lv.{feed.ownerLevel}</span>
@@ -1025,7 +1027,7 @@ if (!channelRender) return null;
                         )
                     )}
                     {feed?.feed_id && (
-                        <ChannelList canReorder={canManageFeed} channels={channels} feedId={feed?.feed_id} feedName={feed?.feed_name} isChat={false} isGroup={feed?.is_group} setChannels={setChannels} setKnowledgeGraphs={setKnowledgeGraph} />
+                        <ChannelList canReorder={canManageFeed} channels={channels} feedId={feed?.feed_id} feedName={feed?.feed_name} isChat={false} isGroup={feed?.is_group} onChannelClick={() => setShowKnowledgeGraph(false)} setChannels={setChannels} setKnowledgeGraphs={setKnowledgeGraph} />
                     )}
                 </SwipeableAside>
             ) : (

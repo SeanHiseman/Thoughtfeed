@@ -204,7 +204,7 @@ further_learning: include 3-5 topics the learner could explore next to deepen or
         } else {
             log(`Calling resolveTopicForLesson...`);
             // Resolve the right subject/topic for this lesson
-            const attachmentHint = attachmentType === 'pdf' ? attachmentContext.slice(0, 800) : null;
+            const attachmentHint = attachmentType === 'pdf' ? attachmentContext.slice(0, 1500) : null;
             const imageAttachmentForResolve = attachmentType === 'image' ? { base64: attachmentBase64, mime: attachmentMime } : null;
             const resolved = await resolveTopicForLesson(prompt, userId, viewerId, grok, hasMembership, !!req.file, isPrivateSubject, attachmentHint, imageAttachmentForResolve);
             if (resolved?._totalCostTicks) {
@@ -413,9 +413,9 @@ SECTION ORDER: Generate all "content" type sections first, then quiz/written/vid
                     feedRecord?.category || null
                 )).catch(() => {});
                 if (graphNodeId && graphId) {
-                    getGenerateGraphLessons().then(fn => fn(graphId, effectiveFeedId, grok, [graphNodeId])).catch(() => {});
+                    getGenerateGraphLessons().then(fn => fn(graphId, effectiveFeedId, grok, [graphNodeId], attachmentContext || '')).catch(() => {});
                 } else if (resolvedGraphId) {
-                    getGenerateGraphLessons().then(fn => fn(resolvedGraphId, effectiveFeedId, grok, matchedNodeId ? [matchedNodeId] : [])).catch(() => {});
+                    getGenerateGraphLessons().then(fn => fn(resolvedGraphId, effectiveFeedId, grok, matchedNodeId ? [matchedNodeId] : [], attachmentContext || '')).catch(() => {});
                 }
             } catch (err) {
                 console.error(`[bg ${postId}] generation failed:`, err.message);

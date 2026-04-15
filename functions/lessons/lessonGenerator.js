@@ -23,10 +23,13 @@ ${SECTION_TYPES_DOC}
 For video search_query fields: use 2-4 specific words that uniquely identify the subject. Include disambiguating context.
 further_learning: include 3-5 topics the learner could explore next. Each needs a short title and a 1-2 sentence description.`;
 
-export const generateLessonFromNode = async ({ grok, node, feedId, channelId, isPrivate = false, callGrok, logPrefix = '[lesson]'
+export const generateLessonFromNode = async ({ grok, node, feedId, channelId, isPrivate = false, callGrok, logPrefix = '[lesson]', attachmentContent = ''
 }) => {
     try {
-        const userPrompt = `"${node.title}"
+        const sourceSection = attachmentContent
+            ? `\n\nSource material for this subject (ground the lesson in this content where relevant):\n---\n${attachmentContent.slice(0, 6000)}\n---`
+            : '';
+        const userPrompt = `"${node.title}"${sourceSection}
 {"title":"...","sections":[<${NODE_SECTION_COUNT} sections: mix of content, video where appropriate, quiz — LAST section MUST be takeaways>],"further_learning":[{"title":"...","description":"..."}],"concepts":["specific concept 1","specific concept 2","..."]}`;
         const { parsed: lesson } = await callGrok({
             client: grok,

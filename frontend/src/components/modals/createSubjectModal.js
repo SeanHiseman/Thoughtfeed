@@ -111,7 +111,8 @@ const CreateSubjectModal = ({
                 resetState();
                 onCreated(created, {
                     post_id: response.data.first_post_id || null,
-                    title: response.data.first_post_title || null
+                    title: response.data.first_post_title || null,
+                    lessons_generating: response.data.lessons_generating || false
                 });
             }
         } catch (err) {
@@ -139,7 +140,7 @@ const CreateSubjectModal = ({
                     <input
                         autoFocus
                         className="modal-input"
-                        maxLength={30}
+                        maxLength={60}
                         onChange={e => setFeedName(e.target.value)}
                         placeholder="Subject name..."
                         type="text"

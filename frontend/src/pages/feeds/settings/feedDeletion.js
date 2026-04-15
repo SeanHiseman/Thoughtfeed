@@ -34,6 +34,8 @@ const FeedDeletion = () => {
                     const stored = JSON.parse(localStorage.getItem("followedFeeds")) || [];
                     const updated = stored.filter(f => f.feed_id !== feed?.feed_id);
                     localStorage.setItem("followedFeeds", JSON.stringify(updated));
+                    const cachedLessons = JSON.parse(localStorage.getItem('lessonsFeedItems') || '[]');
+                    localStorage.setItem('lessonsFeedItems', JSON.stringify(cachedLessons.filter(item => item.feed_id !== feed?.feed_id)));
                     updateFeeds();
                 } else {
                     localStorage.clear();
@@ -57,13 +59,13 @@ const FeedDeletion = () => {
         setConfirmText('');
     };
 
-    document.title = feed?.is_group ? "Delete Feed" : "Delete Account";
+    document.title = feed?.is_group ? "Delete Subject" : "Delete Account";
 
     return (
         <div className="feed-settings">
             <div className="display-area" style={{ alignItems: 'start' }}>
                 <p className="large-text" style={{ fontWeight: 'bold', marginBottom: '30px' }}>
-                    {feed?.is_group ? 'Are you sure you wish to delete this feed?' : 'Are you sure you wish to delete your account?'}
+                    {feed?.is_group ? 'Are you sure you wish to delete this subject?' : 'Are you sure you wish to delete your account?'}
                 </p>
                 <p className="medium-text" style={{ alignSelf: 'start' }}>
                     This action cannot be reversed
@@ -73,7 +75,7 @@ const FeedDeletion = () => {
                 </p>
                 {!showConfirmation ? (
                     <button className="button delete" onClick={handleDeleteClick}>
-                        {feed?.is_group ? 'Delete Feed' : 'Delete Account'}
+                        {feed?.is_group ? 'Delete Subject' : 'Delete Account'}
                     </button>
                 ) : (
                     <div className="confirmation-dialog">
@@ -116,7 +118,7 @@ const FeedDeletion = () => {
                                 disabled={isDisabled}
                                 style={{ opacity: isDisabled ? 0.5 : 1 }}
                             >
-                                Confirm {feed?.is_group ? 'Delete Feed' : 'Delete Account'}
+                                Confirm {feed?.is_group ? 'Delete Subject' : 'Delete Account'}
                             </button>
                             <button className="large-icon" onClick={cancelDeletion}>
                                 Cancel

@@ -449,7 +449,7 @@ router.post('/join', loginLimiter, async (req, res) => {
         const username = req.body.username;
         const emailCheck = ValidateEmail(email);
         if (!emailCheck.valid) return res.status(400).json({ field: 'email', message: emailCheck.error });
-        const usernameCheck = ValidateTextInput(username, 3, 30);
+        const usernameCheck = ValidateTextInput(username, 3, 60);
         if (!usernameCheck.valid) return res.status(400).json({ field: 'username', message: usernameCheck.error });
         const existingEmail = await Users.findOne({ where: { email } });
         if (existingEmail) return res.status(409).json({ message: 'Email already registered' });
