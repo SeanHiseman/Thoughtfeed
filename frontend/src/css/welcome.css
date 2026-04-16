@@ -55,26 +55,62 @@
     width: 100%;
 }
 .welcome-text {
-    font-size: clamp(32px, 6vw, 56px);
-    margin-bottom: clamp(8px, 1.5vw, 12px);
+    font-size: clamp(36px, 7vw, 68px);
+    margin-bottom: clamp(16px, 2.5vw, 24px);
     position: relative;
-    font-weight: 700;
-    letter-spacing: -0.02em;
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    line-height: 1.1;
     text-align: center;
+    color: var(--lightest);
 }
-.welcome-tagline {
-    font-size: clamp(20px, 4vw, 32px);
-    color: rgba(255, 255, 255, 0.5);
-    font-weight: 500;
-    letter-spacing: 0.3px;
-    margin-bottom: clamp(12px, 2vw, 16px);
+.welcome-text-accent {
+    color: var(--color-accent-purple);
 }
 .welcome-subtitle {
     font-size: clamp(15px, 2.5vw, 18px);
-    color: rgba(255, 255, 255, 0.55);
+    color: rgba(255, 255, 255, 0.6);
     line-height: 1.7;
-    max-width: 560px;
-    margin-bottom: clamp(16px, 3vw, 24px);
+    max-width: 540px;
+    margin-bottom: clamp(20px, 3vw, 28px);
+}
+.welcome-hero-pillars {
+    align-items: center;
+    display: flex;
+    gap: clamp(12px, 3vw, 24px);
+    margin-bottom: clamp(20px, 3vw, 28px);
+}
+.welcome-pillar {
+    align-items: center;
+    display: flex;
+    font-size: clamp(13px, 2vw, 15px);
+    font-weight: 500;
+    color: rgba(255, 255, 255, 0.75);
+    gap: 7px;
+}
+.welcome-pillar-icon {
+    font-size: 16px;
+    flex-shrink: 0;
+}
+.welcome-pillar-divider {
+    width: 1px;
+    height: 18px;
+    background: rgba(255, 255, 255, 0.12);
+}
+.welcome-subject-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    justify-content: center;
+    margin-bottom: clamp(20px, 3vw, 28px);
+    max-width: 500px;
+}
+.welcome-pill {
+    border: 1px solid;
+    border-radius: 20px;
+    font-size: clamp(12px, 1.8vw, 13px);
+    font-weight: 500;
+    padding: 5px 14px;
 }
 .welcome-explore-link {
     display: inline-flex;
@@ -474,6 +510,89 @@
     font-size: clamp(10px, 1.5vw, 12px);
     color: var(--light);
     margin: 2px 0 0 0;
+}
+
+/* ============================================================
+   MOCK SOCIAL
+   ============================================================ */
+.welcome-mock-social {
+    background: var(--darkest);
+    border: 1px solid var(--medium);
+    border-radius: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: clamp(12px, 2vw, 18px);
+}
+.welcome-social-profile {
+    align-items: center;
+    background: var(--dark);
+    border-radius: 8px;
+    display: flex;
+    gap: 10px;
+    padding: 10px 12px;
+}
+.welcome-social-avatar {
+    color: var(--light);
+    flex-shrink: 0;
+    font-size: 28px;
+}
+.welcome-social-profile-info {
+    flex: 1;
+    min-width: 0;
+}
+.welcome-social-name {
+    color: var(--lightest);
+    font-size: clamp(12px, 2vw, 14px);
+    font-weight: 600;
+    margin: 0;
+}
+.welcome-social-meta {
+    color: var(--light);
+    font-size: clamp(10px, 1.5vw, 12px);
+    margin: 2px 0 0 0;
+}
+.welcome-social-follow {
+    border-radius: 6px;
+    color: var(--lightest);
+    font-size: clamp(10px, 1.5vw, 12px);
+    font-weight: 500;
+    flex-shrink: 0;
+    opacity: 0.5;
+    padding: 4px 10px;
+}
+.welcome-social-follow-btn {
+    background: rgba(255,255,255,0.08);
+    border-radius: 6px;
+    color: var(--lightest);
+    font-size: clamp(10px, 1.5vw, 12px);
+    font-weight: 500;
+    flex-shrink: 0;
+    padding: 4px 10px;
+}
+.welcome-social-post {
+    background: var(--dark);
+    border-radius: 8px;
+    padding: 12px 14px;
+}
+.welcome-social-post-title {
+    color: var(--lightest);
+    font-size: clamp(12px, 2vw, 14px);
+    font-weight: 600;
+    margin: 0 0 4px 0;
+}
+.welcome-social-post-sub {
+    color: var(--light);
+    font-size: clamp(10px, 1.5vw, 12px);
+    margin: 0 0 10px 0;
+}
+.welcome-social-post-actions {
+    display: flex;
+    gap: 14px;
+}
+.welcome-social-action {
+    color: var(--light);
+    font-size: clamp(10px, 1.5vw, 12px);
 }
 
 /* ============================================================

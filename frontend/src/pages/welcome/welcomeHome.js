@@ -2,7 +2,7 @@ import AuthCard from '../../components/authCard';
 import { Link } from 'react-router-dom';
 import { useEffect, useState } from 'react';
 import '../../css/welcome.css';
-import { FaArrowRight, FaBookOpen, FaCheck, FaChartBar, FaComments, FaFileAlt, FaFilePdf, FaGraduationCap, FaHeadphones, FaLightbulb, FaRoute, FaSlideshare, FaTimes, FaUpload, FaUsers, FaVideo } from 'react-icons/fa';
+import { FaArrowRight, FaBookOpen, FaCheck, FaChartBar, FaComments, FaFileAlt, FaFilePdf, FaGraduationCap, FaHeadphones, FaLightbulb, FaRoute, FaSitemap, FaSlideshare, FaTimes, FaUpload, FaUserCircle, FaUsers, FaVideo } from 'react-icons/fa';
 
 const WelcomeHome = () => {
     const [quizAnswer, setQuizAnswer] = useState(null);
@@ -24,51 +24,35 @@ const WelcomeHome = () => {
             <div className="welcome-container">
                 {/* Hero */}
                 <section className="welcome-hero">
-                    <h1 className="welcome-text">Welcome to Thoughtfeed</h1>
-                    <p className="welcome-tagline">Scroll smarter</p>
+                    <h1 className="welcome-text">
+                        Scroll smarter.
+                    </h1>
                     <p className="welcome-subtitle">
-                        Create personalised lessons on any topic. Follow subjects you care about.
-                        Track your progress through visual learning paths.
+                        Create personalised lessons on anything. Follow subjects across every field.
+                        Navigate your learning with knowledge graphs that map out exactly what to explore next.
                     </p>
-
+                    <div className="welcome-hero-pillars">
+                        <div className="welcome-pillar">
+                            <FaGraduationCap className="welcome-pillar-icon" style={{ color: '#a855f7' }} />
+                            <span>Lessons on anything</span>
+                        </div>
+                        <div className="welcome-pillar-divider" />
+                        <div className="welcome-pillar">
+                            <FaSitemap className="welcome-pillar-icon" style={{ color: '#3b82f6' }} />
+                            <span>Knowledge graphs</span>
+                        </div>
+                        <div className="welcome-pillar-divider" />
+                        <div className="welcome-pillar">
+                            <FaBookOpen className="welcome-pillar-icon" style={{ color: '#10b981' }} />
+                            <span>Multi-subject feeds</span>
+                        </div>
+                    </div>
                     <AuthCard />
-
                     <Link to="/explore" className="welcome-explore-link">
                         <FaArrowRight />
                         <span>Explore lessons</span>
                     </Link>
                 </section>
-
-                {/* Features grid */}
-                <section className="welcome-features">
-                    <div className="features-grid">
-                        <div className="feature-box">
-                            <div className="feature-icon"><FaGraduationCap size={26} /></div>
-                            <p className="feature-title">Personalised lessons</p>
-                            <p className="feature-description">
-                                Create in-depth lessons on any topic, tailored to your level and style.
-                                Each lesson includes quizzes, visualisations, and key takeaways.
-                            </p>
-                        </div>
-                        <div className="feature-box">
-                            <div className="feature-icon"><FaBookOpen size={26} /></div>
-                            <p className="feature-title">Subjects & topics</p>
-                            <p className="feature-description">
-                                Follow subjects and topics you care about. Your feed fills with
-                                relevant lessons, and you can combine subjects into custom feeds.
-                            </p>
-                        </div>
-                        <div className="feature-box">
-                            <div className="feature-icon"><FaUsers size={26} /></div>
-                            <p className="feature-title">Learn together</p>
-                            <p className="feature-description">
-                                Share lessons with a community of curious people. Follow other learners
-                                and discover what they're exploring.
-                            </p>
-                        </div>
-                    </div>
-                </section>
-
                 {/* Feed preview */}
                 <section className="welcome-showcase">
                     <div className="welcome-showcase-content">
@@ -118,7 +102,6 @@ const WelcomeHome = () => {
                         </div>
                     </div>
                 </section>
-
                 {/* Lesson showcase */}
                 <section className="welcome-showcase">
                     <div className="welcome-showcase-content">
@@ -196,7 +179,6 @@ const WelcomeHome = () => {
                                     <line x1="220" y1="202" x2="155" y2="252" stroke="rgba(115,116,132,0.25)" strokeWidth="1.5" markerEnd="url(#wg-arrow)" />
                                     <line x1="220" y1="202" x2="285" y2="252" stroke="rgba(115,116,132,0.25)" strokeWidth="1.5" markerEnd="url(#wg-arrow)" />
                                     <line x1="350" y1="202" x2="285" y2="252" stroke="rgba(115,116,132,0.25)" strokeWidth="1.5" markerEnd="url(#wg-arrow)" />
-
                                     {/* Depth 0 — completed */}
                                     <rect x="170" y="18" width="100" height="30" rx="6" fill="rgba(16,185,129,0.1)" stroke="#10b981" strokeWidth="1.5" />
                                     <text x="220" y="38" textAnchor="middle" fill="#e0e0ff" fontSize="11" fontWeight="600">Intro</text>
@@ -314,7 +296,53 @@ const WelcomeHome = () => {
                         </div>
                     </div>
                 </section>
-
+                {/* Social features */}
+                <section className="welcome-showcase reverse">
+                    <div className="welcome-showcase-content">
+                        <div className="welcome-showcase-visual">
+                            <div className="welcome-mock-social">
+                                <div className="welcome-social-profile">
+                                    <FaUserCircle className="welcome-social-avatar" />
+                                    <div className="welcome-social-profile-info">
+                                        <p className="welcome-social-name">Alex Chen</p>
+                                        <p className="welcome-social-meta">142 followers · 38 lessons</p>
+                                    </div>
+                                    <span className="welcome-social-follow">Following</span>
+                                </div>
+                                <div className="welcome-social-post">
+                                    <p className="welcome-social-post-title">The Ethics of Artificial Intelligence</p>
+                                    <p className="welcome-social-post-sub">Philosophy · 6 min read</p>
+                                    <div className="welcome-social-post-actions">
+                                        <span className="welcome-social-action">↑ 24</span>
+                                        <span className="welcome-social-action">↩ Repost</span>
+                                        <span className="welcome-social-action">Share</span>
+                                    </div>
+                                </div>
+                                <div className="welcome-social-profile">
+                                    <FaUserCircle className="welcome-social-avatar" />
+                                    <div className="welcome-social-profile-info">
+                                        <p className="welcome-social-name">Priya Nair</p>
+                                        <p className="welcome-social-meta">89 followers · 21 lessons</p>
+                                    </div>
+                                    <span className="welcome-social-follow-btn">Follow</span>
+                                </div>
+                            </div>
+                        </div>
+                        <div className="welcome-showcase-text">
+                            <h2 className="welcome-section-title">Learn with others</h2>
+                            <p className="welcome-section-body">
+                                Thoughtfeed is a social platform built around learning. Follow other
+                                learners, share lessons, and see what people are studying across every subject.
+                            </p>
+                            <ul className="welcome-feature-list">
+                                <li><FaUsers className="welcome-check" /> Follow learners and see their activity</li>
+                                <li><FaUsers className="welcome-check" /> Share and repost lessons you find valuable</li>
+                                <li><FaUsers className="welcome-check" /> Post your own thoughts alongside lessons</li>
+                                <li><FaUsers className="welcome-check" /> Build a profile that reflects what you know</li>
+                            </ul>
+                        </div>
+                    </div>
+                </section>
                 {/* Upload materials */}
                 <section className="welcome-showcase reverse">
                     <div className="welcome-showcase-content">
@@ -365,7 +393,6 @@ const WelcomeHome = () => {
                         </div>
                     </div>
                 </section>
-
                 {/* How it works */}
                 <section className="welcome-steps-section">
                     <h2 className="welcome-section-title">How it works</h2>
@@ -389,59 +416,6 @@ const WelcomeHome = () => {
                         </div>
                     </div>
                 </section>
-
-                {/* Multi-part courses */}
-                <section className="welcome-showcase reverse">
-                    <div className="welcome-showcase-content">
-                        <div className="welcome-showcase-visual">
-                            <div className="welcome-mock-course">
-                                <div className="welcome-course-part completed">
-                                    <div className="welcome-course-check"><FaCheck /></div>
-                                    <div>
-                                        <p className="welcome-course-part-title">Part 1: Fundamentals</p>
-                                        <p className="welcome-course-part-score">Score: 4/5</p>
-                                    </div>
-                                </div>
-                                <div className="welcome-course-part completed">
-                                    <div className="welcome-course-check"><FaCheck /></div>
-                                    <div>
-                                        <p className="welcome-course-part-title">Part 2: Core Concepts</p>
-                                        <p className="welcome-course-part-score">Score: 5/5</p>
-                                    </div>
-                                </div>
-                                <div className="welcome-course-part active">
-                                    <div className="welcome-course-current">3</div>
-                                    <div>
-                                        <p className="welcome-course-part-title">Part 3: Applications</p>
-                                        <p className="welcome-course-part-score">In progress</p>
-                                    </div>
-                                </div>
-                                <div className="welcome-course-part locked">
-                                    <div className="welcome-course-current">4</div>
-                                    <div>
-                                        <p className="welcome-course-part-title">Final Test</p>
-                                        <p className="welcome-course-part-score">Locked</p>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                        <div className="welcome-showcase-text">
-                            <h2 className="welcome-section-title">Multi-part courses</h2>
-                            <p className="welcome-section-body">
-                                Longer topics are broken into structured courses with multiple parts,
-                                each building on the last. Complete quizzes to unlock the next section
-                                and take a final test to prove your understanding.
-                            </p>
-                            <ul className="welcome-feature-list">
-                                <li><FaCheck className="welcome-check" /> Structured multi-part lessons</li>
-                                <li><FaCheck className="welcome-check" /> Progress tracking across parts</li>
-                                <li><FaCheck className="welcome-check" /> Final test to consolidate learning</li>
-                                <li><FaCheck className="welcome-check" /> Practice weak areas after completion</li>
-                            </ul>
-                        </div>
-                    </div>
-                </section>
-
                 {/* Final CTA */}
                 <section className="welcome-final-cta">
                     <h2 className="welcome-cta-title">Start learning today</h2>
