@@ -201,6 +201,22 @@ further_learning: include 3-5 topics the learner could explore next to deepen or
             matchedNodeId = graphNodeId;
             isSubject = true;
             log(`Graph node resolved: feed=${effectiveFeedId} channel=${effectiveChannelId} node=${matchedNodeId}`);
+        } else if (feed_id && channel_id) {
+            // Direct path: caller explicitly provides feed/channel (subject managers creating lessons)
+            const targetFeed = await Feeds.findByPk(feed_id, { attributes: ['feed_id', 'feed_owner', 'is_group'] });
+            if (!targetFeed || !targetFeed.is_group) {
+                clearTimeout(timeout);
+                return res.status(400).json({ success: false, error: 'Invalid subject' });
+            }
+            const siteRole = await getSiteRole(userId);
+            if (userId !== targetFeed.feed_owner && !isSiteMod(siteRole)) {
+                clearTimeout(timeout);
+                return res.status(403).json({ success: false, error: 'Not authorized to create lessons in this subject' });
+            }
+            effectiveFeedId = feed_id;
+            effectiveChannelId = channel_id;
+            isSubject = true;
+            log(`Direct path: feed=${effectiveFeedId} channel=${effectiveChannelId}`);
         } else {
             log(`Calling resolveTopicForLesson...`);
             // Resolve the right subject/topic for this lesson

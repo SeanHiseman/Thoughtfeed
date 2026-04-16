@@ -165,6 +165,7 @@ textarea.modal-input {
     display: flex;
     gap: 4px;
     padding: 4px;
+    width: 100%;
 }
 .modal-toggle button {
     background: none;
@@ -174,9 +175,10 @@ textarea.modal-input {
     cursor: pointer;
     flex: 1;
     font-family: inherit;
-    font-size: var(--tiny-text);
+    font-size: var(--small-text);
     font-weight: 500;
-    padding: 7px 0;
+    padding: 10px 0;
+    text-align: center;
 }
 .modal-toggle button.active {
     background: rgba(255, 255, 255, 0.1);

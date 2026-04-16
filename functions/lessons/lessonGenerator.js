@@ -1,5 +1,5 @@
 import OpenAI from 'openai';
-import { Feeds, Posts, KnowledgeNodes } from '../../models/relationships.js';
+import { FeedChannels, Feeds, Posts, KnowledgeNodes } from '../../models/relationships.js';
 import { CONCEPTS_RULE, estimateTokenBudget, LATEX_RULE, LESSON_LENGTH_MAP, NO_EMOJI_RULE, SECTION_LENGTH_MAP, SECTION_TYPES_DOC, STRUCTURE_RULES, WIKIPEDIA_LINKS_RULE, WRITING_STYLE_DOC } from './lessonPrompts.js';
 import { generateLessonExtras } from './audioFlashcards.js';
 import { callGrok } from './api.js';
@@ -79,8 +79,12 @@ export const generateLessonFromNode = async ({ grok, node, feedId, channelId, is
  * Returns { processed, failed }.
  */
 export const submitBatchJob = async (nodes, feedId, graphId) => {
-    const feed = await Feeds.findByPk(feedId, { attributes: ['type'], raw: true });
+    const [feed, mainChannel] = await Promise.all([
+        Feeds.findByPk(feedId, { attributes: ['type'], raw: true }),
+        FeedChannels.findOne({ where: { feed_id: feedId, channel_name: 'Main' }, attributes: ['channel_id'], raw: true })
+    ]);
     const isPrivate = feed?.type === 'private';
+    const fallbackChannelId = mainChannel?.channel_id || null;
     let processed = 0;
     let failed = 0;
     await KnowledgeNodes.update(
@@ -92,7 +96,7 @@ export const submitBatchJob = async (nodes, feedId, graphId) => {
             grok,
             node,
             feedId,
-            channelId: node.topic_id || null,
+            channelId: node.topic_id || fallbackChannelId,
             isPrivate,
             callGrok,
             logPrefix: '[batch]'

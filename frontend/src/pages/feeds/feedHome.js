@@ -997,6 +997,15 @@ if (!channelRender) return null;
                             <FaEdit /><p className="icon-text">Create post</p>
                         </button>
                     )}
+                    {feed?.is_group && canManageFeed && channelRender && isAuthenticated && (
+                        <button
+                            className="main-button"
+                            onClick={() => setShowLessonModal(true)}
+                            title="Create lesson"
+                        >
+                            <FaGraduationCap /><p className="icon-text">Create lesson</p>
+                        </button>
+                    )}
                     {channelRender && channelRender.is_posts && channelRender.is_chat && feed?.is_group &&(
                         <div className="modal-toggle">
                             <button
