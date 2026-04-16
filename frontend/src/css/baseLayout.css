@@ -329,6 +329,9 @@ main {
   border-radius: clamp(4px, 1vw, 10px);
   width: clamp(30px, 6vw, 55px);
 }
+.medium-feed-photo.circle {
+  border-radius: 50%;
+}
 .mobile-auth-footer {
     display: none; /* Hidden by default (desktop) */
 }

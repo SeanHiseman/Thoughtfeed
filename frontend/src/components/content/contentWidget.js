@@ -618,7 +618,7 @@ const ContentWidget = ({ canRemove = false, collapsed = false, display = false, 
 					<div className="metadata-top-row">
 						<div className="feed-info">
 							<Link className="feed-link" onClick={() => incrementViews(post?.post_id)} to={display ? '/welcome' : `/${urlPrefix}/${parentFeed?.feed_name}`}>
-								<img className="medium-feed-photo" src={`${parentFeed?.feed_photo}`} onError={(e) => e.currentTarget.src = '/media/site_images/blank-profile.png'} loading="lazy" />
+								<img className={`medium-feed-photo${parentFeed?.is_group ? '' : ' circle'}`} src={`${parentFeed?.feed_photo}`} onError={(e) => e.currentTarget.src = '/media/site_images/blank-profile.png'} loading="lazy" />
 								<p className="feed-list-text" title={parentFeed?.feed_name}>{parentFeed?.feed_name}</p>
 							</Link>
 							{!display && isAuthenticated && viewer?.feed_id !== parentFeed?.feed_id && (
@@ -718,7 +718,7 @@ const ContentWidget = ({ canRemove = false, collapsed = false, display = false, 
 												onMouseEnter={(e) => e.currentTarget.style.backgroundColor = 'var(--bg-hover)'}
 												onMouseLeave={(e) => e.currentTarget.style.backgroundColor = 'transparent'}
 											>
-												<FaEdit /> {isReply ? "Edit Reply" : isDraft ? "Edit draft" : "Edit lesson"}
+												<FaEdit /> {isReply ? "Edit Reply" : isDraft ? "Edit draft" : isLesson ? "Edit lesson" : "Edit post"}
 											</button>
 										)}
 										{canEditLesson && effectiveLessonContent && (
@@ -818,7 +818,7 @@ const ContentWidget = ({ canRemove = false, collapsed = false, display = false, 
 												onMouseEnter={(e) => e.currentTarget.style.backgroundColor = 'var(--bg-hover)'}
 												onMouseLeave={(e) => e.currentTarget.style.backgroundColor = 'transparent'}
 											>
-												<FaTrash /> {isReply ? "Delete Reply" : isDraft ? "Delete draft" : "Delete lesson"}
+												<FaTrash /> {isReply ? "Delete Reply" : isDraft ? "Delete draft" : isLesson ? "Delete lesson" : "Delete post"}
 											</button>
 										)}
 									</div>
@@ -827,7 +827,7 @@ const ContentWidget = ({ canRemove = false, collapsed = false, display = false, 
 						)}
 						{!sharedPost && !isDraft && isAuthenticated && (
 							<div className="post-button-group save-share-buttons">
-								<button className="large-icon" title={isSaved ? 'Unsave post' : 'Save post'} onClick={handleBookmarkClick}>
+								<button className="large-icon" title={isSaved ? (isLesson ? 'Unsave lesson' : 'Unsave post') : (isLesson ? 'Save lesson' : 'Save post')} onClick={handleBookmarkClick}>
 									{isSaved ? <FaBookmark /> : <FaRegBookmark />}
 								</button>
 								{!isLessonPrivate && (
@@ -843,12 +843,12 @@ const ContentWidget = ({ canRemove = false, collapsed = false, display = false, 
 									</button>
 								)}
 								{!isLessonPrivate && (
-									<button className="large-icon" title="Quote post" onClick={async () => { await incrementViews(post?.post_id); setShowQuoteModal(true); }}>
+									<button className="large-icon" title={isLesson ? 'Quote lesson' : 'Quote post'} onClick={async () => { await incrementViews(post?.post_id); setShowQuoteModal(true); }}>
 										<FaQuoteRight />
 									</button>
 								)}
 								{!isLessonPrivate && (
-									<button className="large-icon" title="Share post" onClick={async () => { await incrementViews(post?.post_id); setShowShareModal(true); }}>
+									<button className="large-icon" title={isLesson ? 'Share lesson' : 'Share post'} onClick={async () => { await incrementViews(post?.post_id); setShowShareModal(true); }}>
 										<FaShare />
 									</button>
 								)}
