@@ -54,6 +54,16 @@
     text-align: center;
     width: 100%;
 }
+.welcome-brand {
+    color: var(--lightest);
+    font-size: clamp(14px, 2vw, 18px);
+    font-weight: 600;
+    letter-spacing: 0.15em;
+    margin-bottom: clamp(12px, 2vw, 20px);
+    opacity: 0.5;
+    text-transform: uppercase;
+}
+
 .welcome-text {
     font-size: clamp(36px, 7vw, 68px);
     margin-bottom: clamp(16px, 2.5vw, 24px);

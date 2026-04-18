@@ -20,6 +20,39 @@ import UpdateMediaFiles from '../functions/media_handling/updateMediaFiles.js';
 import { v4 } from 'uuid';
 import { getSiteRole, isSiteMod } from '../functions/checks/permissionCheck.js';
 
+async function getPrevLessons(postId) {
+	const currentNode = await KnowledgeNodes.findOne({ where: { post_id: postId } });
+	if (!currentNode || !Array.isArray(currentNode.prerequisites) || !currentNode.prerequisites.length) return [];
+	const predecessors = await KnowledgeNodes.findAll({
+		where: { node_id: currentNode.prerequisites, graph_id: currentNode.graph_id },
+		attributes: ['node_id', 'graph_id', 'title', 'description', 'topic_id', 'post_id', 'depth', 'is_generating']
+	});
+	if (!predecessors.length) return [];
+	const graph = await KnowledgeGraphs.findByPk(currentNode.graph_id, { attributes: ['feed_id'] });
+	let urlLetter = 'g', feed_name = null;
+	if (graph?.feed_id) {
+		const f = await Feeds.findByPk(graph.feed_id, { attributes: ['feed_name', 'is_group'] });
+		feed_name = f?.feed_name || null;
+		urlLetter = f?.is_group ? 'g' : 'u';
+	}
+	const topicIds = [...new Set(predecessors.map(n => n.topic_id).filter(Boolean))];
+	const topicChannels = topicIds.length
+		? await FeedChannels.findAll({ where: { channel_id: topicIds }, attributes: ['channel_id', 'channel_name'] })
+		: [];
+	const topicNameMap = {};
+	for (const tc of topicChannels) topicNameMap[tc.channel_id] = tc.channel_name;
+	return predecessors.sort((a, b) => a.depth - b.depth).map(n => {
+		const channelName = n.topic_id ? topicNameMap[n.topic_id] : null;
+		const channelUrl = feed_name && channelName ? `/${urlLetter}/${feed_name}/${channelName}` : null;
+		return {
+			node_id: n.node_id, graph_id: n.graph_id, title: n.title, description: n.description,
+			post_id: n.post_id, is_generating: n.is_generating,
+			channel_url: channelUrl,
+			url: n.post_id && channelUrl ? `${channelUrl}/${n.post_id}` : null
+		};
+	});
+}
+
 async function getNextLessons(postId) {
 	const currentNode = await KnowledgeNodes.findOne({ where: { post_id: postId } });
 	if (currentNode) {
@@ -226,7 +259,9 @@ router.post('/channel_posts', standardLimiter, async (req, res) => {
 				if (conv) singlePost.dataValues.chat_messages = JSON.parse(conv.messages);
 			}
 			if (singlePost.lesson_content) {
-				singlePost.dataValues.next_lessons = await getNextLessons(postId);
+				const [next_lessons, prev_lessons] = await Promise.all([getNextLessons(postId), getPrevLessons(postId)]);
+				singlePost.dataValues.next_lessons = next_lessons;
+				singlePost.dataValues.prev_lessons = prev_lessons;
 			}
 			return res.status(200).json({ success: true, post: singlePost, parent: parentPost });
 		}
@@ -294,27 +329,35 @@ router.post('/channel_posts', standardLimiter, async (req, res) => {
 				}));
 				const nodePostMap = {};
 				for (const n of nodes) nodePostMap[n.post_id] = n;
+				const allGraphNodesMap = {};
+				for (const n of allGraphNodes) allGraphNodesMap[n.node_id] = n;
 				for (const p of lessonPosts) {
 					const pid = (p.dataValues || p).post_id;
 					const node = nodePostMap[pid];
 					if (!node) continue;
+					const fullNode = allGraphNodesMap[node.node_id] || node;
+					const mapNode = n => {
+						const urls = graphUrlMap[n.graph_id];
+						const channelName = n.topic_id ? topicNameMap[n.topic_id] : null;
+						const chanUrl = urls?.feed_name && channelName ? `/${urls.urlLetter}/${urls.feed_name}/${channelName}` : null;
+						return {
+							node_id: n.node_id, graph_id: n.graph_id, title: n.title, description: n.description,
+							post_id: n.post_id, is_generating: n.is_generating,
+							channel_url: chanUrl,
+							url: n.post_id && chanUrl ? `${chanUrl}/${n.post_id}` : null
+						};
+					};
 					// Find successors: nodes in same graph that list this node as a prerequisite
 					const successors = allGraphNodes
 						.filter(n => n.graph_id === node.graph_id && n.node_id !== node.node_id && Array.isArray(n.prerequisites) && n.prerequisites.includes(node.node_id))
 						.sort((a, b) => a.depth - b.depth)
-						.map(n => {
-							const urls = graphUrlMap[n.graph_id];
-							const channelName = n.topic_id ? topicNameMap[n.topic_id] : null;
-							const chanUrl = urls?.feed_name && channelName ? `/${urls.urlLetter}/${urls.feed_name}/${channelName}` : null;
-							return {
-								node_id: n.node_id, graph_id: n.graph_id, title: n.title, description: n.description,
-								post_id: n.post_id, is_generating: n.is_generating,
-								channel_url: chanUrl,
-								url: n.post_id && chanUrl ? `${chanUrl}/${n.post_id}` : null
-							};
-						});
-					if (p.dataValues) p.dataValues.next_lessons = successors;
-					else p.next_lessons = successors;
+						.map(mapNode);
+					// Find predecessors: nodes listed in this node's prerequisites
+					const predecessors = Array.isArray(fullNode.prerequisites) && fullNode.prerequisites.length
+						? allGraphNodes.filter(n => fullNode.prerequisites.includes(n.node_id)).sort((a, b) => a.depth - b.depth).map(mapNode)
+						: [];
+					if (p.dataValues) { p.dataValues.next_lessons = successors; p.dataValues.prev_lessons = predecessors; }
+					else { p.next_lessons = successors; p.prev_lessons = predecessors; }
 				}
 			}
 			// Fallback: for lesson posts still without next_lessons, use other lessons in same channel

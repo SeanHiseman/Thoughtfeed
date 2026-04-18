@@ -389,6 +389,47 @@ router.get('/knowledge/lessons_queue', authenticateCheck, async (req, res) => {
         const hasMoreQueue = lessonItems.length > queueOffset + QUEUE_LIMIT;
         const pageLessons = lessonItems.slice(queueOffset, queueOffset + QUEUE_LIMIT);
 
+        // 7. Attach next_lessons and prev_lessons to each page lesson
+        if (pageLessons.length) {
+            const allNodesMap = {};
+            for (const graph of graphs) {
+                for (const node of (graph.nodes || [])) allNodesMap[node.node_id] = node;
+            }
+            const graphUrlMap = {};
+            for (const graph of graphs) {
+                const subject = subjectMap[graph.feed_id];
+                if (subject) graphUrlMap[graph.graph_id] = { feed_name: subject.feed_name, urlLetter: 'g' };
+            }
+            const allNodesList = Object.values(allNodesMap);
+            const topicIds = [...new Set(allNodesList.map(n => n.topic_id).filter(Boolean))];
+            const topicChannels = topicIds.length
+                ? await FeedChannels.findAll({ where: { channel_id: topicIds }, attributes: ['channel_id', 'channel_name'] })
+                : [];
+            const topicNameMap = {};
+            for (const tc of topicChannels) topicNameMap[tc.channel_id] = tc.channel_name;
+            const mapNode = (n) => {
+                const urls = graphUrlMap[n.graph_id];
+                const channelName = n.topic_id ? topicNameMap[n.topic_id] : null;
+                const chanUrl = urls?.feed_name && channelName ? `/${urls.urlLetter}/${urls.feed_name}/${channelName}` : null;
+                return {
+                    node_id: n.node_id, graph_id: n.graph_id, title: n.title, description: n.description,
+                    post_id: n.post_id, is_generating: n.is_generating,
+                    channel_url: chanUrl, url: n.post_id && chanUrl ? `${chanUrl}/${n.post_id}` : null
+                };
+            };
+            for (const item of pageLessons) {
+                const node = allNodesMap[item.node_id];
+                if (!node) continue;
+                item.next_lessons = allNodesList
+                    .filter(n => n.graph_id === node.graph_id && n.node_id !== node.node_id && Array.isArray(n.prerequisites) && n.prerequisites.includes(node.node_id))
+                    .sort((a, b) => (a.depth || 0) - (b.depth || 0))
+                    .map(mapNode);
+                item.prev_lessons = Array.isArray(node.prerequisites) && node.prerequisites.length
+                    ? node.prerequisites.map(pid => allNodesMap[pid]).filter(Boolean).sort((a, b) => (a.depth || 0) - (b.depth || 0)).map(mapNode)
+                    : [];
+            }
+        }
+
         // 8. Generate standalone quiz widgets from completed lessons — only on first page
         const widgets = [];
         if (queueOffset === 0) {

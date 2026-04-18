@@ -4,7 +4,7 @@ import ContentDisplay from './contentDisplay';
 import ConfirmModal from '../modals/confirmModal';
 import LessonContent from '../lessons/lessonViewer';
 import LessonEditor from '../lessons/lessonEditor';
-import { FaArrowDown, FaArrowUp, FaArrowsAlt, FaBookmark, FaChevronDown, FaChevronUp, FaComments, FaCommentSlash, FaEdit, FaEllipsisV, FaCompress, FaExpand, FaGlobe, FaLock, FaQuoteRight, FaRegBookmark, FaReply, FaRetweet, FaShare, FaSync, FaTrash } from 'react-icons/fa';
+import { FaArrowDown, FaArrowLeft, FaArrowRight, FaArrowUp, FaArrowsAlt, FaBookmark, FaChevronDown, FaChevronUp, FaComments, FaCommentSlash, FaEdit, FaEllipsisV, FaCompress, FaExpand, FaGlobe, FaLock, FaQuoteRight, FaRegBookmark, FaReply, FaRetweet, FaShare, FaSync, FaTrash } from 'react-icons/fa';
 import { FormatNumber } from '../../functions/formatNumber';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import LoginModal from '../modals/loginModal';
@@ -16,7 +16,7 @@ import SharePostModal from '../modals/sharePostModal';
 import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import useTimeAgo from '../../functions/useTimeAgo';
 
-const ContentWidget = ({ canRemove = false, collapsed = false, display = false, feed, isDraft = false, isQuoted = false, onNextLesson, onPostRemoved, parent, post, showAsParent = false, sharedPost = false }) => {
+const ContentWidget = ({ canRemove = false, collapsed = false, display = false, feed, isDraft = false, isQuoted = false, onNextLesson, onPostRemoved, onPrevLesson, parent, post, prevLessons, showAsParent = false, sharedPost = false }) => {
 	const authContext = useContext(AuthContext);
 	const { isAuthenticated = false, viewer = null, user = null } = authContext || {};
 	const [canRemoveState, setCanRemoveState] = useState(canRemove);
@@ -53,6 +53,9 @@ const ContentWidget = ({ canRemove = false, collapsed = false, display = false, 
 	const [showQuoteModal, setShowQuoteModal] = useState(false);
 	const [showOptionsDropdown, setShowOptionsDropdown] = useState(false);
 	const [showFullLesson, setShowFullLesson] = useState(!collapsed);
+	const [collapsedNextLessons, setCollapsedNextLessons] = useState(post?.next_lessons || []);
+	const [collapsedGeneratingNode, setCollapsedGeneratingNode] = useState(null);
+	const [collapsedPrevLessons, setCollapsedPrevLessons] = useState([]);
 	// Lazily fetch lesson_content if this is a lesson post without it (e.g. just-created)
 	const [lazyLessonContent, setLazyLessonContent] = useState(null);
 	useEffect(() => {
@@ -525,6 +528,27 @@ const ContentWidget = ({ canRemove = false, collapsed = false, display = false, 
 						onSaved={(updated) => setEditableLessonContent(updated)}
 					/>
 				) : (
+				<>
+				{collapsed && onPrevLesson && collapsedPrevLessons.length > 0 && (
+					<div className="lesson-next-options">
+						<h2 className="lesson-section-title">Previous:</h2>
+						<div className="lesson-next-list">
+							{collapsedPrevLessons.map(lesson => (
+								<button
+									key={lesson.node_id || lesson.post_id}
+									className="lesson-next-item"
+									onClick={e => { e.stopPropagation(); onPrevLesson(lesson); }}
+								>
+									<div className="lesson-next-info">
+										<span className="lesson-next-title">{lesson.title}</span>
+										{lesson.description && <span className="lesson-next-desc">{lesson.description}</span>}
+									</div>
+									<FaArrowLeft className="lesson-next-arrow" />
+								</button>
+							))}
+						</div>
+					</div>
+				)}
 				<div className="lesson-clip-wrapper">
 					<button
 						className="lesson-collapse-btn"
@@ -535,10 +559,45 @@ const ContentWidget = ({ canRemove = false, collapsed = false, display = false, 
 						<span>{showFullLesson ? 'Show less' : 'Show more'}</span>
 					</button>
 					<div className={`lesson-clip ${showFullLesson ? 'lesson-clip-expanded' : ''}`}>
-						<LessonContent lessonContent={effectiveLessonContent} postId={post.post_id} channelId={post.channel_id} feedId={post.poster_id} initialChatMessages={post.chat_messages} nextLessons={post.next_lessons} onNextLesson={onNextLesson} />
+						<LessonContent lessonContent={effectiveLessonContent} postId={post.post_id} channelId={post.channel_id} feedId={post.poster_id} hideNextLessons={collapsed} hidePrevLessons={collapsed} initialChatMessages={post.chat_messages} nextLessons={post.next_lessons} onNextLesson={onNextLesson} onNextLessonsUpdate={collapsed ? setCollapsedNextLessons : undefined} onPrevLesson={onPrevLesson} onPrevLessonsUpdate={collapsed ? setCollapsedPrevLessons : undefined} prevLessons={prevLessons ?? post?.prev_lessons} />
 						{!showFullLesson && <div className="lesson-clip-fade" />}
 					</div>
 				</div>
+				{collapsed && onNextLesson && collapsedNextLessons.some(l => l.graph_id) && collapsedNextLessons.length > 0 && (
+					<div className="lesson-next-options">
+						<div className="lesson-next-list">
+							{collapsedNextLessons.map(lesson => {
+								const hasLesson = !!lesson.post_id;
+								const isGenerating = collapsedGeneratingNode === lesson.node_id || lesson.is_generating;
+								return (
+									<button
+										key={lesson.node_id}
+										className={`lesson-next-item${!hasLesson ? ' lesson-next-generate' : ''}`}
+										disabled={isGenerating}
+										onClick={async (e) => {
+											e.stopPropagation();
+											if (!hasLesson) setCollapsedGeneratingNode(lesson.node_id);
+											await onNextLesson(lesson);
+											setCollapsedGeneratingNode(null);
+										}}
+									>
+										<div className="lesson-next-info">
+											<span className="lesson-next-title">{lesson.title}</span>
+											{lesson.description && <span className="lesson-next-desc">{lesson.description}</span>}
+										</div>
+										{isGenerating
+											? <span className="lesson-next-generating">Creating lesson...</span>
+											: hasLesson
+												? <FaArrowRight className="lesson-next-arrow" />
+												: <span className="lesson-next-badge">Create lesson</span>
+										}
+									</button>
+								);
+							})}
+						</div>
+					</div>
+				)}
+				</>
 				)
 			) : (
 			<div ref={fullscreenRef}

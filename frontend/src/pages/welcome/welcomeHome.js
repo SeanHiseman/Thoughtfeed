@@ -24,6 +24,7 @@ const WelcomeHome = () => {
             <div className="welcome-container">
                 {/* Hero */}
                 <section className="welcome-hero">
+                    <h2 className="welcome-brand">Thoughtfeed</h2>
                     <h1 className="welcome-text">
                         Scroll smarter.
                     </h1>

@@ -552,7 +552,7 @@
     transform: none;
 }
 
-/* Next lessons */
+/* Next/Previous lessons */
 .lesson-next-options {
     margin-top: var(--small-margin);
     width: 100%;
@@ -1875,4 +1875,174 @@
 }
 .spin {
     animation: spin 1s linear infinite;
+}
+
+/* ============================================================
+   BRANCH CANVAS
+   ============================================================ */
+
+.channel-feed.branch-mode {
+    overflow: hidden;
+    padding: 0;
+    align-items: stretch;
+}
+
+.branch-canvas-container {
+    background: var(--darkest);
+    cursor: grab;
+    height: 100%;
+    overflow: hidden;
+    position: relative;
+    touch-action: none;
+    user-select: none;
+    width: 100%;
+}
+
+.branch-canvas-container.is-dragging {
+    cursor: grabbing;
+}
+
+.branch-canvas-world {
+    position: absolute;
+    top: 0;
+    left: 0;
+}
+
+.branch-canvas-edges {
+    pointer-events: none;
+    position: absolute;
+}
+
+.branch-edge-sequence {
+    fill: none;
+    stroke: var(--light);
+    stroke-width: 2;
+}
+
+.branch-edge-branch {
+    fill: none;
+    stroke: var(--lightest);
+    stroke-width: 2;
+}
+
+.branch-canvas-node {
+    position: absolute;
+}
+
+.branch-canvas-node .content-item {
+    margin-bottom: 0;
+}
+
+.branch-zoom-controls {
+    bottom: var(--large-margin);
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    left: var(--large-margin);
+    position: absolute;
+    z-index: 10;
+}
+
+.branch-zoom-controls button {
+    align-items: center;
+    background: var(--darkest);
+    border: 1px solid var(--light);
+    border-radius: 6px;
+    color: var(--lightest);
+    cursor: pointer;
+    display: flex;
+    font-size: var(--small-text);
+    height: 32px;
+    justify-content: center;
+    width: 32px;
+}
+
+.branch-zoom-controls button:hover {
+    background: var(--light);
+}
+
+.branch-scrollbar {
+    position: absolute;
+    z-index: 10;
+}
+
+.branch-scrollbar-h {
+    bottom: 4px;
+    height: 8px;
+    left: 4px;
+    right: calc(8px + 8px);
+}
+
+.branch-scrollbar-v {
+    right: 4px;
+    top: 4px;
+    width: 8px;
+    bottom: calc(8px + 8px);
+}
+
+.branch-scrollbar-thumb {
+    background: var(--lightest);
+    border-radius: 4px;
+    cursor: pointer;
+    opacity: 0.25;
+    position: absolute;
+}
+
+.branch-scrollbar-h .branch-scrollbar-thumb {
+    height: 100%;
+    top: 0;
+}
+
+.branch-scrollbar-v .branch-scrollbar-thumb {
+    width: 100%;
+    left: 0;
+}
+
+.branch-scrollbar-thumb:hover,
+.branch-scrollbar-thumb:active {
+    opacity: 0.5;
+}
+
+.branch-node-close {
+    background: var(--dark);
+    border: 1px solid var(--light);
+    border-radius: 4px;
+    color: var(--lightest);
+    cursor: pointer;
+    font-size: 10px;
+    padding: 3px 8px;
+    position: absolute;
+    right: -1px;
+    top: -1px;
+    z-index: 20;
+}
+
+.branch-node-close:hover {
+    background: var(--light);
+    color: var(--darkest);
+}
+
+/* View mode toggle in sidebar */
+.lessons-view-toggle {
+    display: flex;
+    gap: var(--small-margin);
+    margin-top: var(--small-margin);
+}
+
+.lessons-view-btn {
+    align-items: center;
+    background: none;
+    border: 1px solid var(--light);
+    border-radius: 6px;
+    color: var(--lightest);
+    cursor: pointer;
+    display: flex;
+    font-size: var(--tiny-text);
+    gap: 5px;
+    padding: 5px 10px;
+}
+
+.lessons-view-btn.active {
+    background: var(--light);
+    border-color: var(--lightest);
 }

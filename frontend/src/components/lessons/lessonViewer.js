@@ -1,7 +1,7 @@
 import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { AuthContext } from '../authContext';
-import { FaArrowRight, FaComments, FaLayerGroup, FaLock, FaRedo, FaVolumeUp } from 'react-icons/fa';
+import { FaArrowLeft, FaArrowRight, FaComments, FaLayerGroup, FaLock, FaRedo, FaVolumeUp } from 'react-icons/fa';
 import AudioPlayer from './lessonAudioPlayer';
 import FlashcardsModal from './lessonFlashcards';
 import LessonChat from './lessonChat';
@@ -10,7 +10,7 @@ import { SourcesPanel, SourcesToggle } from './lessonSources';
 import api from '../../api';
 import '../../css/lessonViewer.css';
 
-const LessonContent = ({ lessonContent, postId, channelId, feedId, initialChatMessages, nextLessons: nextLessonsProp, onNextLesson }) => {
+const LessonContent = ({ lessonContent, postId, channelId, feedId, hideNextLessons = false, hidePrevLessons = false, initialChatMessages, nextLessons: nextLessonsProp, onNextLesson, onNextLessonsUpdate, onPrevLesson, onPrevLessonsUpdate, prevLessons: prevLessonsProp }) => {
     const { user, viewer } = useContext(AuthContext) || {};
     const navigate = useNavigate();
     const [answers, setAnswers] = useState({});
@@ -128,19 +128,11 @@ const LessonContent = ({ lessonContent, postId, channelId, feedId, initialChatMe
     const [localNextLessons, setLocalNextLessons] = useState(nextLessonsProp || []);
     useEffect(() => { setLocalNextLessons(nextLessonsProp || []); }, [nextLessonsProp]);
 
+    const [localPrevLessons, setLocalPrevLessons] = useState(prevLessonsProp || []);
+    useEffect(() => { setLocalPrevLessons(prevLessonsProp || []); }, [prevLessonsProp]);
     useEffect(() => {
-        if (!postId || (nextLessonsProp && nextLessonsProp.length > 0)) return;
-        const loadNextLessons = async () => {
-            try{
-                const res = await api.get(`/knowledge/next_lessons/${postId}`);
-                if (res.data?.next_lessons?.length){
-                    setLocalNextLessons(res.data.next_lessons);
-                }
-            }
-            catch{}
-        };
-        loadNextLessons();
-    },[postId,nextLessonsProp]);
+        if (onPrevLessonsUpdate) onPrevLessonsUpdate(localPrevLessons);
+    }, [localPrevLessons, onPrevLessonsUpdate]);
 
     useEffect(() => {
         const anyGenerating = localNextLessons.some(l=>l.is_generating);
@@ -162,6 +154,10 @@ const LessonContent = ({ lessonContent, postId, channelId, feedId, initialChatMe
 
     const nextLessons = localNextLessons;
     const isKnowledgeGraph = nextLessons.some(l => l.graph_id);
+
+    useEffect(() => {
+        if (onNextLessonsUpdate) onNextLessonsUpdate(localNextLessons);
+    }, [localNextLessons, onNextLessonsUpdate]);
     const furtherLearning = !isKnowledgeGraph ? (lessonContent?.further_learning || []) : [];
 
     const handleGenerateLesson = async (lesson) => {
@@ -187,6 +183,29 @@ const LessonContent = ({ lessonContent, postId, channelId, feedId, initialChatMe
 
     return (
         <div className="lesson-container">
+            {!hidePrevLessons && localPrevLessons.length > 0 && (
+                <div className="lesson-next-options">
+                    <h2 className="lesson-section-title">Previous:</h2>
+                    <div className="lesson-next-list">
+                        {localPrevLessons.map(lesson => (
+                            <button
+                                key={lesson.node_id || lesson.post_id}
+                                className="lesson-next-item"
+                                onClick={() => {
+                                    if (onPrevLesson) onPrevLesson(lesson);
+                                    else if (lesson.url) navigate(lesson.url.replace('/g/', '/s/'));
+                                }}
+                            >
+                                <div className="lesson-next-info">
+                                    <span className="lesson-next-title">{lesson.title}</span>
+                                    {lesson.description && <span className="lesson-next-desc">{lesson.description}</span>}
+                                </div>
+                                <FaArrowLeft className="lesson-next-arrow" />
+                            </button>
+                        ))}
+                    </div>
+                </div>
+            )}
             <h1 className="lesson-title">{lessonContent?.title}</h1>
             <div className="lesson-toolbar">
                 <button className={`lesson-toolbar-btn${showAudio ? ' active' : ''}`} onClick={() => setShowAudio(a => !a)}>
@@ -229,7 +248,7 @@ const LessonContent = ({ lessonContent, postId, channelId, feedId, initialChatMe
                 viewer={viewer}
                 displaySectionsRef={displaySectionsRef}
             />
-            {isKnowledgeGraph && nextLessons.length > 0 && (
+            {!hideNextLessons && isKnowledgeGraph && nextLessons.length > 0 && (
                 <div className="lesson-next-options">
                     <h2 className="lesson-section-title">Next:</h2>
                     <div className="lesson-next-list">
