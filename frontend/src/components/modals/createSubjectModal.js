@@ -169,10 +169,17 @@ const CreateSubjectModal = ({
                         <div className="modal-upload-item">
                             <label className="modal-label">Extra materials</label>
                             <input ref={attachInputRef} type="file" accept="application/pdf,image/png,image/jpeg,image/webp" hidden onChange={e => setSubjectAttachment(e.target.files[0] || null)} />
-                            <button className="modal-btn modal-btn-ghost" type="button" onClick={() => hasMembership ? attachInputRef.current?.click() : onMembershipRequired?.()}>
-                                <FaPaperclip style={{ marginRight: 6 }} />
-                                {subjectAttachment ? subjectAttachment.name.slice(0, 16) + (subjectAttachment.name.length > 16 ? '...' : '') : 'Attach PDF/image'}
-                            </button>
+                            <div className="modal-attach-row">
+                                <button className="modal-btn modal-btn-ghost" type="button" onClick={() => hasMembership ? attachInputRef.current?.click() : onMembershipRequired?.()}>
+                                    <FaPaperclip style={{ marginRight: 6 }} />
+                                    {subjectAttachment ? subjectAttachment.name.slice(0, 16) + (subjectAttachment.name.length > 16 ? '...' : '') : 'Attach PDF/image'}
+                                </button>
+                                {subjectAttachment && (
+                                    <button className="modal-x" type="button" onClick={() => { setSubjectAttachment(null); if (attachInputRef.current) attachInputRef.current.value = ''; }}>
+                                        <FaTimes />
+                                    </button>
+                                )}
+                            </div>
                         </div>
                     </div>
 

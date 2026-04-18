@@ -198,6 +198,11 @@ textarea.modal-input {
     gap: 4px;
     min-width: 0;
 }
+.modal-attach-row {
+    align-items: center;
+    display: flex;
+    gap: 4px;
+}
 .modal-topics {
     display: flex;
     flex-direction: column;
