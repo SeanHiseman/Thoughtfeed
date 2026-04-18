@@ -138,10 +138,13 @@ const LessonsFeed = () => {
         if (!lesson?.post_id) return;
         const mode = viewMode;
         const currentItems = queryClient.getQueryData(['lessonsFeed']) || [];
-        const existingIdx = currentItems.findIndex(item => item.post_id === lesson.post_id);
-        if (existingIdx !== -1) {
+        const isDirectlyConnected = prevParentMap.get(lesson.post_id) === currentPostId;
+        if (isDirectlyConnected) {
             if (mode === 'branch') { setPanToPostId(lesson.post_id); }
-            else { scrollBehaviorRef.current = 'smooth'; newLessonRef.current = existingIdx; }
+            else {
+                const existingIdx = currentItems.findIndex(item => item.post_id === lesson.post_id);
+                if (existingIdx !== -1) { scrollBehaviorRef.current = 'smooth'; newLessonRef.current = existingIdx; }
+            }
             return;
         }
         const postRes = await api.get(`/knowledge/lesson_post/${lesson.post_id}`).catch(() => null);
@@ -202,10 +205,13 @@ const LessonsFeed = () => {
         });
 
         if (lesson.post_id) {
-            const existingIdx = currentItems.findIndex(item => item.post_id === lesson.post_id);
-            if (existingIdx !== -1) {
+            const isDirectlyConnected = parentMap.get(lesson.post_id) === currentPostId;
+            if (isDirectlyConnected) {
                 if (mode === 'branch') { setPanToPostId(lesson.post_id); }
-                else { scrollBehaviorRef.current = 'smooth'; newLessonRef.current = existingIdx; }
+                else {
+                    const existingIdx = currentItems.findIndex(item => item.post_id === lesson.post_id);
+                    if (existingIdx !== -1) { scrollBehaviorRef.current = 'smooth'; newLessonRef.current = existingIdx; }
+                }
                 return;
             }
             const postRes = await api.get(`/knowledge/lesson_post/${lesson.post_id}`).catch(() => null);
