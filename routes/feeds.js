@@ -890,7 +890,7 @@ router.post('/change_saved_channel_name', standardLimiter, authenticateCheck, as
 
 router.post('/explore_feeds', standardLimiter, async (req, res) => {
 	try {
-		const { exclude = [], limit: reqLimit, offset: reqOffset, search, subjectsOnly } = req.body;
+		const { exclude = [], limit: reqLimit, offset: reqOffset, search, subjectsOnly, usersOnly } = req.body;
 		const viewerId = req.session?.viewer_id;
 		const limit = parseInt(reqLimit, 10) || 60;
 		const offset = parseInt(reqOffset, 10) || 0;
@@ -905,6 +905,7 @@ router.post('/explore_feeds', standardLimiter, async (req, res) => {
 		};
 		if (search) feedWhere.feed_name = { [Op.like]: `%${search}%` };
 		if (subjectsOnly) feedWhere.is_group = true;
+		if (usersOnly) feedWhere.is_group = false;
         const { rows: feeds } = await Feeds.findAndCountAll({
             where: feedWhere,
             order: [

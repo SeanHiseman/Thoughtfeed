@@ -2,7 +2,6 @@ import api from '../api';
 import { AuthContext } from '../components/authContext';
 import { ChunkFeeds } from '../functions/chunkFeeds';
 import ContentWidget from '../components/content/contentWidget';
-import { FaChevronDown, FaChevronUp } from 'react-icons/fa';
 import FeedWidget from '../components/content/feedWidget';
 import SwipeableAside from '../components/swipeableAside';
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
@@ -11,17 +10,15 @@ import { useOutletContext, useSearchParams } from 'react-router-dom';
 const FETCH_LIMIT = 50;
 
 const SearchResults = () => {
-	const [dropdownOpen, setDropdownOpen] = useState(false);
 	const [errorMessage, setErrorMessage] = useState('');
 	const [feedPage, setFeedPage] = useState(0);
 	const [feeds, setFeeds] = useState([]);
-	const [feedTypeFilter, setFeedTypeFilter] = useState('all');
+	const [filterView, setFilterView] = useState('all');
 	const [hasMoreFeeds, setHasMoreFeeds] = useState(true);
 	const [hasMorePosts, setHasMorePosts] = useState(true);
 	const [isLoading, setIsLoading] = useState(false);
 	const [postPage, setPostPage] = useState(0);
 	const [posts, setPosts] = useState([]);
-	const [selectedView, setSelectedView] = useState('combined');
 	const [searchParams] = useSearchParams();
 	const keyword = (searchParams.get('keyword') || '').trim();
 	const { isAuthenticated, viewer } = useContext(AuthContext);
@@ -69,8 +66,7 @@ const SearchResults = () => {
 				shownPostIdsRef.current = newPosts.map(p => p?.post_id);
 			} else {
 				setPosts(prev => [...prev, ...newPosts]);
-				const newIds = newPosts.map(p => p?.post_id);
-				shownPostIdsRef.current = [...shownPostIdsRef.current, ...newIds];
+				shownPostIdsRef.current = [...shownPostIdsRef.current, ...newPosts.map(p => p?.post_id)];
 			}
 		} catch (error) {
 			setErrorMessage(error.response?.data?.message || 'Failed to fetch posts');
@@ -85,60 +81,44 @@ const SearchResults = () => {
 			const recentUpvotes = JSON.parse(localStorage.getItem('recentUpvotes') || '[]');
 			const response = await api.post('/search', {
 				keyword,
-				limit: 60, //3 feeds for every 5 posts
+				limit: 60,
 				feedOffset: page * 60,
 				postOffset: 0,
 				recentUpvotes
 			});
-			let newFeeds = response.data?.feeds || [];
-			if (feedTypeFilter !== 'all') {
-				newFeeds = newFeeds.filter(feed => (feedTypeFilter === 'group' ? feed.is_group : !feed.is_group));
-			}
+			const newFeeds = response.data?.feeds || [];
 			if (newFeeds.length === 0) {
 				setHasMoreFeeds(false);
 				return;
 			}
 			if (page === 0) {
 				setFeeds(newFeeds);
-				const newIds = newFeeds.map(f => f?.feed_id);
-				shownFeedIdsRef.current = newIds;
+				shownFeedIdsRef.current = newFeeds.map(f => f?.feed_id);
 			} else {
 				setFeeds(prev => [...prev, ...newFeeds]);
-				const newIds = newFeeds.map(f => f?.feed_id);
-				shownFeedIdsRef.current = [...shownFeedIdsRef.current, ...newIds];
+				shownFeedIdsRef.current = [...shownFeedIdsRef.current, ...newFeeds.map(f => f?.feed_id)];
 			}
 		} catch (error) {
 			setErrorMessage(error.response?.data?.message || 'Failed to fetch feeds');
 			setHasMoreFeeds(false);
 		}
-	}, [keyword, feedTypeFilter]);
+	}, [keyword]);
 
 	const loadMore = useCallback(async () => {
-		if (isLoading) return;
-		if (selectedView === 'combined') {
-			if (!hasMorePosts && !hasMoreFeeds) return;
-			setIsLoading(true);
-			const nextPostPage = postPage + 1;
-			const nextFeedPage = feedPage + 1;
-			if (hasMorePosts) await fetchPosts(nextPostPage);
-			if (hasMoreFeeds) await fetchFeeds(nextFeedPage);
-			if (hasMorePosts) setPostPage(nextPostPage);
-			if (hasMoreFeeds) setFeedPage(nextFeedPage);
-			setIsLoading(false);
-		} else if (selectedView === 'posts' && hasMorePosts) {
-			setIsLoading(true);
-			const nextPostPage = postPage + 1;
-			await fetchPosts(nextPostPage);
-			setPostPage(nextPostPage);
-			setIsLoading(false);
-		} else if (selectedView === 'feeds' && hasMoreFeeds) {
-			setIsLoading(true);
-			const nextFeedPage = feedPage + 1;
-			await fetchFeeds(nextFeedPage);
-			setFeedPage(nextFeedPage);
-			setIsLoading(false);
+		if (isLoading || (!hasMorePosts && !hasMoreFeeds)) return;
+		setIsLoading(true);
+		if (hasMorePosts) {
+			const next = postPage + 1;
+			await fetchPosts(next);
+			setPostPage(next);
 		}
-	}, [isLoading, selectedView, fetchPosts, fetchFeeds, postPage, feedPage, hasMorePosts, hasMoreFeeds]);
+		if (hasMoreFeeds) {
+			const next = feedPage + 1;
+			await fetchFeeds(next);
+			setFeedPage(next);
+		}
+		setIsLoading(false);
+	}, [isLoading, fetchPosts, fetchFeeds, postPage, feedPage, hasMorePosts, hasMoreFeeds]);
 
 	const handlePostRemoved = (removedId) => {
 		setPosts(prev => prev.filter(p => p.post_id !== removedId));
@@ -147,35 +127,23 @@ const SearchResults = () => {
 	const handleScroll = useCallback(() => {
 		const element = scrollRef.current;
 		if (!element || isLoading) return;
-		const threshold = window.innerHeight * 1.5; //1.5vh from the bottom
+		const threshold = window.innerHeight * 1.5;
 		if (element.scrollTop + element.clientHeight >= element.scrollHeight - threshold) {
 			loadMore();
 		}
 	}, [loadMore, isLoading]);
 
-	//Render the appropriate widget based on post type
-	const renderPostWidget = (post) => {
-		return (
-			<div key={`post-${post?.post_id}`}>
-				{/* Display parent post above reply if this post is a reply */}
-				{post?.parentPost && (
-					<ContentWidget post={post.parentPost} showAsParent />
-				)}
-				<ContentWidget onPostRemoved={handlePostRemoved} post={post} parent={post?.parentPost || null} />
-			</div>
-		);
-	};
+	const renderPostWidget = (post) => (
+		<div key={`post-${post?.post_id}`}>
+			{post?.parentPost && <ContentWidget post={post.parentPost} showAsParent />}
+			<ContentWidget onPostRemoved={handlePostRemoved} post={post} parent={post?.parentPost || null} />
+		</div>
+	);
 
-	const visiblePosts = posts;
-
-	//Posts and feeds together
 	const combinedItems = useMemo(() => {
-		if (selectedView !== 'combined') return [];
+		if (filterView !== 'all') return [];
 		const feedTriplets = ChunkFeeds(feeds, 3).map(f => ({ type: 'feedTriplet', data: f }));
-		const postItems = visiblePosts.map(p => ({ 
-			type: 'post', 
-			data: p,
-		}));
+		const postItems = posts.map(p => ({ type: 'post', data: p }));
 		const interspersed = [];
 		const POSTS_PER_BLOCK = 5;
 		let postIndex = 0;
@@ -191,11 +159,7 @@ const SearchResults = () => {
 			}
 		}
 		return interspersed;
-	}, [selectedView, visiblePosts, feeds]);
-
-	const dropdownToggle = (e) => {
-		setDropdownOpen(prev => !prev);
-	};
+	}, [filterView, posts, feeds]);
 
 	useEffect(() => {
 		if (!keyword) return;
@@ -208,11 +172,8 @@ const SearchResults = () => {
 		setHasMoreFeeds(true);
 		shownPostIdsRef.current = [];
 		shownFeedIdsRef.current = [];
-		const fetches = [];
-		if (selectedView === 'combined' || selectedView === 'posts') fetches.push(fetchPosts(0));
-		if (selectedView === 'combined' || selectedView === 'feeds') fetches.push(fetchFeeds(0));
-		Promise.all(fetches).then(() => setIsLoading(false));
-	}, [selectedView, fetchPosts, fetchFeeds, keyword, feedTypeFilter]);
+		Promise.all([fetchPosts(0), fetchFeeds(0)]).then(() => setIsLoading(false));
+	}, [fetchPosts, fetchFeeds, keyword]);
 
 	useEffect(() => {
 		if (!refreshTrigger || !keyword) return;
@@ -225,25 +186,35 @@ const SearchResults = () => {
 		setHasMoreFeeds(true);
 		shownPostIdsRef.current = [];
 		shownFeedIdsRef.current = [];
-		const fetches = [];
-		if (selectedView === 'combined' || selectedView === 'posts') fetches.push(fetchPosts(0));
-		if (selectedView === 'combined' || selectedView === 'feeds') fetches.push(fetchFeeds(0));
-		Promise.all(fetches).then(() => setIsLoading(false));
-	}, [refreshTrigger, fetchPosts, fetchFeeds, selectedView, keyword, feedTypeFilter]);
+		Promise.all([fetchPosts(0), fetchFeeds(0)]).then(() => setIsLoading(false));
+	}, [refreshTrigger, fetchPosts, fetchFeeds, keyword]);
+
+	const visibleFeeds = useMemo(() => {
+		if (filterView === 'subjects') return feeds.filter(f => f.is_group);
+		if (filterView === 'users') return feeds.filter(f => !f.is_group);
+		return feeds;
+	}, [feeds, filterView]);
 
 	const isInitialLoad = isLoading && posts.length === 0 && feeds.length === 0;
+
+	const FILTER_OPTIONS = [
+		{ key: 'all', label: 'All' },
+		{ key: 'lessons', label: 'Lessons' },
+		{ key: 'subjects', label: 'Subjects' },
+		{ key: 'users', label: 'Users' },
+	];
 
 	document.title = 'Search';
 	return (
 		<div className="standard-container">
 			<div ref={scrollRef} onScroll={handleScroll} className="channel-feed">
 				{isInitialLoad ? (
-						<span className="text-xl faded-text">Loading results...</span>
+					<span className="text-xl faded-text">Loading results...</span>
 				) : (posts.length === 0 && feeds.length === 0) ? (
-						<span className="text-xl faded-text">{keyword ? "No results found" : "Enter a search term"}</span>
+					<span className="text-xl faded-text">{keyword ? "No results found" : "Enter a search term"}</span>
 				) : (
 					<>
-						{selectedView === 'combined' && (
+						{filterView === 'all' && (
 							<div className="flex flex-col w-99">
 								{combinedItems.map((item, idx) =>
 									item.type === 'post' ? (
@@ -258,15 +229,15 @@ const SearchResults = () => {
 								)}
 							</div>
 						)}
-						{selectedView === 'posts' && (
+						{filterView === 'lessons' && (
 							<div className="flex flex-col w-99">
-								{visiblePosts.map(post => renderPostWidget(post))}
+								{posts.map(post => renderPostWidget(post))}
 							</div>
 						)}
-						{selectedView === 'feeds' && (
+						{(filterView === 'subjects' || filterView === 'users') && (
 							<div className="flex flex-col w-99">
 								<div className="grid grid-cols-3 gap-3 w-full">
-									{feeds.map(feed => (
+									{visibleFeeds.map(feed => (
 										<FeedWidget key={feed.feed_id} feed={feed} isAuthenticated={isAuthenticated} updateFeeds={updateFeeds} viewerId={viewer?.feed_id} />
 									))}
 								</div>
@@ -278,26 +249,16 @@ const SearchResults = () => {
 			</div>
 			<SwipeableAside className={computedRightClasses} position="right" isOpen={mobileOpen === "right"} onClose={closeDrawers}>
 				{keyword && <p className="large-text bold">Results for "{keyword}"</p>}
-				<div className="error-message">{errorMessage}</div>
 				<nav className="channel-list">
 					<ul>
-						<li className={`channel-link ${selectedView === 'combined' ? 'selected' : ''}`} onClick={() => setSelectedView('combined')}>All results</li>
-						<li className={`channel-link ${selectedView === 'posts' ? 'selected' : ''}`} onClick={() => setSelectedView('posts')}>Posts</li>
-						<li className={`channel-link ${selectedView === 'feeds' ? 'selected' : ''}`} onClick={dropdownToggle}>
-							Feeds
-							<div className="channel-dropdown">
-								{dropdownOpen ? <FaChevronUp /> : <FaChevronDown />}
-							</div>
-						</li>
-						{dropdownOpen && (
-							<ul style={{ marginLeft: '10px' }}>
-								<li className={`channel-link ${selectedView === 'feeds' && feedTypeFilter === 'all' ? 'selected' : ''}`} onClick={(e) => { e.stopPropagation(); setSelectedView('feeds'); setFeedTypeFilter('all'); }}>All feeds</li>
-								<li className={`channel-link ${selectedView === 'feeds' && feedTypeFilter === 'group' ? 'selected' : ''}`} onClick={(e) => { e.stopPropagation(); setSelectedView('feeds'); setFeedTypeFilter('group'); }}>Subjects</li>
-								<li className={`channel-link ${selectedView === 'feeds' && feedTypeFilter === 'user' ? 'selected' : ''}`} onClick={(e) => { e.stopPropagation(); setSelectedView('feeds'); setFeedTypeFilter('user'); }}>Users</li>
-							</ul>
-						)}
+						{FILTER_OPTIONS.map(opt => (
+							<li key={opt.key} className={`channel-link ${filterView === opt.key ? 'selected' : ''}`} onClick={() => setFilterView(opt.key)}>
+								{opt.label}
+							</li>
+						))}
 					</ul>
 				</nav>
+				<div className="error-message">{errorMessage}</div>
 			</SwipeableAside>
 		</div>
 	);

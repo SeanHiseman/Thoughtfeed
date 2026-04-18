@@ -14,6 +14,7 @@ const ExplorePage = () => {
 	const [errorMessage, setErrorMessage] = useState("");
 	const [feedPage, setFeedPage] = useState(0);
 	const [feeds, setFeeds] = useState([]);
+	const [filterView, setFilterView] = useState("all");
 	const [hasMoreFeeds, setHasMoreFeeds] = useState(true);
 	const [hasMoreLessons, setHasMoreLessons] = useState(true);
 	const [isLoading, setIsLoading] = useState(false);
@@ -25,10 +26,10 @@ const ExplorePage = () => {
 
 	const isMobile = () => window.matchMedia("(max-width:768px)").matches;
 
-    const computedRightClasses = [
-        rightClasses,
-        isMobile() && mobileOpen === "right" ? "open" : ""
-    ].filter(Boolean).join(" ");
+	const computedRightClasses = [
+		rightClasses,
+		isMobile() && mobileOpen === "right" ? "open" : ""
+	].filter(Boolean).join(" ");
 
 	const fetchFeeds = useCallback(async (page = 0) => {
 		try {
@@ -38,7 +39,6 @@ const ExplorePage = () => {
 				limit: FEEDS_PER_PAGE,
 				offset: page * FEEDS_PER_PAGE,
 				exclude: [...excludedFeedIds],
-				subjectsOnly: true
 			});
 			const newFeeds = response.data?.feeds || [];
 			if (newFeeds.length === 0) {
@@ -52,7 +52,7 @@ const ExplorePage = () => {
 				setFeeds(prev => [...prev, ...newFeeds]);
 			}
 		} catch (error) {
-			setErrorMessage(error.response?.data?.message || "Failed to fetch subjects");
+			setErrorMessage(error.response?.data?.message || "Failed to fetch results");
 			setHasMoreFeeds(false);
 		}
 	}, []);
@@ -83,15 +83,15 @@ const ExplorePage = () => {
 	const loadMore = useCallback(async () => {
 		if (isLoading || (!hasMoreFeeds && !hasMoreLessons)) return;
 		setIsLoading(true);
-		const nextFeedPage = feedPage + 1;
-		const nextLessonPage = lessonPage + 1;
 		if (hasMoreFeeds) {
-			await fetchFeeds(nextFeedPage);
-			setFeedPage(nextFeedPage);
+			const next = feedPage + 1;
+			await fetchFeeds(next);
+			setFeedPage(next);
 		}
 		if (hasMoreLessons) {
-			await fetchLessons(nextLessonPage);
-			setLessonPage(nextLessonPage);
+			const next = lessonPage + 1;
+			await fetchLessons(next);
+			setLessonPage(next);
 		}
 		setIsLoading(false);
 	}, [isLoading, fetchFeeds, fetchLessons, feedPage, lessonPage, hasMoreFeeds, hasMoreLessons]);
@@ -106,8 +106,8 @@ const ExplorePage = () => {
 		}
 	}, [loadMore, isLoading]);
 
-	// Pattern: 3 subjects, 1 lesson, 3 subjects, 1 lesson...
 	const combinedItems = useMemo(() => {
+		if (filterView !== "all") return [];
 		const feedTriplets = ChunkFeeds(feeds, 3).map(f => ({ type: "feedTriplet", data: f }));
 		const lessonItems = lessons.map(p => ({ type: "lesson", data: p }));
 		const interspersed = [];
@@ -124,15 +124,21 @@ const ExplorePage = () => {
 			}
 		}
 		return interspersed;
-	}, [feeds, lessons]);
+	}, [feeds, lessons, filterView]);
 
-	// Initial fetch
 	useEffect(() => {
 		setIsLoading(true);
 		Promise.all([fetchFeeds(0), fetchLessons(0)]).then(() => setIsLoading(false));
 	}, [fetchFeeds, fetchLessons]);
 
 	const isInitialLoad = isLoading && feeds.length === 0 && lessons.length === 0;
+
+	const FILTER_OPTIONS = [
+		{ key: "all", label: "All" },
+		{ key: "lessons", label: "Lessons" },
+		{ key: "subjects", label: "Subjects" },
+		{ key: "users", label: "Users" },
+	];
 
 	document.title = "Explore";
 	return (
@@ -144,7 +150,7 @@ const ExplorePage = () => {
 					</div>
 				) : (
 					<div className="flex flex-col w-99">
-						{combinedItems.map((item, idx) => item?.type === "lesson" ? (
+						{filterView === "all" && combinedItems.map((item, idx) => item?.type === "lesson" ? (
 							<div key={`lesson-${item?.data?.post_id}`}>
 								<ContentWidget post={item.data} collapsed />
 							</div>
@@ -155,6 +161,25 @@ const ExplorePage = () => {
 								))}
 							</div>
 						))}
+						{filterView === "lessons" && lessons.map(lesson => (
+							<div key={`lesson-${lesson?.post_id}`}>
+								<ContentWidget post={lesson} collapsed />
+							</div>
+						))}
+						{filterView === "subjects" && (
+							<div className="grid grid-cols-3 gap-3 w-full med-mar-bottom">
+								{feeds.filter(f => f.is_group).map(feed => (
+									<FeedWidget key={feed?.feed_id} feed={feed} isAuthenticated={isAuthenticated} updateFeeds={updateFeeds} viewerId={viewer?.feed_id} />
+								))}
+							</div>
+						)}
+						{filterView === "users" && (
+							<div className="grid grid-cols-3 gap-3 w-full med-mar-bottom">
+								{feeds.filter(f => !f.is_group).map(feed => (
+									<FeedWidget key={feed?.feed_id} feed={feed} isAuthenticated={isAuthenticated} updateFeeds={updateFeeds} viewerId={viewer?.feed_id} />
+								))}
+							</div>
+						)}
 						{isLoading && (feeds.length > 0 || lessons.length > 0) && (
 							<div className="flex justify-center items-center" style={{ padding: '20px 0' }}>
 								<span className="large-text faded-text">Loading more...</span>
@@ -165,6 +190,15 @@ const ExplorePage = () => {
 			</div>
 			<SwipeableAside className={computedRightClasses} position="right" isOpen={mobileOpen === "right"} onClose={closeDrawers}>
 				<p className="large-text bold">Explore</p>
+				<nav className="channel-list">
+					<ul>
+						{FILTER_OPTIONS.map(opt => (
+							<li key={opt.key} className={`channel-link ${filterView === opt.key ? 'selected' : ''}`} onClick={() => setFilterView(opt.key)}>
+								{opt.label}
+							</li>
+						))}
+					</ul>
+				</nav>
 				<p className="small-text faded-text">{errorMessage}</p>
 			</SwipeableAside>
 		</div>
