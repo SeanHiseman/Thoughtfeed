@@ -1,6 +1,6 @@
 import ContentWidget from '../content/contentWidget';
 import RepostIndicator from '../content/repostIndicator';
-import { FaMinus, FaPlus, FaTimes } from 'react-icons/fa';
+import { FaMinus, FaPlus } from 'react-icons/fa';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 const H_GAP = 60;
@@ -152,12 +152,6 @@ const LessonBranchCanvas = ({
         }
     }, [camera.y, camera.scale, size.h, maxY, onEndReached]);
 
-    const nodesWithBranches = useMemo(() => {
-        const s = new Set();
-        for (const v of parentMap.values()) s.add(v);
-        for (const v of prevParentMap.values()) s.add(v);
-        return s;
-    }, [parentMap, prevParentMap]);
 
     const edges = useMemo(() => {
         const result = [];
@@ -387,7 +381,6 @@ const LessonBranchCanvas = ({
                     const h = nodeHeights[item.post_id] || 500;
                     const inView = pos.x + nodeW > worldViewLeft && pos.x < worldViewRight
                                 && pos.y + h > worldViewTop    && pos.y < worldViewBottom;
-                    const hasBranches = nodesWithBranches.has(item.post_id);
 
                     // Off-screen placeholder preserves layout without rendering heavy ContentWidget
                     if (!inView) {
@@ -411,6 +404,14 @@ const LessonBranchCanvas = ({
                         ? [{ post_id: openerParent.post_id, title: openerParent.title || '' }]
                         : undefined;
 
+                    const curStr = String(item.post_id);
+                    const openNextIds = new Set(
+                        [...parentMap.entries()].filter(([, v]) => String(v) === curStr).map(([k]) => String(k))
+                    );
+                    const openPrevIds = new Set(
+                        [...prevParentMap.entries()].filter(([, v]) => String(v) === curStr).map(([k]) => String(k))
+                    );
+
                     return (
                         <div
                             key={item.post_id}
@@ -420,15 +421,6 @@ const LessonBranchCanvas = ({
                             onMouseDown={e => e.stopPropagation()}
                             onTouchStart={e => e.stopPropagation()}
                         >
-                            {hasBranches && onRemoveBranches && (
-                                <button
-                                    className="branch-node-close"
-                                    onClick={e => { e.stopPropagation(); onRemoveBranches(item.post_id); }}
-                                    aria-label="Collapse branches"
-                                >
-                                    <FaTimes />
-                                </button>
-                            )}
                             {item.is_repost && (
                                 <RepostIndicator
                                     reposter={{ feed_id: item.reposted_by, feed_name: item.reposted_by_name || 'Unknown' }}
@@ -442,6 +434,8 @@ const LessonBranchCanvas = ({
                                 collapsed
                                 onNextLesson={(lesson) => onNextLesson(lesson, item.post_id)}
                                 onPrevLesson={(lesson) => onPrevLesson(lesson, item.post_id)}
+                                openNextIds={openNextIds}
+                                openPrevIds={openPrevIds}
                                 prevLessons={prevLessonsOverride}
                             />
                         </div>

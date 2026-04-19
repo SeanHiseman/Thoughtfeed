@@ -1,7 +1,7 @@
 import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { AuthContext } from '../authContext';
-import { FaArrowLeft, FaArrowRight, FaComments, FaLayerGroup, FaLock, FaRedo, FaVolumeUp } from 'react-icons/fa';
+import { FaArrowLeft, FaArrowRight, FaChevronDown, FaChevronUp, FaComments, FaLayerGroup, FaLock, FaRedo, FaVolumeUp } from 'react-icons/fa';
 import AudioPlayer from './lessonAudioPlayer';
 import FlashcardsModal from './lessonFlashcards';
 import LessonChat from './lessonChat';
@@ -10,7 +10,7 @@ import { SourcesPanel, SourcesToggle } from './lessonSources';
 import api from '../../api';
 import '../../css/lessonViewer.css';
 
-const LessonContent = ({ lessonContent, postId, channelId, feedId, hideNextLessons = false, hidePrevLessons = false, initialChatMessages, nextLessons: nextLessonsProp, onNextLesson, onNextLessonsUpdate, onPrevLesson, onPrevLessonsUpdate, prevLessons: prevLessonsProp }) => {
+const LessonContent = ({ lessonContent, openNextIds = new Set(), openPrevIds = new Set(), postId, channelId, feedId, hideNextLessons = false, hidePrevLessons = false, initialChatMessages, nextLessons: nextLessonsProp, onNextLesson, onNextLessonsUpdate, onPrevLesson, onPrevLessonsUpdate, prevLessons: prevLessonsProp }) => {
     const { user, viewer } = useContext(AuthContext) || {};
     const navigate = useNavigate();
     const [answers, setAnswers] = useState({});
@@ -129,6 +129,7 @@ const LessonContent = ({ lessonContent, postId, channelId, feedId, hideNextLesso
     useEffect(() => { setLocalNextLessons(nextLessonsProp || []); }, [nextLessonsProp]);
 
     const [localPrevLessons, setLocalPrevLessons] = useState(prevLessonsProp || []);
+    const [showPrevLessons, setShowPrevLessons] = useState(false);
     useEffect(() => { setLocalPrevLessons(prevLessonsProp || []); }, [prevLessonsProp]);
     useEffect(() => {
         if (onPrevLessonsUpdate) onPrevLessonsUpdate(localPrevLessons);
@@ -185,25 +186,30 @@ const LessonContent = ({ lessonContent, postId, channelId, feedId, hideNextLesso
         <div className="lesson-container">
             {!hidePrevLessons && localPrevLessons.length > 0 && (
                 <div className="lesson-next-options">
-                    <h2 className="lesson-section-title">Previous:</h2>
-                    <div className="lesson-next-list">
-                        {localPrevLessons.map(lesson => (
-                            <button
-                                key={lesson.node_id || lesson.post_id}
-                                className="lesson-next-item"
-                                onClick={() => {
-                                    if (onPrevLesson) onPrevLesson(lesson);
-                                    else if (lesson.url) navigate(lesson.url.replace('/g/', '/s/'));
-                                }}
-                            >
-                                <div className="lesson-next-info">
-                                    <span className="lesson-next-title">{lesson.title}</span>
-                                    {lesson.description && <span className="lesson-next-desc">{lesson.description}</span>}
-                                </div>
-                                <FaArrowLeft className="lesson-next-arrow" />
-                            </button>
-                        ))}
-                    </div>
+                    <button className="lesson-section-toggle" onClick={() => setShowPrevLessons(p => !p)}>
+                        <h2 className="lesson-section-title">Previous</h2>
+                        {showPrevLessons ? <FaChevronUp /> : <FaChevronDown />}
+                    </button>
+                    {showPrevLessons && (
+                        <div className="lesson-next-list">
+                            {localPrevLessons.map(lesson => (
+                                <button
+                                    key={lesson.node_id || lesson.post_id}
+                                    className={`lesson-next-item${openPrevIds.has(String(lesson.post_id)) ? ' open' : ''}`}
+                                    onClick={() => {
+                                        if (onPrevLesson) onPrevLesson(lesson);
+                                        else if (lesson.url) navigate(lesson.url.replace('/g/', '/s/'));
+                                    }}
+                                >
+                                    <div className="lesson-next-info">
+                                        <span className="lesson-next-title">{lesson.title}</span>
+                                        {lesson.description && <span className="lesson-next-desc">{lesson.description}</span>}
+                                    </div>
+                                    <FaArrowLeft className="lesson-next-arrow" />
+                                </button>
+                            ))}
+                        </div>
+                    )}
                 </div>
             )}
             <h1 className="lesson-title">{lessonContent?.title}</h1>
@@ -258,7 +264,7 @@ const LessonContent = ({ lessonContent, postId, channelId, feedId, hideNextLesso
                             return (
                                 <button
                                     key={lesson.node_id}
-                                    className={`lesson-next-item${!hasLesson ? ' lesson-next-generate' : ''}`}
+                                    className={`lesson-next-item${!hasLesson ? ' lesson-next-generate' : ''}${hasLesson && openNextIds.has(String(lesson.post_id)) ? ' open' : ''}`}
                                     disabled={isGenerating}
                                     onClick={async () => {
                                         if (onNextLesson) {

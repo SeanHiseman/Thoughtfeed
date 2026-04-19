@@ -90,6 +90,10 @@ const LessonsFeed = () => {
     const [panToPostId, setPanToPostId] = useState(null);
     const [parentMap, setParentMap] = useState(new Map());
     const [prevParentMap, setPrevParentMap] = useState(new Map());
+    const parentMapRef = useRef(new Map());
+    const prevParentMapRef = useRef(new Map());
+    useEffect(() => { parentMapRef.current = parentMap; }, [parentMap]);
+    useEffect(() => { prevParentMapRef.current = prevParentMap; }, [prevParentMap]);
 
     const [generatingMore, setGeneratingMore] = useState(false);
     const [generatingMoreProgress, setGeneratingMoreProgress] = useState(null);
@@ -134,15 +138,41 @@ const LessonsFeed = () => {
     const scrollBehaviorRef = useRef('instant');
     const generatingLessonRef = useRef(false);
 
+    const removeBranchNode = useCallback((postId) => {
+        const pMap = parentMapRef.current;
+        const ppMap = prevParentMapRef.current;
+        const getDesc = (id) => {
+            const s = String(id);
+            const r = [];
+            for (const [c, p] of pMap) { if (String(p) === s) { r.push(c); r.push(...getDesc(c)); } }
+            for (const [c, p] of ppMap) { if (String(p) === s) { r.push(c); r.push(...getDesc(c)); } }
+            return r;
+        };
+        const toRemove = new Set([String(postId), ...getDesc(postId).map(String)]);
+        queryClient.setQueryData(['lessonsFeed'], (old) => {
+            const items = (Array.isArray(old) ? old : []).filter(i => !toRemove.has(String(i.post_id)));
+            localStorage.setItem('lessonsFeedItems', JSON.stringify(items));
+            return items;
+        });
+        setParentMap(prev => { const m = new Map(prev); for (const [k] of pMap) { if (toRemove.has(String(k))) m.delete(k); } return m; });
+        setPrevParentMap(prev => { const m = new Map(prev); for (const [k] of ppMap) { if (toRemove.has(String(k))) m.delete(k); } return m; });
+    }, [queryClient]);
+
     const handlePrevLesson = useCallback(async (lesson, currentPostId) => {
         if (!lesson?.post_id) return;
         const mode = viewMode;
         const currentItems = queryClient.getQueryData(['lessonsFeed']) || [];
-        const isDirectlyConnected = prevParentMap.get(lesson.post_id) === currentPostId;
-        if (isDirectlyConnected) {
-            if (mode === 'branch') { setPanToPostId(lesson.post_id); }
-            else {
-                const existingIdx = currentItems.findIndex(item => item.post_id === lesson.post_id);
+        const pidStr = String(lesson.post_id);
+        const curStr = String(currentPostId);
+        const pMap = parentMapRef.current;
+        const ppMap = prevParentMapRef.current;
+        const isDirectlyConnected = [...ppMap.entries()].some(([k, v]) => String(k) === pidStr && String(v) === curStr);
+        const isReverseConnected = [...pMap.entries()].some(([k, v]) => String(k) === curStr && String(v) === pidStr);
+        if (isDirectlyConnected || isReverseConnected) {
+            if (mode === 'branch') {
+                isDirectlyConnected ? removeBranchNode(lesson.post_id) : setPanToPostId(lesson.post_id);
+            } else {
+                const existingIdx = currentItems.findIndex(item => String(item.post_id) === pidStr);
                 if (existingIdx !== -1) { scrollBehaviorRef.current = 'smooth'; newLessonRef.current = existingIdx; }
             }
             return;
@@ -172,7 +202,7 @@ const LessonsFeed = () => {
             scrollBehaviorRef.current = 'smooth';
             newLessonRef.current = actualIdx;
         }
-    }, [queryClient, viewMode]);
+    }, [queryClient, viewMode, removeBranchNode]);
 
     const handleNextLesson = useCallback(async (lesson, currentPostId) => {
         const mode = viewMode;
@@ -205,11 +235,17 @@ const LessonsFeed = () => {
         });
 
         if (lesson.post_id) {
-            const isDirectlyConnected = parentMap.get(lesson.post_id) === currentPostId;
-            if (isDirectlyConnected) {
-                if (mode === 'branch') { setPanToPostId(lesson.post_id); }
-                else {
-                    const existingIdx = currentItems.findIndex(item => item.post_id === lesson.post_id);
+            const pidStr = String(lesson.post_id);
+            const curStr = String(currentPostId);
+            const pMap = parentMapRef.current;
+            const ppMap = prevParentMapRef.current;
+            const isDirectlyConnected = [...pMap.entries()].some(([k, v]) => String(k) === pidStr && String(v) === curStr);
+            const isReverseConnected = [...ppMap.entries()].some(([k, v]) => String(k) === curStr && String(v) === pidStr);
+            if (isDirectlyConnected || isReverseConnected) {
+                if (mode === 'branch') {
+                    isDirectlyConnected ? removeBranchNode(lesson.post_id) : setPanToPostId(lesson.post_id);
+                } else {
+                    const existingIdx = currentItems.findIndex(item => String(item.post_id) === pidStr);
                     if (existingIdx !== -1) { scrollBehaviorRef.current = 'smooth'; newLessonRef.current = existingIdx; }
                 }
                 return;
@@ -274,7 +310,7 @@ const LessonsFeed = () => {
                 newLessonRef.current = actualIdx;
             }
         }
-    }, [queryClient, viewMode]);
+    }, [queryClient, viewMode, removeBranchNode]);
 
     const handleRemoveBranches = useCallback((postId) => {
         const getDescendants = (id, pMap, ppMap) => {
@@ -652,7 +688,7 @@ const LessonsFeed = () => {
                                             {item.parentPost && (
                                                 <ContentWidget post={item.parentPost} showAsParent />
                                             )}
-                                            <ContentWidget post={item} parent={item.parentPost || null} onNextLesson={item.feed_item_type === 'lesson' ? (lesson) => handleNextLesson(lesson, item.post_id) : undefined} onPrevLesson={item.feed_item_type === 'lesson' ? (lesson) => handlePrevLesson(lesson, item.post_id) : undefined} prevLessons={item.feed_item_type === 'lesson' ? (() => { const pid = parentMap.get(item.post_id); if (!pid) return undefined; const p = feedItems.find(i => i.post_id === pid); return p ? [{ post_id: p.post_id, title: p.title || '' }] : undefined; })() : undefined} />
+                                            <ContentWidget post={item} parent={item.parentPost || null} onNextLesson={item.feed_item_type === 'lesson' ? (lesson) => handleNextLesson(lesson, item.post_id) : undefined} onPrevLesson={item.feed_item_type === 'lesson' ? (lesson) => handlePrevLesson(lesson, item.post_id) : undefined} openNextIds={item.feed_item_type === 'lesson' ? new Set([...parentMap.entries()].filter(([, v]) => String(v) === String(item.post_id)).map(([k]) => String(k))) : undefined} openPrevIds={item.feed_item_type === 'lesson' ? new Set([...prevParentMap.entries()].filter(([, v]) => String(v) === String(item.post_id)).map(([k]) => String(k))) : undefined} prevLessons={item.feed_item_type === 'lesson' ? (() => { const pid = parentMap.get(item.post_id); if (!pid) return undefined; const p = feedItems.find(i => i.post_id === pid); return p ? [{ post_id: p.post_id, title: p.title || '' }] : undefined; })() : undefined} />
                                         </>
                                     )}
                                     <div

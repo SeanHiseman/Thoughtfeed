@@ -557,6 +557,17 @@
     margin-top: var(--small-margin);
     width: 100%;
 }
+.lesson-section-toggle {
+    align-items: center;
+    background: none;
+    border: none;
+    color: var(--lightest);
+    cursor: pointer;
+    display: flex;
+    gap: var(--small-margin);
+    margin-bottom: var(--small-margin);
+    padding: 0;
+}
 .lesson-next-options h3 {
     font-size: var(--tiny-text);
     color: var(--light);
@@ -616,6 +627,13 @@
 }
 .lesson-next-item:hover:not(:disabled) .lesson-next-arrow {
     color: var(--color-accent-purple);
+}
+.lesson-next-item.open {
+    background: var(--color-accent-blue-a8);
+    border-color: var(--color-accent-blue);
+}
+.lesson-next-item.open .lesson-next-arrow {
+    color: var(--color-accent-blue);
 }
 .lesson-next-generate {
     border-color: var(--color-accent-orange-a20);
