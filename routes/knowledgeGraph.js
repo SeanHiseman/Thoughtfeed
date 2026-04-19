@@ -5,6 +5,7 @@ import { standardLimiter } from '../functions/checks/limiters.js';
 import { Concepts, Feeds, FeedChannels, FeedWidgets, Followers, KnowledgeGraphs, KnowledgeNodes, LessonScores, Posts, PostVotes, UserConceptMastery, UserLessonHistory, UserNodeProgress, Users, WidgetBank, WidgetResults, WidgetTemplates } from '../models/relationships.js';
 import { callGrok, logTokenCost } from './lessons.js';
 import { validateQuizBankEntries } from './lessonChat.js';
+import { generateAndStoreNodeConcepts } from '../functions/lessons/concepts.js';
 import { Router } from 'express';
 import { v4 } from 'uuid';
 import { Op } from 'sequelize';
@@ -206,12 +207,16 @@ export async function generateGraphLessons(graphId, feedId, grokClient, excludeN
                 : [];
             const topicNameMap = {};
             for (const tc of topicChannels) topicNameMap[tc.channel_id] = tc.channel_name;
+            // Pre-generate concepts for all nodes before any lesson starts
+            const nodeConceptsMap = await generateAndStoreNodeConcepts(graphId, allGraphNodes, subjectName, topicNameMap, grokClient, callGrok);
             await KnowledgeNodes.update(
                 { is_generating: true },
                 { where: { node_id: nodes.map(n => n.node_id) } }
             );
             for (const node of nodes) {
-                const prereqTitles = (node.prerequisites || []).map(id => nodeById[id]?.title).filter(Boolean);
+                const prereqIds = node.prerequisites || [];
+                const prereqTitles = prereqIds.map(id => nodeById[id]?.title).filter(Boolean);
+                const prereqConcepts = [...new Set(prereqIds.flatMap(id => nodeConceptsMap[id] || []))];
                 const subsequentTitles = allGraphNodes
                     .filter(n => Array.isArray(n.prerequisites) && n.prerequisites.includes(node.node_id))
                     .map(n => n.title);
@@ -227,7 +232,8 @@ export async function generateGraphLessons(graphId, feedId, grokClient, excludeN
                     subjectName,
                     topicName: node.topic_id ? (topicNameMap[node.topic_id] || '') : '',
                     prerequisiteNodes: prereqTitles,
-                    subsequentNodes: subsequentTitles
+                    subsequentNodes: subsequentTitles,
+                    prerequisiteConceptsList: prereqConcepts
                 });
             }
         } catch (err) {

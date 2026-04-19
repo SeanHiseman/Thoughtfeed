@@ -6,6 +6,7 @@ import { extractImageContent, extractPdfContent, extractPdfText } from '../funct
 import { logTokenCost } from '../functions/lessons/api.js';
 import { createGraphForFeed, generateGraphLessons } from './knowledgeGraph.js';
 import { generateLessonFromNode } from '../functions/lessons/lessonGenerator.js';
+import { generateAndStoreNodeConcepts } from '../functions/lessons/concepts.js';
 import ConnectCheck from '../functions/checks/connectCheck.js';
 import { Concepts, ConnectRequests, CourseProgress, DeepFeeds, DeepFeedContent, Feeds, FeedChannels, FeedChannelMessages, FeedChannelViews, Followers, FollowRequests, KnowledgeGraphs, KnowledgeNodes, LessonConcepts, LessonConversations, LessonScores, LessonSections, Posts, PostVotes, Reposts, SavedPosts, SavedPostChannels, UserNodeProgress, Users } from '../models/relationships.js';
 import DeleteMedia from '../functions/media_handling/deleteMedia.js';
@@ -454,7 +455,11 @@ router.post('/create_feed', standardLimiter, authenticateCheck, checkProfileStor
                                     for (const n of graphResult.nodes) nodeById[n.node_id] = n;
                                     const topicNameMap = {};
                                     for (const tc of topicChannels) topicNameMap[tc.channel_id] = tc.channel_name;
-                                    const firstNodePrereqs = (firstNode.prerequisites || []).map(id => nodeById[id]?.title).filter(Boolean);
+                                    // Pre-generate concepts for all nodes before any lesson starts
+                                    const nodeConceptsMap = await generateAndStoreNodeConcepts(graphResult.graph_id, graphResult.nodes, feed.feed_name, topicNameMap, grok, callGrok);
+                                    const firstNodePrereqIds = firstNode.prerequisites || [];
+                                    const firstNodePrereqs = firstNodePrereqIds.map(id => nodeById[id]?.title).filter(Boolean);
+                                    const firstNodePrereqConcepts = [...new Set(firstNodePrereqIds.flatMap(id => nodeConceptsMap[id] || []))];
                                     const firstNodeSubsequents = graphResult.nodes
                                         .filter(n => Array.isArray(n.prerequisites) && n.prerequisites.includes(firstNode.node_id))
                                         .map(n => n.title);
@@ -471,7 +476,8 @@ router.post('/create_feed', standardLimiter, authenticateCheck, checkProfileStor
                                         subjectName: feed.feed_name,
                                         topicName: firstNode.topic_id ? (topicNameMap[firstNode.topic_id] || '') : '',
                                         prerequisiteNodes: firstNodePrereqs,
-                                        subsequentNodes: firstNodeSubsequents
+                                        subsequentNodes: firstNodeSubsequents,
+                                        prerequisiteConceptsList: firstNodePrereqConcepts
                                     });
                                     generateGraphLessons(graphResult.graph_id, feed.feed_id, grok, [firstNode.node_id], lessonAttachmentContent || '');
                                 }

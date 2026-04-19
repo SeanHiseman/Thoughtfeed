@@ -248,4 +248,49 @@ const calcEffectiveMastery = (mastery, lastTestedAt) => {
     return mastery * Math.exp(-0.03 * daysSince);
 };
 
-export { conceptSlug, extractConceptsFallback, extractAndStoreConceptsBackground, updateConceptMastery, calcEffectiveMastery };
+/**
+ * Pre-generate and store concepts for all nodes in a graph before lesson generation.
+ * One batch AI call covers all nodes; returns { nodeId: ["concept", ...] }.
+ */
+const generateAndStoreNodeConcepts = async (graphId, allNodes, subjectName, topicNameMap = {}, grokClient, callGrokFn) => {
+    if (!allNodes.length) return {};
+    try {
+        const nodeList = allNodes.map(n => ({
+            id: n.node_id,
+            title: n.title,
+            description: n.description || '',
+            topic: n.topic_id ? (topicNameMap[n.topic_id] || '') : ''
+        }));
+        const { parsed } = await callGrokFn({
+            client: grokClient,
+            systemPrompt: `You are a curriculum expert. For each knowledge graph node, list 3-6 specific concepts it teaches. Concepts must be precise learning outcomes (e.g. "counting to twenty in French", "present perfect formation"), not broad topics or the node title itself. Return JSON: {"node_concepts": {"<node_id>": ["concept 1", "concept 2", ...], ...}}`,
+            userPrompt: `Subject: ${subjectName}\nNodes:\n${JSON.stringify(nodeList)}`,
+            imageAttachment: null,
+            maxTokensOverride: 2048
+        });
+        const nodeConceptsMap = parsed?.node_concepts || {};
+        for (const [nodeId, concepts] of Object.entries(nodeConceptsMap)) {
+            if (!Array.isArray(concepts)) continue;
+            const node = allNodes.find(n => n.node_id === nodeId);
+            if (!node) continue;
+            const channelId = node.topic_id || null;
+            for (const name of concepts) {
+                if (!name || typeof name !== 'string') continue;
+                const slug = conceptSlug(name);
+                const [concept, created] = await Concepts.findOrCreate({
+                    where: { slug, channel_id: channelId },
+                    defaults: { concept_id: v4(), name: name.trim(), slug, channel_id: channelId, node_id: nodeId }
+                });
+                if (!created && !concept.node_id) {
+                    await concept.update({ node_id: nodeId });
+                }
+            }
+        }
+        return nodeConceptsMap;
+    } catch (err) {
+        console.error(`[concepts] generateAndStoreNodeConcepts failed for graph ${graphId}:`, err.message);
+        return {};
+    }
+};
+
+export { conceptSlug, extractConceptsFallback, extractAndStoreConceptsBackground, generateAndStoreNodeConcepts, updateConceptMastery, calcEffectiveMastery };

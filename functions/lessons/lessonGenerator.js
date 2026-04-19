@@ -3,6 +3,7 @@ import { FeedChannels, Feeds, Posts, KnowledgeNodes } from '../../models/relatio
 import { CONCEPTS_RULE, estimateTokenBudget, LATEX_RULE, LESSON_LENGTH_MAP, NO_EMOJI_RULE, SECTION_LENGTH_MAP, SECTION_TYPES_DOC, STRUCTURE_RULES, WIKIPEDIA_LINKS_RULE, WRITING_STYLE_DOC } from './lessonPrompts.js';
 import { generateLessonExtras } from './audioFlashcards.js';
 import { callGrok } from './api.js';
+import { generateAndStoreNodeConcepts } from './concepts.js';
 import { v4 } from 'uuid';
 
 const grok = new OpenAI({ apiKey: process.env.XAI_API_KEY, baseURL: 'https://api.x.ai/v1' });
@@ -23,15 +24,15 @@ ${SECTION_TYPES_DOC}
 For video search_query fields: use 2-4 specific words that uniquely identify the subject. Include disambiguating context.
 further_learning: include 3-5 topics the learner could explore next. Each needs a short title and a 1-2 sentence description.`;
 
-export const generateLessonFromNode = async ({ grok, node, feedId, channelId, isPrivate = false, callGrok, logPrefix = '[lesson]', attachmentContent = '', subjectName = '', topicName = '', prerequisiteNodes = [], subsequentNodes = []
+export const generateLessonFromNode = async ({ grok, node, feedId, channelId, isPrivate = false, callGrok, logPrefix = '[lesson]', attachmentContent = '', subjectName = '', topicName = '', prerequisiteNodes = [], subsequentNodes = [], prerequisiteConceptsList = []
 }) => {
     try {
         const contextParts = [subjectName, topicName].filter(Boolean);
         const contextNote = contextParts.length
             ? ` (subject: ${contextParts.join(', topic: ')})`
             : '';
-        const prereqNote = prerequisiteNodes.length
-            ? `\nPrior lessons the learner has already completed (build on these, do not re-teach): ${prerequisiteNodes.join(', ')}.`
+        const prereqNote = (prerequisiteNodes.length || prerequisiteConceptsList.length)
+            ? `\nPrior lessons the learner has already completed (build on these, do not re-teach from scratch): ${prerequisiteNodes.join(', ')}.${prerequisiteConceptsList.length ? `\nConcepts the learner already understands: ${prerequisiteConceptsList.join(', ')}.` : ''}`
             : '';
         const subsequentNote = subsequentNodes.length
             ? `\nUpcoming lessons that follow this one (set up for these but do not cover them): ${subsequentNodes.join(', ')}.`
@@ -105,6 +106,8 @@ export const submitBatchJob = async (nodes, feedId, graphId) => {
         : [];
     const topicNameMap = {};
     for (const tc of topicChannels) topicNameMap[tc.channel_id] = tc.channel_name;
+    // Pre-generate concepts for all nodes before any lesson starts
+    const nodeConceptsMap = await generateAndStoreNodeConcepts(graphId, allGraphNodes, subjectName, topicNameMap, grok, callGrok);
     let processed = 0;
     let failed = 0;
     await KnowledgeNodes.update(
@@ -112,7 +115,9 @@ export const submitBatchJob = async (nodes, feedId, graphId) => {
         { where: { node_id: nodes.map(n => n.node_id) } }
     );
     for (const node of nodes) {
-        const prereqTitles = (node.prerequisites || []).map(id => nodeById[id]?.title).filter(Boolean);
+        const prereqIds = node.prerequisites || [];
+        const prereqTitles = prereqIds.map(id => nodeById[id]?.title).filter(Boolean);
+        const prereqConcepts = [...new Set(prereqIds.flatMap(id => nodeConceptsMap[id] || []))];
         const subsequentTitles = allGraphNodes
             .filter(n => Array.isArray(n.prerequisites) && n.prerequisites.includes(node.node_id))
             .map(n => n.title);
@@ -127,7 +132,8 @@ export const submitBatchJob = async (nodes, feedId, graphId) => {
             subjectName,
             topicName: node.topic_id ? (topicNameMap[node.topic_id] || '') : '',
             prerequisiteNodes: prereqTitles,
-            subsequentNodes: subsequentTitles
+            subsequentNodes: subsequentTitles,
+            prerequisiteConceptsList: prereqConcepts
         });
         if (postId) processed++; else failed++;
     }

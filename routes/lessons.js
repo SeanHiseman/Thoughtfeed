@@ -187,6 +187,7 @@ further_learning: include 3-5 topics the learner could explore next to deepen or
         let isPrivateLesson = false;
         let _graphNodePrereqs = [];
         let _graphNodeSubsequents = [];
+        let _graphNodePrereqConcepts = [];
         if (graphNodeId && graphId) {
             log(`Graph node path: node=${graphNodeId}`);
             const [node, allGraphNodes] = await Promise.all([
@@ -199,10 +200,20 @@ further_learning: include 3-5 topics the learner could explore next to deepen or
             if (node.is_generating) { clearTimeout(timeout); return res.status(409).json({ success: false, error: 'Lesson is currently being created' }); }
             const nodeById = {};
             for (const n of allGraphNodes) nodeById[n.node_id] = n;
-            _graphNodePrereqs = (node.prerequisites || []).map(id => nodeById[id]?.title).filter(Boolean);
+            const prereqIds = node.prerequisites || [];
+            _graphNodePrereqs = prereqIds.map(id => nodeById[id]?.title).filter(Boolean);
             _graphNodeSubsequents = allGraphNodes
                 .filter(n => Array.isArray(n.prerequisites) && n.prerequisites.includes(graphNodeId))
                 .map(n => n.title);
+            // Look up pre-generated concepts for prerequisite nodes
+            if (prereqIds.length) {
+                const prereqConceptRows = await Concepts.findAll({
+                    where: { node_id: { [Op.in]: prereqIds } },
+                    attributes: ['name'],
+                    raw: true
+                });
+                _graphNodePrereqConcepts = [...new Set(prereqConceptRows.map(r => r.name))];
+            }
             await KnowledgeNodes.update({ is_generating: true }, { where: { node_id: graphNodeId } });
             log(`KnowledgeNodes.update(is_generating) done`);
             const graph = await KnowledgeGraphs.findByPk(graphId);
@@ -281,10 +292,19 @@ further_learning: include 3-5 topics the learner could explore next to deepen or
             for (const n of allGraphNodes) nodeById[n.node_id] = n;
             const matchedNode = nodeById[matchedNodeId];
             if (matchedNode) {
-                _graphNodePrereqs = (matchedNode.prerequisites || []).map(id => nodeById[id]?.title).filter(Boolean);
+                const prereqIds = matchedNode.prerequisites || [];
+                _graphNodePrereqs = prereqIds.map(id => nodeById[id]?.title).filter(Boolean);
                 _graphNodeSubsequents = allGraphNodes
                     .filter(n => Array.isArray(n.prerequisites) && n.prerequisites.includes(matchedNodeId))
                     .map(n => n.title);
+                if (prereqIds.length) {
+                    const prereqConceptRows = await Concepts.findAll({
+                        where: { node_id: { [Op.in]: prereqIds } },
+                        attributes: ['name'],
+                        raw: true
+                    });
+                    _graphNodePrereqConcepts = [...new Set(prereqConceptRows.map(r => r.name))];
+                }
             }
         }
         // Build prompts (can be done before responding)
@@ -323,8 +343,8 @@ SECTION ORDER: Generate all "content" type sections first, then quiz/written/vid
         const _topicName = channelRecord?.channel_name && channelRecord.channel_name !== 'Main' ? channelRecord.channel_name : '';
         const _contextParts = [_subjectName, _topicName].filter(Boolean);
         const _contextNote = _contextParts.length ? ` (subject: ${_contextParts.join(', topic: ')})` : '';
-        const _prereqNote = _graphNodePrereqs.length
-            ? `\nPrior lessons the learner has already completed (build on these, do not re-teach): ${_graphNodePrereqs.join(', ')}.`
+        const _prereqNote = (_graphNodePrereqs.length || _graphNodePrereqConcepts.length)
+            ? `\nPrior lessons the learner has already completed (build on these, do not re-teach from scratch): ${_graphNodePrereqs.join(', ')}.${_graphNodePrereqConcepts.length ? `\nConcepts the learner already understands: ${_graphNodePrereqConcepts.join(', ')}.` : ''}`
             : '';
         const _subsequentNote = _graphNodeSubsequents.length
             ? `\nUpcoming lessons that follow this one (set up for these but do not cover them): ${_graphNodeSubsequents.join(', ')}.`
