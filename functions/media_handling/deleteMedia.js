@@ -9,6 +9,7 @@ const __dirname = dirname(__filename);
 const rootDir = path.resolve(__dirname, '../../');
 
 export default async function DeleteMedia(contentUrl) {
+    if (!contentUrl) return;
     try {
         let htmlContent;
         if (process.env.NODE_ENV === "production") {
