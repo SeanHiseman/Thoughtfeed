@@ -136,10 +136,14 @@ async function processGraph(graph, targetNodes) {
         raw: true
     });
 
-    // Fetch subject name and topic names
-    const feed = await Feeds.findByPk(graph.feed_id, { attributes: ['feed_name', 'type'], raw: true });
+    // Fetch subject name, type, and fallback channel (Main) for nodes with no topic_id
+    const [feed, mainChannel] = await Promise.all([
+        Feeds.findByPk(graph.feed_id, { attributes: ['feed_name', 'type'], raw: true }),
+        FeedChannels.findOne({ where: { feed_id: graph.feed_id, channel_name: 'Main' }, attributes: ['channel_id'], raw: true })
+    ]);
     const subjectName = feed?.feed_name || '';
     const isPrivate = feed?.type === 'private';
+    const fallbackChannelId = mainChannel?.channel_id || null;
 
     const topicIds = [...new Set(allGraphNodes.map(n => n.topic_id).filter(Boolean))];
     const topicChannels = topicIds.length
@@ -170,7 +174,7 @@ async function processGraph(graph, targetNodes) {
     const nodeConceptsMap = await generateAndStoreNodeConcepts(
         graph.graph_id, allGraphNodes, subjectName, topicNameMap, grok, callGrok
     );
-    const conceptCount = Object.values(nodeConceptsMap).reduce((sum, arr) => sum + arr.length, 0);
+    const conceptCount = Object.values(nodeConceptsMap).reduce((sum, arr) => sum + (Array.isArray(arr) ? arr.length : 0), 0);
     console.log(`  Generated ${conceptCount} concepts across ${Object.keys(nodeConceptsMap).length} nodes`);
 
     // Step 3: Delete old lesson data and reset nodes (sorted shallow-first for clean deletion)
@@ -212,7 +216,7 @@ async function processGraph(graph, targetNodes) {
             grok,
             node,
             feedId: graph.feed_id,
-            channelId: node.topic_id || null,
+            channelId: node.topic_id || fallbackChannelId,
             isPrivate,
             callGrok,
             logPrefix: '[regen]',

@@ -1,5 +1,5 @@
 import OpenAI from 'openai';
-import { FeedChannels, Feeds, Posts, KnowledgeNodes } from '../../models/relationships.js';
+import { FeedChannels, Feeds, KnowledgeNodes, Posts } from '../../models/relationships.js';
 import { CONCEPTS_RULE, estimateTokenBudget, LATEX_RULE, LESSON_LENGTH_MAP, NO_EMOJI_RULE, SECTION_LENGTH_MAP, SECTION_TYPES_DOC, STRUCTURE_RULES, WIKIPEDIA_LINKS_RULE, WRITING_STYLE_DOC } from './lessonPrompts.js';
 import { generateLessonExtras } from './audioFlashcards.js';
 import { callGrok } from './api.js';
@@ -53,20 +53,24 @@ export const generateLessonFromNode = async ({ grok, node, feedId, channelId, is
             throw new Error('Invalid lesson structure');
         }
         const postId = v4();
-        await Posts.create({
-            post_id: postId,
-            feed_id: feedId,
-            channel_id: channelId,
-            poster_id: null,
-            title: lesson.title || node.title,
-            content: "",
-            text_body: "",
-            is_lesson: true,
-            is_private: isPrivate,
-            lesson_content: lesson,
-            rank_hotness: 0.1,
-            boost_amount: 1.0
-        });
+        await Promise.all([
+            Posts.create({
+                post_id: postId,
+                feed_id: feedId,
+                channel_id: channelId,
+                poster_id: null,
+                title: lesson.title || node.title,
+                content: "",
+                text_body: "",
+                is_lesson: true,
+                is_private: isPrivate,
+                lesson_content: lesson,
+                rank_hotness: 0.1,
+                boost_amount: 1.0
+            }),
+            Feeds.increment('post_count', { by: 1, where: { feed_id: feedId } }),
+            FeedChannels.increment('post_count', { by: 1, where: { channel_id: channelId } }),
+        ]);
         await KnowledgeNodes.update(
             { post_id: postId, is_generating: false },
             { where: { node_id: node.node_id } }
