@@ -23,13 +23,23 @@ ${SECTION_TYPES_DOC}
 For video search_query fields: use 2-4 specific words that uniquely identify the subject. Include disambiguating context.
 further_learning: include 3-5 topics the learner could explore next. Each needs a short title and a 1-2 sentence description.`;
 
-export const generateLessonFromNode = async ({ grok, node, feedId, channelId, isPrivate = false, callGrok, logPrefix = '[lesson]', attachmentContent = ''
+export const generateLessonFromNode = async ({ grok, node, feedId, channelId, isPrivate = false, callGrok, logPrefix = '[lesson]', attachmentContent = '', subjectName = '', topicName = '', prerequisiteNodes = [], subsequentNodes = []
 }) => {
     try {
+        const contextParts = [subjectName, topicName].filter(Boolean);
+        const contextNote = contextParts.length
+            ? ` (subject: ${contextParts.join(', topic: ')})`
+            : '';
+        const prereqNote = prerequisiteNodes.length
+            ? `\nPrior lessons the learner has already completed (build on these, do not re-teach): ${prerequisiteNodes.join(', ')}.`
+            : '';
+        const subsequentNote = subsequentNodes.length
+            ? `\nUpcoming lessons that follow this one (set up for these but do not cover them): ${subsequentNodes.join(', ')}.`
+            : '';
         const sourceSection = attachmentContent
             ? `\n\nSource material for this subject (ground the lesson in this content where relevant):\n---\n${attachmentContent.slice(0, 6000)}\n---`
             : '';
-        const userPrompt = `"${node.title}"${sourceSection}
+        const userPrompt = `"${node.title}"${contextNote}${prereqNote}${subsequentNote}${sourceSection}
 {"title":"...","sections":[<${NODE_SECTION_COUNT} sections: mix of content, video where appropriate, quiz — LAST section MUST be takeaways>],"further_learning":[{"title":"...","description":"..."}],"concepts":["specific concept 1","specific concept 2","..."]}`;
         const { parsed: lesson } = await callGrok({
             client: grok,
@@ -79,12 +89,22 @@ export const generateLessonFromNode = async ({ grok, node, feedId, channelId, is
  * Returns { processed, failed }.
  */
 export const submitBatchJob = async (nodes, feedId, graphId) => {
-    const [feed, mainChannel] = await Promise.all([
-        Feeds.findByPk(feedId, { attributes: ['type'], raw: true }),
-        FeedChannels.findOne({ where: { feed_id: feedId, channel_name: 'Main' }, attributes: ['channel_id'], raw: true })
+    const [feed, mainChannel, allGraphNodes] = await Promise.all([
+        Feeds.findByPk(feedId, { attributes: ['type', 'feed_name'], raw: true }),
+        FeedChannels.findOne({ where: { feed_id: feedId, channel_name: 'Main' }, attributes: ['channel_id'], raw: true }),
+        KnowledgeNodes.findAll({ where: { graph_id: graphId }, attributes: ['node_id', 'title', 'topic_id', 'prerequisites'], raw: true })
     ]);
     const isPrivate = feed?.type === 'private';
+    const subjectName = feed?.feed_name || '';
     const fallbackChannelId = mainChannel?.channel_id || null;
+    const nodeById = {};
+    for (const n of allGraphNodes) nodeById[n.node_id] = n;
+    const topicIds = [...new Set(allGraphNodes.map(n => n.topic_id).filter(Boolean))];
+    const topicChannels = topicIds.length
+        ? await FeedChannels.findAll({ where: { channel_id: topicIds }, attributes: ['channel_id', 'channel_name'], raw: true })
+        : [];
+    const topicNameMap = {};
+    for (const tc of topicChannels) topicNameMap[tc.channel_id] = tc.channel_name;
     let processed = 0;
     let failed = 0;
     await KnowledgeNodes.update(
@@ -92,6 +112,10 @@ export const submitBatchJob = async (nodes, feedId, graphId) => {
         { where: { node_id: nodes.map(n => n.node_id) } }
     );
     for (const node of nodes) {
+        const prereqTitles = (node.prerequisites || []).map(id => nodeById[id]?.title).filter(Boolean);
+        const subsequentTitles = allGraphNodes
+            .filter(n => Array.isArray(n.prerequisites) && n.prerequisites.includes(node.node_id))
+            .map(n => n.title);
         const postId = await generateLessonFromNode({
             grok,
             node,
@@ -99,7 +123,11 @@ export const submitBatchJob = async (nodes, feedId, graphId) => {
             channelId: node.topic_id || fallbackChannelId,
             isPrivate,
             callGrok,
-            logPrefix: '[batch]'
+            logPrefix: '[batch]',
+            subjectName,
+            topicName: node.topic_id ? (topicNameMap[node.topic_id] || '') : '',
+            prerequisiteNodes: prereqTitles,
+            subsequentNodes: subsequentTitles
         });
         if (postId) processed++; else failed++;
     }

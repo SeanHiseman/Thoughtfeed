@@ -175,8 +175,9 @@ export async function generateGraphLessons(graphId, feedId, grokClient, excludeN
     if (process.env.NODE_ENV !== 'production') return;
     setImmediate(async () => {
         try {
-            const feed = await Feeds.findByPk(feedId, { attributes: ['type'], raw: true });
+            const feed = await Feeds.findByPk(feedId, { attributes: ['type', 'feed_name'], raw: true });
             const isPrivate = feed?.type === 'private';
+            const subjectName = feed?.feed_name || '';
             const sourceContent = attachmentContent;
             const whereClause = {
                 graph_id: graphId,
@@ -186,15 +187,34 @@ export async function generateGraphLessons(graphId, feedId, grokClient, excludeN
             };
             const nodes = await KnowledgeNodes.findAll({
                 where: whereClause,
-                attributes: ['node_id', 'title', 'topic_id'],
+                attributes: ['node_id', 'title', 'topic_id', 'prerequisites'],
                 raw: true
             });
             if (!nodes.length) return;
+            // Fetch all nodes in the graph to build prerequisite/subsequent title maps
+            const allGraphNodes = await KnowledgeNodes.findAll({
+                where: { graph_id: graphId },
+                attributes: ['node_id', 'title', 'topic_id', 'prerequisites'],
+                raw: true
+            });
+            const nodeById = {};
+            for (const n of allGraphNodes) nodeById[n.node_id] = n;
+            // Batch-fetch topic names for context
+            const topicIds = [...new Set(allGraphNodes.map(n => n.topic_id).filter(Boolean))];
+            const topicChannels = topicIds.length
+                ? await FeedChannels.findAll({ where: { channel_id: topicIds }, attributes: ['channel_id', 'channel_name'], raw: true })
+                : [];
+            const topicNameMap = {};
+            for (const tc of topicChannels) topicNameMap[tc.channel_id] = tc.channel_name;
             await KnowledgeNodes.update(
                 { is_generating: true },
                 { where: { node_id: nodes.map(n => n.node_id) } }
             );
             for (const node of nodes) {
+                const prereqTitles = (node.prerequisites || []).map(id => nodeById[id]?.title).filter(Boolean);
+                const subsequentTitles = allGraphNodes
+                    .filter(n => Array.isArray(n.prerequisites) && n.prerequisites.includes(node.node_id))
+                    .map(n => n.title);
                 generateLessonFromNode({
                     grok: grokClient,
                     node,
@@ -203,7 +223,11 @@ export async function generateGraphLessons(graphId, feedId, grokClient, excludeN
                     isPrivate,
                     callGrok,
                     logPrefix: '[graph]',
-                    attachmentContent: sourceContent
+                    attachmentContent: sourceContent,
+                    subjectName,
+                    topicName: node.topic_id ? (topicNameMap[node.topic_id] || '') : '',
+                    prerequisiteNodes: prereqTitles,
+                    subsequentNodes: subsequentTitles
                 });
             }
         } catch (err) {

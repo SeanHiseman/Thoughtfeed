@@ -185,13 +185,24 @@ further_learning: include 3-5 topics the learner could explore next to deepen or
         // If coming from a knowledge graph node, resolve directly from the node
         let effectiveFeedId, effectiveChannelId, matchedNodeId, isSubject, resolvedGraphId = null;
         let isPrivateLesson = false;
+        let _graphNodePrereqs = [];
+        let _graphNodeSubsequents = [];
         if (graphNodeId && graphId) {
             log(`Graph node path: node=${graphNodeId}`);
-            const node = await KnowledgeNodes.findOne({ where: { node_id: graphNodeId, graph_id: graphId } });
+            const [node, allGraphNodes] = await Promise.all([
+                KnowledgeNodes.findOne({ where: { node_id: graphNodeId, graph_id: graphId } }),
+                KnowledgeNodes.findAll({ where: { graph_id: graphId }, attributes: ['node_id', 'title', 'prerequisites'], raw: true })
+            ]);
             log(`KnowledgeNodes.findOne done`);
             if (!node) { clearTimeout(timeout); return res.status(404).json({ success: false, error: 'Node not found' }); }
             if (node.post_id) { clearTimeout(timeout); return res.json({ success: true, post_id: node.post_id, existing: true }); }
             if (node.is_generating) { clearTimeout(timeout); return res.status(409).json({ success: false, error: 'Lesson is currently being created' }); }
+            const nodeById = {};
+            for (const n of allGraphNodes) nodeById[n.node_id] = n;
+            _graphNodePrereqs = (node.prerequisites || []).map(id => nodeById[id]?.title).filter(Boolean);
+            _graphNodeSubsequents = allGraphNodes
+                .filter(n => Array.isArray(n.prerequisites) && n.prerequisites.includes(graphNodeId))
+                .map(n => n.title);
             await KnowledgeNodes.update({ is_generating: true }, { where: { node_id: graphNodeId } });
             log(`KnowledgeNodes.update(is_generating) done`);
             const graph = await KnowledgeGraphs.findByPk(graphId);
@@ -259,6 +270,23 @@ further_learning: include 3-5 topics the learner could explore next to deepen or
             if (graphNodeId) await KnowledgeNodes.update({ is_generating: false }, { where: { node_id: graphNodeId } });
             return res.status(400).json({ success: false, error: 'Could not determine where to place this lesson' });
         }
+        // For auto-resolved graph node matches, fetch graph context (not yet populated by graphNodeId path)
+        if (!graphNodeId && matchedNodeId && resolvedGraphId) {
+            const allGraphNodes = await KnowledgeNodes.findAll({
+                where: { graph_id: resolvedGraphId },
+                attributes: ['node_id', 'title', 'prerequisites'],
+                raw: true
+            });
+            const nodeById = {};
+            for (const n of allGraphNodes) nodeById[n.node_id] = n;
+            const matchedNode = nodeById[matchedNodeId];
+            if (matchedNode) {
+                _graphNodePrereqs = (matchedNode.prerequisites || []).map(id => nodeById[id]?.title).filter(Boolean);
+                _graphNodeSubsequents = allGraphNodes
+                    .filter(n => Array.isArray(n.prerequisites) && n.prerequisites.includes(matchedNodeId))
+                    .map(n => n.title);
+            }
+        }
         // Build prompts (can be done before responding)
         const sectionCount = LESSON_LENGTH_MAP['Medium'];
         const paragraphLength = SECTION_LENGTH_MAP['Medium'];
@@ -281,8 +309,6 @@ ${SECTION_TYPES_DOC}
 For video search_query fields: use 2-4 specific words that uniquely identify the subject. Include disambiguating context (e.g. "minesweeper video game" not just "minesweeper"). Avoid generic descriptive phrases.
 further_learning: include 3-5 topics the learner could explore next to deepen or broaden their understanding. Each needs a short title and a 1-2 sentence description of what it covers and why it follows naturally from this lesson.
 SECTION ORDER: Generate all "content" type sections first, then quiz/written/video sections, then takeaways last.${attachmentInstruction}`;
-        const userPrompt = `"${prompt}"
-            {"title":"...","sections":[<${sectionCount} sections: mix of content, video where appropriate, quiz — LAST section MUST be takeaways>],//"sources":[],"further_learning":[{"title":"...","description":"..."}],"concepts":["specific concept 1","specific concept 2","..."]}`;
         const tokenBudget = estimateTokenBudget(sectionCount, 'Medium');
         // === Create placeholder post and respond immediately ===
         const postId = v4();
@@ -292,6 +318,19 @@ SECTION ORDER: Generate all "content" type sections first, then quiz/written/vid
             Feeds.findByPk(effectiveFeedId, { attributes: ['feed_name', 'feed_photo', 'is_group', 'category'] }),
             FeedChannels.findByPk(effectiveChannelId, { attributes: ['channel_name'] })
         ]);
+        // Inject subject/topic context so the lesson is grounded in the right domain
+        const _subjectName = feedRecord?.feed_name || '';
+        const _topicName = channelRecord?.channel_name && channelRecord.channel_name !== 'Main' ? channelRecord.channel_name : '';
+        const _contextParts = [_subjectName, _topicName].filter(Boolean);
+        const _contextNote = _contextParts.length ? ` (subject: ${_contextParts.join(', topic: ')})` : '';
+        const _prereqNote = _graphNodePrereqs.length
+            ? `\nPrior lessons the learner has already completed (build on these, do not re-teach): ${_graphNodePrereqs.join(', ')}.`
+            : '';
+        const _subsequentNote = _graphNodeSubsequents.length
+            ? `\nUpcoming lessons that follow this one (set up for these but do not cover them): ${_graphNodeSubsequents.join(', ')}.`
+            : '';
+        const userPromptWithContext = `"${prompt}"${_contextNote}${_prereqNote}${_subsequentNote}
+            {"title":"...","sections":[<${sectionCount} sections: mix of content, video where appropriate, quiz — LAST section MUST be takeaways>],//"sources":[],"further_learning":[{"title":"...","description":"..."}],"concepts":["specific concept 1","specific concept 2","..."]}`;
         log(`Feed/channel fetched, creating placeholder post`);
         await Promise.all([
             Posts.create({
@@ -345,7 +384,7 @@ SECTION ORDER: Generate all "content" type sections first, then quiz/written/vid
                 const { parsed: lesson, completion } = await callGrokStreaming({
                     client: grok,
                     systemPrompt,
-                    userPrompt,
+                    userPrompt: userPromptWithContext,
                     imageAttachment: imagePayload,
                     maxTokensOverride: tokenBudget,
                     onTitle: (title) => {

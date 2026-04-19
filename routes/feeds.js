@@ -450,6 +450,14 @@ router.post('/create_feed', standardLimiter, authenticateCheck, checkProfileStor
                                 const sortedNodes = [...(graphResult.nodes || [])].sort((a, b) => (a.depth || 0) - (b.depth || 0));
                                 const firstNode = sortedNodes[0];
                                 if (firstNode) {
+                                    const nodeById = {};
+                                    for (const n of graphResult.nodes) nodeById[n.node_id] = n;
+                                    const topicNameMap = {};
+                                    for (const tc of topicChannels) topicNameMap[tc.channel_id] = tc.channel_name;
+                                    const firstNodePrereqs = (firstNode.prerequisites || []).map(id => nodeById[id]?.title).filter(Boolean);
+                                    const firstNodeSubsequents = graphResult.nodes
+                                        .filter(n => Array.isArray(n.prerequisites) && n.prerequisites.includes(firstNode.node_id))
+                                        .map(n => n.title);
                                     await KnowledgeNodes.update({ is_generating: true }, { where: { node_id: firstNode.node_id } });
                                     await generateLessonFromNode({
                                         grok,
@@ -459,7 +467,11 @@ router.post('/create_feed', standardLimiter, authenticateCheck, checkProfileStor
                                         isPrivate: type === 'private',
                                         callGrok,
                                         logPrefix: '[create_feed:first]',
-                                        attachmentContent: lessonAttachmentContent || ''
+                                        attachmentContent: lessonAttachmentContent || '',
+                                        subjectName: feed.feed_name,
+                                        topicName: firstNode.topic_id ? (topicNameMap[firstNode.topic_id] || '') : '',
+                                        prerequisiteNodes: firstNodePrereqs,
+                                        subsequentNodes: firstNodeSubsequents
                                     });
                                     generateGraphLessons(graphResult.graph_id, feed.feed_id, grok, [firstNode.node_id], lessonAttachmentContent || '');
                                 }
