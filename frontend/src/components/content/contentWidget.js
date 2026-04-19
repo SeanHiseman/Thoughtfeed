@@ -530,22 +530,24 @@ const ContentWidget = ({ canRemove = false, collapsed = false, display = false, 
 				) : (
 				<>
 				{collapsed && onPrevLesson && collapsedPrevLessons.length > 0 && (
-					<div className="lesson-next-options">
-						<h2 className="lesson-section-title">Previous:</h2>
-						<div className="lesson-next-list">
-							{collapsedPrevLessons.map(lesson => (
-								<button
-									key={lesson.node_id || lesson.post_id}
-									className="lesson-next-item"
-									onClick={e => { e.stopPropagation(); onPrevLesson(lesson); }}
-								>
-									<div className="lesson-next-info">
-										<span className="lesson-next-title">{lesson.title}</span>
-										{lesson.description && <span className="lesson-next-desc">{lesson.description}</span>}
-									</div>
-									<FaArrowLeft className="lesson-next-arrow" />
-								</button>
-							))}
+					<div className="lesson-container">
+						<div className="lesson-next-options">
+							<h2 className="lesson-section-title">Previous:</h2>
+							<div className="lesson-next-list">
+								{collapsedPrevLessons.map(lesson => (
+									<button
+										key={lesson.node_id || lesson.post_id}
+										className="lesson-next-item"
+										onClick={e => { e.stopPropagation(); onPrevLesson(lesson); }}
+									>
+										<div className="lesson-next-info">
+											<span className="lesson-next-title">{lesson.title}</span>
+											{lesson.description && <span className="lesson-next-desc">{lesson.description}</span>}
+										</div>
+										<FaArrowLeft className="lesson-next-arrow" />
+									</button>
+								))}
+							</div>
 						</div>
 					</div>
 				)}
@@ -564,6 +566,7 @@ const ContentWidget = ({ canRemove = false, collapsed = false, display = false, 
 					</div>
 				</div>
 				{collapsed && onNextLesson && collapsedNextLessons.some(l => l.graph_id) && collapsedNextLessons.length > 0 && (
+					<div className="lesson-container">
 					<div className="lesson-next-options">
 						<div className="lesson-next-list">
 							{collapsedNextLessons.map(lesson => {
@@ -595,6 +598,7 @@ const ContentWidget = ({ canRemove = false, collapsed = false, display = false, 
 								);
 							})}
 						</div>
+					</div>
 					</div>
 				)}
 				</>
