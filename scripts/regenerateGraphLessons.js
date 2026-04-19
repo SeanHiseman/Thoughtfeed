@@ -24,7 +24,7 @@ import OpenAI from 'openai';
 import { Op } from 'sequelize';
 import sequelize from '../databaseSetup.js';
 import {
-    Concepts, FeedChannels, FeedWidgets, Feeds, KnowledgeGraphs, KnowledgeNodes,
+    Concepts, CourseProgress, FeedChannels, FeedWidgets, Feeds, KnowledgeGraphs, KnowledgeNodes,
     LearningInsights, LessonConcepts, LessonConversations, LessonScores, LessonSections,
     Posts, Reposts, SavedPosts, UserLessonHistory, UserNodeProgress,
     ViewedPosts, WidgetBank, WidgetResults, XPEvents
@@ -32,6 +32,7 @@ import {
 import { generateAndStoreNodeConcepts } from '../functions/lessons/concepts.js';
 import { generateLessonFromNode } from '../functions/lessons/lessonGenerator.js';
 import { callGrok } from '../functions/lessons/api.js';
+import DeleteMedia, { deleteLessonAudio } from '../functions/media_handling/deleteMedia.js';
 
 dotenv.config();
 
@@ -59,6 +60,13 @@ if (!fromDate || !toDate || isNaN(fromDate) || isNaN(toDate)) {
 
 // ── Delete all data associated with an old lesson post ────────────────────────
 async function deleteOldLesson(postId) {
+    // Fetch post before deletion so media can be removed from disk/S3
+    const post = await Posts.findByPk(postId, { attributes: ['feed_id', 'channel_id', 'poster_id', 'content', 'lesson_content'], raw: true });
+
+    // Delete HTML file + embedded img/video, then audio files stored in lesson_content
+    if (post?.content) await DeleteMedia(post.content);
+    if (post?.lesson_content) await deleteLessonAudio(post.lesson_content);
+
     // Delete widget assignments sourced from this post (with their results)
     const bankEntries = await WidgetBank.findAll({
         where: { source_post_id: postId },
@@ -88,24 +96,27 @@ async function deleteOldLesson(postId) {
     }
 
     await Promise.all([
+        CourseProgress.destroy({ where: { post_id: postId } }),
         LessonConcepts.destroy({ where: { post_id: postId } }),
-        LessonSections.destroy({ where: { post_id: postId } }),
         LessonConversations.destroy({ where: { post_id: postId } }),
         LessonScores.destroy({ where: { post_id: postId } }),
-        UserLessonHistory.destroy({ where: { post_id: postId } }),
+        LessonSections.destroy({ where: { post_id: postId } }),
         LearningInsights.destroy({ where: { post_id: postId } }),
-        XPEvents.destroy({ where: { post_id: postId } }),
-        SavedPosts.destroy({ where: { post_id: postId } }),
-        ViewedPosts.destroy({ where: { post_id: postId } }),
         Reposts.destroy({ where: { post_id: postId } }),
+        SavedPosts.destroy({ where: { post_id: postId } }),
+        UserLessonHistory.destroy({ where: { post_id: postId } }),
+        ViewedPosts.destroy({ where: { post_id: postId } }),
+        XPEvents.destroy({ where: { post_id: postId } }),
     ]);
 
-    // Decrement post counts on feed and channel before deleting
-    const post = await Posts.findByPk(postId, { attributes: ['feed_id', 'channel_id'], raw: true });
     if (post) {
         await Promise.all([
             Feeds.decrement('post_count', { by: 1, where: { feed_id: post.feed_id } }),
             FeedChannels.decrement('post_count', { by: 1, where: { channel_id: post.channel_id } }),
+            // Decrement poster's personal feed if different from subject feed (matches /remove_post behaviour)
+            post.poster_id && post.poster_id !== post.feed_id
+                ? Feeds.decrement('post_count', { by: 1, where: { feed_id: post.poster_id } })
+                : null,
         ]);
     }
 

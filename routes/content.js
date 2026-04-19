@@ -4,7 +4,7 @@ import authenticateCheck from '../functions/checks/authenticateCheck.js';
 import cheerio from 'cheerio';
 import { ContentAnalyser } from '../functions/contentAnalyser.js';
 import { DeleteFromS3, UploadToS3 } from '../functions/media_handling/s3Handling.js';
-import DeleteMedia from '../functions/media_handling/deleteMedia.js';
+import DeleteMedia, { deleteLessonAudio } from '../functions/media_handling/deleteMedia.js';
 import dotenv from 'dotenv';
 import { fileURLToPath } from 'url';
 import fs from 'fs';
@@ -831,6 +831,7 @@ router.delete('/remove_post', standardLimiter, authenticateCheck, async (req, re
 				return res.status(403).json({ success: false, message: 'Not authorized to remove this post' });
 			}
 			await DeleteMedia(foundPost.content);
+			await deleteLessonAudio(foundPost.lesson_content);
 			if (post.parent_id) {
 				const parentPost = await Posts.findByPk(post.parent_id);
 				if (parentPost) {
