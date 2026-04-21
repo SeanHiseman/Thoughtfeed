@@ -40,6 +40,12 @@ const EmailVerification = () => {
 
     const handleResend = async (event) => {
         event.preventDefault();
+        const { valid, error } = ValidateEmail(email);
+        if (!valid) {
+            setEmailError(error);
+            return;
+        }
+        setEmailError('');
         try {
             const response = await api.post('/resend-verification', { email });
             setStatus('info');
@@ -59,7 +65,7 @@ const EmailVerification = () => {
 
     return (
         <div className="auth-page-container">
-            <div className="auth-card">
+            <div className="auth-card auth-card--wide">
                 <p className="auth-card-title">Email Verification</p>
                 <p className="auth-card-subtitle">Check your email, including spam, for a verification link</p>
 
@@ -84,26 +90,19 @@ const EmailVerification = () => {
                 {showTempMessage && <p className="auth-card-message">{message}</p>}
 
                 <form onSubmit={handleResend}>
-                    <p className="error-message">{emailError}</p>
+                    <p className="small-text" style={{ marginBottom: 8 }}>Enter your email address to resend the verification link</p>
+                    {emailError && <p className="error-message">{emailError}</p>}
                     <input
                         className="authentication-input-box"
                         name="email"
                         placeholder="Your email"
-                        required
                         value={email}
                         onChange={e => {
                             setEmail(e.target.value);
-                            const { valid, error } = ValidateEmail(e.target.value);
-                            setEmailError(valid ? '' : error);
-                        }}
-                        onBlur={e => {
-                            if (e.target.value) {
-                                const { valid, error } = ValidateEmail(e.target.value);
-                                setEmailError(valid ? '' : error);
-                            }
+                            if (emailError) setEmailError('');
                         }}
                     />
-                    <button className="submit" type="submit" disabled={!email || emailError}>Resend Verification Email</button>
+                    <button className="submit" type="submit" disabled={!email}>Resend Verification Email</button>
                 </form>
                 <Link to="/login"><p className="small-text underline auth-card-footer-link">Back to Login</p></Link>
             </div>

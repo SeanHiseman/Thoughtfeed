@@ -31,8 +31,7 @@ const AuthCard = ({ initialTab = 'login' }) => {
     const location = useLocation();
     const navigate = useNavigate();
 
-    const emailValidation = ValidateEmail(email);
-    const joinDisabled = authLoading || !confirmPassword || !email || !username || !joinPassword || !emailValidation.valid || joinPassword !== confirmPassword || Boolean(authError);
+    const joinDisabled = authLoading || !confirmPassword || !email || !username || !joinPassword || joinPassword !== confirmPassword || Boolean(authError);
     const loginDisabled = authLoading || !loginPassword || !usernameOrEmail;
 
     // Store redirect path for post-login navigation

@@ -3,11 +3,19 @@ import nodemailer from 'nodemailer';
  
 const transporter = nodemailer.createTransport({
     host: "smtp-relay.brevo.com",
-    port: 465,
-    secure: true,
+    port: 587,
+    secure: false,
     auth: {
-        user: process.env.BREVO_SMTP_USER, 
-        pass: process.env.BREVO_SMTP_KEY   
+        user: process.env.BREVO_SMTP_USER,
+        pass: process.env.BREVO_SMTP_KEY
+    }
+});
+
+transporter.verify((error, success) => {
+    if (error) {
+        console.error(new Date().toISOString(), '[emailService] SMTP connection failed:', error);
+    } else {
+        console.log(new Date().toISOString(), '[emailService] SMTP connection verified, ready to send');
     }
 });
 
@@ -20,6 +28,7 @@ export const generateVerificationToken = (userId, email) => {
 };
 
 export const sendVerificationEmail = async (email, username, verificationToken) => {
+    console.log(new Date().toISOString(), '[emailService] Sending verification email to:', email, '| SMTP user set:', !!process.env.BREVO_SMTP_USER, '| SMTP key set:', !!process.env.BREVO_SMTP_KEY, '| FRONTEND_URL:', process.env.FRONTEND_URL);
     const verificationUrl = `${process.env.FRONTEND_URL}/verify-email?token=${verificationToken}`;
     const mailOptions = {
         from: '"Thoughtfeed" <no-reply@thoughtfeed.org>',
@@ -56,7 +65,14 @@ export const sendVerificationEmail = async (email, username, verificationToken) 
         If you didn't create an account on Thoughtfeed, you can safely ignore this email.
         `
     };
-    return transporter.sendMail(mailOptions);
+    try {
+        const info = await transporter.sendMail(mailOptions);
+        console.log(new Date().toISOString(), '[emailService] Verification email sent. MessageId:', info.messageId, '| Response:', info.response);
+        return info;
+    } catch (error) {
+        console.error(new Date().toISOString(), '[emailService] Failed to send verification email to:', email, '| Error:', error.message, '| Code:', error.code, '| Response:', error.response);
+        throw error;
+    }
 };
 
 export const sendPasswordResetEmail = async (email, username, resetToken) => {

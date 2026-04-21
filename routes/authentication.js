@@ -480,8 +480,9 @@ router.post('/join', loginLimiter, async (req, res) => {
         }, { transaction });
         try {
             await sendVerificationEmail(email, username, verificationToken);
-        } catch (emailError) {      
-            if (transaction) await transaction.rollback();    
+        } catch (emailError) {
+            console.error(new Date().toISOString(), '/join sendVerificationEmail error:', emailError);
+            if (transaction) await transaction.rollback();
             return res.status(500).json({ success: false, message: 'Email send error' });
         }
         await transaction.commit();

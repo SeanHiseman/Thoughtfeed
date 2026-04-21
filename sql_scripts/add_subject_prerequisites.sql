@@ -1,7 +1,7 @@
 CREATE TABLE IF NOT EXISTS subject_prerequisites (
-    prereq_id VARCHAR(36) NOT NULL,
-    subject_id VARCHAR(36) NOT NULL,
-    prerequisite_id VARCHAR(36) NOT NULL,
+    prereq_id VARCHAR(36) NOT NULL COLLATE utf8mb4_unicode_ci,
+    subject_id VARCHAR(36) NOT NULL COLLATE utf8mb4_unicode_ci,
+    prerequisite_id VARCHAR(36) NOT NULL COLLATE utf8mb4_unicode_ci,
     created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
     PRIMARY KEY (prereq_id),
     UNIQUE KEY idx_sp_unique (subject_id, prerequisite_id),

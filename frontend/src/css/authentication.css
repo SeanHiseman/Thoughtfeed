@@ -157,7 +157,7 @@
     text-align: center;
 }
 .auth-card--wide {
-    max-width: 520px;
+    max-width: 600px;
 }
 .auth-card-message {
     color: rgba(255, 255, 255, 0.7);

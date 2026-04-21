@@ -20,14 +20,10 @@ const Account = () => {
 
     const changeEmail = async (event) => {
         event.preventDefault();
+        if (email === user?.email) { setEmailMessage('Must use a different email to the current'); return; }
+        if (email !== confirmEmail) { setEmailMessage('Emails do not match'); return; }
         const { valid, error } = ValidateEmail(email);
-        if (!valid) {
-            setEmailMessage(error);
-            return;
-        }
-        if (email !== confirmEmail || email === user?.email || emailMessage) {
-            return;
-        }
+        if (!valid) { setEmailMessage(error); return; }
         try {
             const response = await api.post('/change_email', { email, userId: user?.user_id });
             if (response.data?.success) {
@@ -141,40 +137,28 @@ const Account = () => {
                 <p className="medium-text faded-text">Current email: {user?.email}</p>
                 <p className="error-message">{emailMessage}</p>
                 <form method="post" onSubmit={changeEmail} style={{ width: "60%" }}>
-                    <input 
-                        type="email" 
-                        className="authentication-input-box" 
-                        name="email" 
-                        placeholder="New email" 
-                        required 
-                        value={email} 
+                    <input
+                        type="email"
+                        className="authentication-input-box"
+                        name="email"
+                        placeholder="New email"
+                        required
+                        value={email}
                         onChange={(e) => {
-                            const input = e.target.value;
-                            setEmail(input);
-                            if (input === user?.email) {
-                                setEmailMessage("Must use a different email to the current");
-                            } else if (confirmEmail && input !== confirmEmail) {
-                                setEmailMessage("Emails do not match");
-                            } else {
-                                setEmailMessage("");
-                            }
+                            setEmail(e.target.value);
+                            if (emailMessage) setEmailMessage('');
                         }}
                     />
-                    <input 
-                        type="email" 
-                        className="authentication-input-box" 
-                        name="confirm-email" 
-                        placeholder="Re-enter email" 
-                        required 
-                        value={confirmEmail} 
+                    <input
+                        type="email"
+                        className="authentication-input-box"
+                        name="confirm-email"
+                        placeholder="Re-enter email"
+                        required
+                        value={confirmEmail}
                         onChange={(e) => {
-                            const input = e.target.value;
-                            setConfirmEmail(input);
-                            if (email && input !== email) {
-                                setEmailMessage("Emails do not match");
-                            } else if (email && input === email && email !== user?.email) {
-                                setEmailMessage("");
-                            }
+                            setConfirmEmail(e.target.value);
+                            if (emailMessage) setEmailMessage('');
                         }}
                     />
                     <input 
