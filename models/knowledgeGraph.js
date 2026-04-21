@@ -85,4 +85,19 @@ const UserLessonHistory = sequelize.define('user_lesson_history', {
     ]
 });
 
-export { KnowledgeGraphs, KnowledgeNodes, UserNodeProgress, UserLessonHistory };
+const SubjectPrerequisites = sequelize.define('subject_prerequisites', {
+    prereq_id: { type: STRING(36), primaryKey: true },
+    subject_id: { type: STRING(36), allowNull: false },
+    prerequisite_id: { type: STRING(36), allowNull: false },
+    created_at: { type: DataTypes.DATE(3), defaultValue: sequelize.literal('CURRENT_TIMESTAMP(3)') }
+}, {
+    tableName: 'subject_prerequisites',
+    timestamps: false,
+    indexes: [
+        { unique: true, name: 'idx_sp_unique', fields: ['subject_id', 'prerequisite_id'] },
+        { name: 'idx_sp_subject', fields: ['subject_id'] },
+        { name: 'idx_sp_prereq', fields: ['prerequisite_id'] }
+    ]
+});
+
+export { KnowledgeGraphs, KnowledgeNodes, SubjectPrerequisites, UserNodeProgress, UserLessonHistory };

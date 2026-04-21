@@ -1,7 +1,7 @@
 import { CourseProgress, Posts, PostDrafts, PostVotes, Prompts, Reposts, ViewedPosts } from "./content.js";
 import { Concepts, LessonConcepts, LessonSections, UserConceptMastery, LessonScores } from "./conceptMastery.js";
 import { DeepFeeds, DeepFeedContent, Feeds, FeedChannels, FeedChannelMessages, FeedChannelViews, Followers, FollowRequests, SavedPosts, SavedPostChannels } from "./feeds.js";
-import { KnowledgeGraphs, KnowledgeNodes, UserNodeProgress, UserLessonHistory } from "./knowledgeGraph.js";
+import { KnowledgeGraphs, KnowledgeNodes, SubjectPrerequisites, UserNodeProgress, UserLessonHistory } from "./knowledgeGraph.js";
 import { Chats, ConnectRequests, Connections, FeedChats, Messages } from "./messages.js";
 import { Feedback, Users } from "./users.js";
 import { FeedWidgets, WidgetBank, WidgetResults } from "./feedWidgets.js";
@@ -190,6 +190,12 @@ XPEvents.belongsTo(Users, { foreignKey: 'user_id' });
 XPEvents.belongsTo(Feeds, { foreignKey: 'feed_id', as: 'subject' });
 XPEvents.belongsTo(Posts, { foreignKey: 'post_id', as: 'post' });
 
+// Subject prerequisite associations
+Feeds.hasMany(SubjectPrerequisites, { foreignKey: 'subject_id', as: 'prerequisites', onDelete: 'CASCADE' });
+Feeds.hasMany(SubjectPrerequisites, { foreignKey: 'prerequisite_id', as: 'isPrerequisiteFor', onDelete: 'CASCADE' });
+SubjectPrerequisites.belongsTo(Feeds, { foreignKey: 'subject_id', as: 'subject' });
+SubjectPrerequisites.belongsTo(Feeds, { foreignKey: 'prerequisite_id', as: 'prerequisiteSubject' });
+
 Users.hasMany(UserSubjectXP, { foreignKey: 'user_id', as: 'subjectXP', onDelete: 'CASCADE' });
 UserSubjectXP.belongsTo(Users, { foreignKey: 'user_id' });
 UserSubjectXP.belongsTo(Feeds, { foreignKey: 'feed_id', as: 'subject' });
@@ -228,6 +234,7 @@ export {
     Reposts,
     SavedPosts,
     SavedPostChannels,
+    SubjectPrerequisites,
     UserConceptMastery,
     UserLessonHistory,
     UserNodeProgress,

@@ -28,7 +28,8 @@
       "WebFetch(domain:x.ai)",
       "WebFetch(domain:pricepertoken.com)",
       "WebFetch(domain:api.x.ai)",
-      "WebFetch(domain:ai.google.dev)"
+      "WebFetch(domain:ai.google.dev)",
+      "Bash(xargs basename *)"
     ]
   }
 }

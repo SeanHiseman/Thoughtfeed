@@ -1,4 +1,150 @@
 @import url('variables.css');
+
+/* ── Subject Pathway ─────────────────────────────────────── */
+.subject-pathway-admin {
+    display: flex;
+    flex-direction: column;
+    gap: var(--small-margin);
+    margin-top: var(--small-margin);
+}
+
+.subject-pathway-arrow {
+    align-items: center;
+    color: var(--light);
+    display: flex;
+    font-size: var(--tiny-text);
+    justify-content: center;
+    padding: 2px 0;
+}
+
+.subject-pathway-bar-bg {
+    background: var(--medium);
+    border-radius: 2px;
+    height: 3px;
+    overflow: hidden;
+    width: 100%;
+}
+
+.subject-pathway-bar-fill {
+    background: var(--color-accent-green);
+    border-radius: 2px;
+    height: 100%;
+}
+
+.subject-pathway-card {
+    align-items: center;
+    border-radius: 6px;
+    display: flex;
+    gap: var(--small-margin);
+    justify-content: space-between;
+    padding: var(--small-margin);
+}
+
+.subject-pathway-card:hover {
+    background: var(--medium);
+}
+
+.subject-pathway-group {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.subject-pathway-info {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.subject-pathway-info .small-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.subject-pathway-label {
+    margin-bottom: 2px;
+    padding-left: var(--small-margin);
+}
+
+.subject-pathway-link {
+    align-items: center;
+    display: flex;
+    flex: 1;
+    gap: var(--small-margin);
+    min-width: 0;
+    text-decoration: none;
+}
+
+.subject-pathway-photo {
+    border-radius: 50%;
+    flex-shrink: 0;
+    height: 28px;
+    object-fit: cover;
+    width: 28px;
+}
+
+.subject-pathway-result {
+    align-items: center;
+    background: none;
+    border: none;
+    border-radius: 6px;
+    cursor: pointer;
+    display: flex;
+    gap: var(--small-margin);
+    padding: var(--small-margin);
+    text-align: left;
+    width: 100%;
+}
+
+.subject-pathway-result:hover {
+    background: var(--medium);
+}
+
+.subject-pathway-result img {
+    border-radius: 50%;
+    flex-shrink: 0;
+    height: 24px;
+    object-fit: cover;
+    width: 24px;
+}
+
+.subject-pathway-results {
+    background: var(--dark);
+    border: 1px solid var(--medium);
+    border-radius: 6px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    max-height: 200px;
+    overflow-y: auto;
+    padding: var(--small-margin);
+}
+
+.subject-pathway-search {
+    display: flex;
+    flex-direction: column;
+    gap: var(--small-margin);
+}
+
+.subject-pathway-search-row {
+    align-items: center;
+    display: flex;
+    gap: var(--small-margin);
+}
+
+.subject-pathway-section {
+    border-top: 1px solid var(--medium);
+    display: flex;
+    flex-direction: column;
+    gap: var(--small-margin);
+    padding-top: var(--medium-margin);
+}
+
+/* ───────────────────────────────────────────────────────── */
+
 .button.delete {
     color: red;
 }
