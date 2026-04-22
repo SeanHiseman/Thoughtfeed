@@ -3,18 +3,66 @@ import { AuthContext } from '../components/authContext';
 import '../css/feed.css';
 import ConfirmModal from '../components/modals/confirmModal';
 import ContentWidget from '../components/content/contentWidget';
-import { FaArrowDown, FaArrowUp, FaEdit, FaGlobe, FaLock, FaMinus, FaPlus, FaRegWindowClose, FaSave, FaTrash, FaUsers } from 'react-icons/fa';
+import WidgetCard from '../components/widgets/widgetCard';
+import { closestCenter, DndContext, PointerSensor, useSensor, useSensors } from '@dnd-kit/core';
+import { arrayMove, SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
+import { FaEdit, FaGlobe, FaGripVertical, FaLock, FaMinus, FaRegWindowClose, FaSave, FaTrash, FaUsers } from 'react-icons/fa';
 import FeedItem from '../components/channels/feedItem';
 import { FormatNumber } from '../functions/formatNumber';
 import { Link } from 'react-router-dom';
 import RepostIndicator from '../components/content/repostIndicator';
 import SwipeableAside from '../components/swipeableAside';
 import { useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useOutletContext, useParams } from 'react-router-dom';
 import { ValidateTextInput } from '../functions/validateTextInput';
 
 const FETCH_LIMIT = 50;
+
+const SortableSubjectCard = ({ item, idx, isOwner, onRemove }) => {
+    const { attributes, listeners, setNodeRef, transform, isDragging } = useSortable({ id: item.content_id });
+    const style = {
+        opacity: isDragging ? 0.5 : 1,
+        transform: transform ? `translate3d(${transform.x}px, ${transform.y}px, 0)` : undefined,
+    };
+    const feed = item?.feed;
+    if (!feed) return null;
+    const pct = item.completion_pct;
+    return (
+        <div ref={setNodeRef} style={style} className="subject-path-card">
+            {isOwner && (
+                <div className="subject-path-drag-handle" {...attributes} {...listeners}>
+                    <FaGripVertical />
+                </div>
+            )}
+            <div className="subject-path-index">{idx + 1}</div>
+            <Link className="subject-path-link" to={`/s/${feed.feed_name}/Main`}>
+                <img
+                    alt={feed.feed_name}
+                    className="small-feed-photo"
+                    onError={(e) => { e.currentTarget.src = '/media/site_images/blank-profile.png'; }}
+                    src={feed.feed_photo}
+                />
+                <div className="subject-path-info">
+                    <p className="small-text bold">{feed.feed_name}</p>
+                    {pct !== null && pct !== undefined && (
+                        <>
+                            <div className="subject-path-bar-bg">
+                                <div className="subject-path-bar-fill" style={{ width: `${pct}%` }} />
+                            </div>
+                            <p className="tiny-text faded-text">{pct}% complete</p>
+                        </>
+                    )}
+                </div>
+            </Link>
+            {isOwner && (
+                <button className="small-icon" onClick={() => onRemove(feed.feed_id)} title="Remove">
+                    <FaMinus />
+                </button>
+            )}
+        </div>
+    );
+};
 
 const DeepFeed = () => {
     const [contents, setContents] = useState([]);
@@ -31,11 +79,12 @@ const DeepFeed = () => {
     const [isFollowing, setIsFollowing] = useState(false);
     const [isNewNameValid, setIsNewNameValid] = useState(false);
     const [newName, setNewName] = useState('');
+    const [items, setItems] = useState([]);
     const [refreshTrigger, setRefreshTrigger] = useState(0);
     const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+    const endSentinelRef = useRef(null);
+    const parentMapRef = useRef(new Map());
     const scrollRef = useRef(null);
-    const lastFetchTimeRef = useRef(0);
-    const filterChangeTimeRef = useRef(0);
     const navigate = useNavigate();
     const queryClient = useQueryClient();
     const { rightClasses, updateFeeds, closeDrawers, mobileOpen } = useOutletContext();
@@ -161,13 +210,14 @@ const DeepFeed = () => {
         }
     };
 
-    const moveContent = async (contentId, direction) => {
-        const idx = contents.findIndex(c => c.content_id === contentId);
-        if (idx === -1) return;
-        const swapIdx = direction === 'up' ? idx - 1 : idx + 1;
-        if (swapIdx < 0 || swapIdx >= contents.length) return;
-        const reordered = [...contents];
-        [reordered[idx], reordered[swapIdx]] = [reordered[swapIdx], reordered[idx]];
+    const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
+
+    const handleDragEnd = async ({ active, over }) => {
+        if (!over || active.id === over.id) return;
+        const oldIndex = contents.findIndex(c => c.content_id === active.id);
+        const newIndex = contents.findIndex(c => c.content_id === over.id);
+        if (oldIndex === -1 || newIndex === -1) return;
+        const reordered = arrayMove(contents, oldIndex, newIndex);
         setContents(reordered);
         try {
             await api.post('/deep_feed_content/reorder', {
@@ -176,7 +226,7 @@ const DeepFeed = () => {
             });
             localStorage.setItem(`deepFeedContents_${deep_feed_id}`, JSON.stringify(reordered));
         } catch {
-            setContents(contents); // revert on failure
+            setContents(contents);
         }
     };
 
@@ -188,7 +238,7 @@ const DeepFeed = () => {
                 const fetched = data?.contents || [];
                 setContents(fetched);
                 localStorage.setItem(`deepFeedContents_${deep_feed_id}`, JSON.stringify(fetched));
-                if (!isSubjectPath) queryClient.invalidateQueries(['deepFeedPosts', deep_feed_id]);
+                queryClient.invalidateQueries(['deepFeedPosts', deep_feed_id]);
             } catch (error) {
                 const cached = localStorage.getItem(`deepFeedContents_${deep_feed_id}`);
                 if (cached) setContents(JSON.parse(cached));
@@ -198,8 +248,21 @@ const DeepFeed = () => {
         return () => window.removeEventListener('deepFeedUpdated', handleUpdate);
     }, [deep_feed_id, isSubjectPath, queryClient]);
 
-    // ── Post aggregator (users type) ──────────────────────────
-    const getPosts = async ({ pageParam = 0 }) => {
+    // ── Subject path post fetching (mirrors lessonsFeed) ─────
+    const fetchOffsetRef = useRef(0);
+    const [noMoreQueue, setNoMoreQueue] = useState(false);
+    const [fetchingMore, setFetchingMore] = useState(false);
+    const fetchMoreTriggeredRef = useRef(false);
+
+    const fetchLessons = async () => {
+        const response = await api.get('/knowledge/lessons_queue', { params: { deepFeedId: deep_feed_id } });
+        const serverItems = Array.isArray(response.data?.feed_items) ? response.data.feed_items : [];
+        fetchOffsetRef.current = serverItems.filter(i => i.feed_item_type === 'lesson').length;
+        if (!response.data?.has_more) setNoMoreQueue(true);
+        return serverItems;
+    };
+
+    const fetchUserFeedPosts = async ({ pageParam = 0 }) => {
         try {
             let normalisedId = deep_feed_id;
             if (!deep_feed_id.startsWith('deep_')) normalisedId = `deep_${deep_feed_id}`;
@@ -215,20 +278,25 @@ const DeepFeed = () => {
                 setDeepFeed(response.data.deepFeed);
                 document.title = response.data.deepFeed.name;
             }
-            const posts = Array.isArray(response.data?.posts) ? response.data.posts : [];
-            if (pageParam === 0 && response.data?.message) setErrorMessage(response.data.message);
-            return posts;
-        } catch (error) {
-            setErrorMessage(error.response?.data?.message || 'Error fetching posts');
-            setTimeout(() => setErrorMessage(''), 5000);
+            return Array.isArray(response.data?.posts) ? response.data.posts : [];
+        } catch {
             return [];
         }
     };
 
-    const { data, fetchNextPage, hasNextPage, isFetchingNextPage, isLoading } = useInfiniteQuery({
+    const { data: lessonData, isLoading: lessonsLoading } = useQuery({
+        queryKey: ['deepFeedLessons', deep_feed_id],
+        queryFn: fetchLessons,
+        enabled: isSubjectPath && !!deep_feed_id,
+        refetchOnWindowFocus: false,
+        refetchOnReconnect: false,
+        staleTime: 0,
+    });
+
+    const { data: postData, fetchNextPage, hasNextPage, isFetchingNextPage, isLoading: postsLoading } = useInfiniteQuery({
         queryKey: ['deepFeedPosts', deep_feed_id],
-        queryFn: getPosts,
-        enabled: !isSubjectPath,
+        queryFn: fetchUserFeedPosts,
+        enabled: !isSubjectPath && !!deep_feed_id,
         getNextPageParam: (lastPage, allPages) => {
             if (!Array.isArray(lastPage) || lastPage.length === 0) return undefined;
             return allPages.length * FETCH_LIMIT;
@@ -237,30 +305,97 @@ const DeepFeed = () => {
         refetchOnReconnect: false,
     });
 
-    const handleScroll = useCallback(() => {
-        const element = scrollRef.current;
-        if (!element || isFetchingNextPage || !hasNextPage) return;
-        const now = Date.now();
-        if (now - lastFetchTimeRef.current < 500) return;
-        if (now - filterChangeTimeRef.current < 1000) return;
-        const distanceRemaining = element.scrollHeight - element.scrollTop - element.clientHeight;
-        if (distanceRemaining <= window.innerHeight * 1.5) {
-            lastFetchTimeRef.current = now;
-            fetchNextPage();
-        }
-    }, [fetchNextPage, isFetchingNextPage, hasNextPage]);
+    const isLoading = isSubjectPath ? lessonsLoading : postsLoading;
+
+    // Sync items — from lesson queue or post pages
+    useEffect(() => {
+        if (isSubjectPath && lessonData) setItems(lessonData);
+    }, [isSubjectPath, lessonData]);
 
     useEffect(() => {
-        const element = scrollRef.current;
-        if (!element) return;
-        element.addEventListener('scroll', handleScroll);
-        return () => element.removeEventListener('scroll', handleScroll);
-    }, [handleScroll]);
+        if (!isSubjectPath && postData) setItems(postData.pages.flat());
+    }, [isSubjectPath, postData]);
+
+    // Fetch more from lesson queue when end sentinel is reached
+    const fetchMoreFromQueue = useCallback(async () => {
+        if (fetchingMore || noMoreQueue || fetchMoreTriggeredRef.current) return;
+        fetchMoreTriggeredRef.current = true;
+        setFetchingMore(true);
+        try {
+            const res = await api.get('/knowledge/lessons_queue', {
+                params: { deepFeedId: deep_feed_id, offset: fetchOffsetRef.current }
+            });
+            const newItems = Array.isArray(res.data?.feed_items) ? res.data.feed_items : [];
+            const newLessons = newItems.filter(i => i.feed_item_type === 'lesson');
+            if (newLessons.length > 0) {
+                fetchOffsetRef.current += newLessons.length;
+                setItems(prev => [...prev, ...newItems]);
+            }
+            if (!res.data?.has_more || newLessons.length === 0) setNoMoreQueue(true);
+        } catch {}
+        finally {
+            setFetchingMore(false);
+            fetchMoreTriggeredRef.current = false;
+        }
+    }, [deep_feed_id, fetchingMore, noMoreQueue]);
+
+    const handleEndReached = useCallback(() => {
+        if (isSubjectPath) {
+            if (!noMoreQueue) fetchMoreFromQueue();
+        } else {
+            if (hasNextPage && !isFetchingNextPage) fetchNextPage();
+        }
+    }, [isSubjectPath, noMoreQueue, fetchMoreFromQueue, hasNextPage, isFetchingNextPage, fetchNextPage]);
+
+    // IntersectionObserver on end sentinel
+    useEffect(() => {
+        if (!endSentinelRef.current) return;
+        const margin = Math.max(window.innerHeight, 800);
+        const observer = new IntersectionObserver(
+            ([entry]) => { if (entry.isIntersecting) handleEndReached(); },
+            { rootMargin: `0px 0px ${margin}px 0px`, threshold: 0 }
+        );
+        observer.observe(endSentinelRef.current);
+        return () => observer.disconnect();
+    }, [handleEndReached, items.length]);
+
+    const handleNextLesson = useCallback(async (lesson, currentPostId) => {
+        if (!lesson?.post_id) return;
+        if (items.some(i => String(i.post_id) === String(lesson.post_id))) return;
+        const postRes = await api.get(`/knowledge/lesson_post/${lesson.post_id}`).catch(() => null);
+        const feedItem = postRes?.data?.post
+            ? { ...postRes.data.post, feed_item_type: 'lesson' }
+            : { feed_item_type: 'lesson', is_lesson: true, post_id: lesson.post_id, title: lesson.title || '' };
+        parentMapRef.current.set(lesson.post_id, currentPostId);
+        setItems(prev => {
+            const idx = prev.findIndex(i => i.post_id === currentPostId);
+            const updated = [...prev];
+            updated.splice(idx === -1 ? prev.length : idx + 1, 0, feedItem);
+            return updated;
+        });
+    }, [items]);
+
+    const handlePrevLesson = useCallback(async (lesson, currentPostId) => {
+        if (!lesson?.post_id) return;
+        if (items.some(i => String(i.post_id) === String(lesson.post_id))) return;
+        const postRes = await api.get(`/knowledge/lesson_post/${lesson.post_id}`).catch(() => null);
+        const feedItem = postRes?.data?.post
+            ? { ...postRes.data.post, feed_item_type: 'lesson' }
+            : { feed_item_type: 'lesson', is_lesson: true, post_id: lesson.post_id, title: lesson.title || '' };
+        parentMapRef.current.set(currentPostId, lesson.post_id);
+        setItems(prev => {
+            const idx = prev.findIndex(i => i.post_id === currentPostId);
+            const updated = [...prev];
+            updated.splice(idx === -1 ? 0 : idx, 0, feedItem);
+            return updated;
+        });
+    }, [items]);
 
     useEffect(() => {
         if (refreshTrigger === 0) return;
-        queryClient.invalidateQueries(['deepFeedPosts', deep_feed_id]);
-    }, [refreshTrigger, queryClient, deep_feed_id]);
+        if (isSubjectPath) queryClient.invalidateQueries(['deepFeedLessons', deep_feed_id]);
+        else queryClient.invalidateQueries(['deepFeedPosts', deep_feed_id]);
+    }, [refreshTrigger, queryClient, deep_feed_id, isSubjectPath]);
 
     document.title = deepFeed?.name || 'Combined feed';
 
@@ -321,11 +456,11 @@ const DeepFeed = () => {
                     <p className="icon-text">{deepFeed?.is_public ? 'Unpublish' : 'Publish'}</p>
                 </button>
             )}
-            {deepFeed?.is_public && (
-                <p className="tiny-text faded-text">
-                    <FaUsers style={{ marginRight: 4, verticalAlign: 'middle' }} />
+            {!!deepFeed?.is_public && (
+                <div className="tiny-text faded-text" style={{ alignItems: 'center', display: 'flex', gap: 4 }}>
+                    <FaUsers />
                     {FormatNumber(deepFeed?.follower_count || 0)} {deepFeed?.follower_count === 1 ? 'follower' : 'followers'}
-                </p>
+                </div>
             )}
             {isOwner ? (
                 isEditingDescription ? (
@@ -351,25 +486,22 @@ const DeepFeed = () => {
                 description && <p className="small-text description">{description}</p>
             )}
             <div className="small-text faded-text">{errorMessage}</div>
-            {isOwner && contents.length > 0 && (
-                <ul className="feed-list">
-                    {contents.map((item, idx) => (
-                        <li key={item?.feed?.feed_id} style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                            <div style={{ display: 'flex', flexDirection: 'column' }}>
-                                <button className="small-icon" disabled={idx === 0} onClick={() => moveContent(item.content_id, 'up')} title="Move up">
-                                    <FaArrowUp />
-                                </button>
-                                <button className="small-icon" disabled={idx === contents.length - 1} onClick={() => moveContent(item.content_id, 'down')} title="Move down">
-                                    <FaArrowDown />
-                                </button>
-                            </div>
-                            <FeedItem id={item?.feed?.feed_id?.toString()} feed={item?.feed} isChat={false} parentDeepFeedId={deep_feed_id} />
-                            <button className="small-icon" onClick={() => removeFeed(item?.feed?.feed_id)} title="Remove">
-                                <FaMinus />
-                            </button>
-                        </li>
-                    ))}
-                </ul>
+            {contents.length > 0 && (
+                <DndContext collisionDetection={closestCenter} onDragEnd={isOwner ? handleDragEnd : undefined} sensors={sensors}>
+                    <SortableContext items={contents.map(c => c.content_id)} strategy={verticalListSortingStrategy}>
+                        <ul className="feed-list">
+                            {contents.map((item, idx) => (
+                                <SortableSubjectCard
+                                    key={item?.feed?.feed_id}
+                                    idx={idx}
+                                    isOwner={isOwner}
+                                    item={item}
+                                    onRemove={removeFeed}
+                                />
+                            ))}
+                        </ul>
+                    </SortableContext>
+                </DndContext>
             )}
         </div>
     );
@@ -394,71 +526,78 @@ const DeepFeed = () => {
         </div>
     );
 
+    const renderPostList = () => (
+        isLoading ? (
+            <p className="large-text faded-text">Loading posts...</p>
+        ) : items.length > 0 ? (
+            <>
+                <div className="flex flex-col w-99">
+                    {items.map((item) => {
+                        if (!item) return null;
+                        const isWidget = item.feed_item_type === 'widget';
+                        const isLesson = item.feed_item_type === 'lesson';
+                        const key = isWidget ? item.widget_id : item.post_id;
+                        return (
+                            <div key={key || Math.random()}>
+                                {isWidget ? (
+                                    <WidgetCard widget={item} />
+                                ) : (
+                                    <>
+                                        {item?.is_repost && (
+                                            <RepostIndicator
+                                                reposter={{ feed_id: item.reposted_by, feed_name: item.reposted_by_name || 'Unknown' }}
+                                                repostedAt={item.reposted_at}
+                                            />
+                                        )}
+                                        {item?.parentPost && <ContentWidget post={item.parentPost} showAsParent />}
+                                        <ContentWidget
+                                            post={item}
+                                            parent={item?.parentPost || null}
+                                            onNextLesson={isLesson ? (lesson) => handleNextLesson(lesson, item.post_id) : undefined}
+                                            onPrevLesson={isLesson ? (lesson) => handlePrevLesson(lesson, item.post_id) : undefined}
+                                            openNextIds={isLesson ? new Set([...parentMapRef.current.entries()].filter(([, v]) => String(v) === String(item.post_id)).map(([k]) => String(k))) : undefined}
+                                            openPrevIds={isLesson ? new Set([...parentMapRef.current.entries()].filter(([k]) => String(k) === String(item.post_id)).map(([, v]) => String(v))) : undefined}
+                                        />
+                                    </>
+                                )}
+                            </div>
+                        );
+                    })}
+                </div>
+                <div ref={endSentinelRef} style={{ padding: '24px 0', textAlign: 'center' }}>
+                    {(fetchingMore || isFetchingNextPage) && <p className="small-text faded-text">Loading more...</p>}
+                    {isSubjectPath && noMoreQueue && !fetchingMore && items.length > 0 && (
+                        <p className="small-text faded-text">All lessons shown</p>
+                    )}
+                    {!isSubjectPath && !hasNextPage && !isFetchingNextPage && items.length > 0 && (
+                        <p className="small-text faded-text">No more posts</p>
+                    )}
+                </div>
+            </>
+        ) : (
+            <p className="large-text faded-text">No posts yet</p>
+        )
+    );
+
     // ── Subject path main view ────────────────────────────────
     const renderSubjectPath = () => (
         <div className="standard-container">
-            <div className="channel-feed subject-path-feed">
-                <div className="subject-path-header">
-                    <div className="subject-path-title-row">
-                        <h1 className="large-text bold">{deepFeed?.name}</h1>
-                        {deepFeed?.is_public && !isOwner && isAuthenticated && (
+            <div ref={scrollRef} className="channel-feed">
+                {!!deepFeed?.is_public && !isOwner && isAuthenticated && (
+                    <div className="subject-path-header">
+                        {description && <p className="small-text faded-text">{description}</p>}
+                        <div style={{ alignItems: 'center', display: 'flex', gap: 'var(--medium-margin)', justifyContent: 'space-between' }}>
+                            <div className="tiny-text faded-text" style={{ alignItems: 'center', display: 'flex', gap: 4 }}>
+                                <FaUsers />
+                                {FormatNumber(deepFeed?.follower_count || 0)} {deepFeed?.follower_count === 1 ? 'follower' : 'followers'}
+                            </div>
                             <button className="main-button" onClick={isFollowing ? unfollowPath : followPath}>
                                 {isFollowing ? 'Unfollow' : 'Follow'}
                             </button>
-                        )}
-                    </div>
-                    {description && <p className="small-text faded-text">{description}</p>}
-                    {deepFeed?.is_public && (
-                        <p className="tiny-text faded-text">
-                            {FormatNumber(deepFeed?.follower_count || 0)} {deepFeed?.follower_count === 1 ? 'follower' : 'followers'}
-                        </p>
-                    )}
-                </div>
-                {contents.length === 0 ? (
-                    <p className="large-text faded-text">No subjects added yet</p>
-                ) : (
-                    <div className="subject-path-list">
-                        {contents.map((item, idx) => {
-                            const feed = item?.feed;
-                            if (!feed) return null;
-                            const pct = item.completion_pct;
-                            return (
-                                <div className="subject-path-card" key={feed.feed_id}>
-                                    <div className="subject-path-index">{idx + 1}</div>
-                                    <Link className="subject-path-link" to={`/s/${feed.feed_name}/Main`}>
-                                        <img
-                                            alt={feed.feed_name}
-                                            className="subject-path-photo"
-                                            onError={(e) => { e.currentTarget.src = '/media/site_images/blank-profile.png'; }}
-                                            src={feed.feed_photo}
-                                        />
-                                        <div className="subject-path-info">
-                                            <p className="small-text bold">{feed.feed_name}</p>
-                                            {pct !== null && pct !== undefined && (
-                                                <>
-                                                    <div className="subject-path-bar-bg">
-                                                        <div className="subject-path-bar-fill" style={{ width: `${pct}%` }} />
-                                                    </div>
-                                                    <p className="tiny-text faded-text">{pct}% complete</p>
-                                                </>
-                                            )}
-                                        </div>
-                                    </Link>
-                                    {isOwner && (
-                                        <div className="subject-path-order-btns">
-                                            <button className="small-icon" disabled={idx === 0} onClick={() => moveContent(item.content_id, 'up')} title="Move up">
-                                                <FaArrowUp />
-                                            </button>
-                                            <button className="small-icon" disabled={idx === contents.length - 1} onClick={() => moveContent(item.content_id, 'down')} title="Move down">
-                                                <FaArrowDown />
-                                            </button>
-                                        </div>
-                                    )}
-                                </div>
-                            );
-                        })}
+                        </div>
                     </div>
                 )}
+                {renderPostList()}
             </div>
             <SwipeableAside className={computedRightClasses} position="right" isOpen={mobileOpen === 'right'} onClose={closeDrawers}>
                 {renderSubjectSidebar()}
@@ -467,32 +606,10 @@ const DeepFeed = () => {
     );
 
     // ── User combined feed main view ──────────────────────────
-    const visiblePosts = data?.pages?.flat() ?? [];
-
     const renderUserFeed = () => (
         <div className="standard-container">
             <div ref={scrollRef} className="channel-feed">
-                {isLoading ? (
-                    <p className="large-text faded-text">Loading posts...</p>
-                ) : visiblePosts.length > 0 ? (
-                    <div className="flex flex-col w-99">
-                        {visiblePosts.map((post) => post ? (
-                            <div key={post?.post_id || Math.random()}>
-                                {post?.is_repost && (
-                                    <RepostIndicator
-                                        reposter={{ feed_id: post?.reposted_by, feed_name: post?.reposted_by_name || 'Unknown' }}
-                                        repostedAt={post?.reposted_at}
-                                    />
-                                )}
-                                {post?.parentPost && <ContentWidget post={post.parentPost} showAsParent />}
-                                <ContentWidget post={post} parent={post?.parentPost || null} />
-                            </div>
-                        ) : null)}
-                        {isFetchingNextPage && <p className="large-text faded-text">Loading more posts...</p>}
-                    </div>
-                ) : (
-                    <p className="large-text faded-text">No posts yet</p>
-                )}
+                {renderPostList()}
             </div>
             <SwipeableAside className={computedRightClasses} position="right" isOpen={mobileOpen === 'right'} onClose={closeDrawers}>
                 {renderUserSidebar()}

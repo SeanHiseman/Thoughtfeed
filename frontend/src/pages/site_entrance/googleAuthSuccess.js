@@ -31,6 +31,10 @@ const GoogleAuthSuccess = () => {
                     localStorage.setItem("blueskyFollows", JSON.stringify(response.data?.blueskyFollows || []));
                     localStorage.setItem("connectedAccounts", JSON.stringify(response.data?.connectedAccounts || []));
                     localStorage.setItem("deepFeeds", JSON.stringify(response.data?.deepFeeds || []));
+                    const deepFeedContentsMap = response.data?.deepFeedContentsMap || {};
+                    for (const [id, contents] of Object.entries(deepFeedContentsMap)) {
+                        localStorage.setItem(`deepFeedContents_${id}`, JSON.stringify(contents));
+                    }
                     localStorage.setItem("followedFeeds", JSON.stringify(response.data?.followedFeeds || []));
                     localStorage.setItem("recentUpvotes", JSON.stringify(response.data?.recentUpvotes || []));
                     localStorage.setItem("savedChannels", JSON.stringify(response.data?.savedChannels || []));

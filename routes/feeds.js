@@ -313,6 +313,32 @@ router.delete('/deep_feed/:deepFeedId/follow', standardLimiter, authenticateChec
 });
 
 // List public combined subject paths
+router.get('/my_deep_feeds', standardLimiter, authenticateCheck, async (req, res) => {
+    try {
+        const viewerId = req.session?.viewer_id;
+        if (!viewerId) return res.status(401).json({ success: false, message: 'Not authorised' });
+        const deepFeeds = await DeepFeeds.findAll({
+            where: { owner_id: viewerId },
+            order: [['name', 'ASC']],
+            raw: true
+        });
+        const contentsMap = {};
+        await Promise.all(deepFeeds.map(async (df) => {
+            const contents = await DeepFeedContent.findAll({
+                where: { deep_feed_id: df.deep_feed_id },
+                include: [{ model: Feeds, as: 'feed' }],
+                order: [['display_order', 'ASC']],
+                raw: false
+            });
+            contentsMap[df.deep_feed_id] = contents.map(c => (c.toJSON ? c.toJSON() : c));
+        }));
+        res.json({ success: true, deepFeeds, contentsMap });
+    } catch (error) {
+        console.error(new Date().toISOString(), 'GET /my_deep_feeds error:', error);
+        res.status(500).json({ success: false, message: 'Error fetching combined feeds' });
+    }
+});
+
 router.get('/combined_subjects', standardLimiter, async (req, res) => {
     try {
         const userId = req.session?.user_id;

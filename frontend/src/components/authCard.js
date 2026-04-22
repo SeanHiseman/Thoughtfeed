@@ -80,6 +80,10 @@ const AuthCard = ({ initialTab = 'login' }) => {
                 localStorage.setItem("connectionChats", JSON.stringify(response.data?.connectionChats || {}));
                 localStorage.setItem("connections", JSON.stringify(response.data?.connections || []));
                 localStorage.setItem("deepFeeds", JSON.stringify(response.data?.deepFeeds || []));
+                const deepFeedContentsMap = response.data?.deepFeedContentsMap || {};
+                for (const [id, contents] of Object.entries(deepFeedContentsMap)) {
+                    localStorage.setItem(`deepFeedContents_${id}`, JSON.stringify(contents));
+                }
                 localStorage.setItem("followedFeeds", JSON.stringify(response.data?.followedFeeds));
                 localStorage.setItem("recentUpvotes", JSON.stringify(response.data?.recentUpvotes));
                 localStorage.setItem("savedChannels", JSON.stringify(response.data?.savedChannels || []));

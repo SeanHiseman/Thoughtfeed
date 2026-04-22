@@ -566,7 +566,26 @@ const BaseLayout = () => {
                     a?.feed_name?.localeCompare(b?.feed_name)
                 ));
                 const storedDeepFeeds = JSON.parse(localStorage.getItem("deepFeeds")) || [];
-                setDeepFeeds(storedDeepFeeds);
+                // Sync from backend if stored deepFeeds are missing the feed_type field (stale pre-migration data)
+                const needsSync = storedDeepFeeds.length > 0 && storedDeepFeeds.some(df => df.feed_type === undefined);
+                if (needsSync) {
+                    try {
+                        const { data } = await api.get('/my_deep_feeds');
+                        if (data?.success) {
+                            localStorage.setItem("deepFeeds", JSON.stringify(data.deepFeeds || []));
+                            for (const [id, contents] of Object.entries(data.contentsMap || {})) {
+                                localStorage.setItem(`deepFeedContents_${id}`, JSON.stringify(contents));
+                            }
+                            setDeepFeeds(data.deepFeeds || []);
+                        } else {
+                            setDeepFeeds(storedDeepFeeds);
+                        }
+                    } catch {
+                        setDeepFeeds(storedDeepFeeds);
+                    }
+                } else {
+                    setDeepFeeds(storedDeepFeeds);
+                }
             }
             catch (error) {
                 setDeepFeeds([]);
@@ -723,7 +742,6 @@ const BaseLayout = () => {
                                 </nav>
                                 {deepFeeds?.some(df => df?.feed_type === 'subjects') && (
                                     <div className="deep-feeds-container">
-                                        <p className="channel-header-text">Subject Paths</p>
                                         {deepFeeds.filter(df => df?.feed_type === 'subjects').map(deepFeed => (
                                             <DeepFeedItem key={deepFeed?.deep_feed_id} deepFeed={deepFeed} onFeedAdded={registerFeedCallback} showHeader={true} />
                                         ))}

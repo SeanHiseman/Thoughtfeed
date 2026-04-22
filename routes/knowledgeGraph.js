@@ -2,7 +2,7 @@ import authenticateCheck from '../functions/checks/authenticateCheck.js';
 import { generateLessonFromNode } from '../functions/lessons/lessonGenerator.js';
 import { getSiteRole, isSiteMod } from '../functions/checks/permissionCheck.js';
 import { standardLimiter } from '../functions/checks/limiters.js';
-import { Concepts, Feeds, FeedChannels, FeedWidgets, Followers, KnowledgeGraphs, KnowledgeNodes, LessonScores, Posts, PostVotes, UserConceptMastery, UserLessonHistory, UserNodeProgress, Users, WidgetBank, WidgetResults, WidgetTemplates } from '../models/relationships.js';
+import { Concepts, DeepFeedContent, Feeds, FeedChannels, FeedWidgets, Followers, KnowledgeGraphs, KnowledgeNodes, LessonScores, Posts, PostVotes, UserConceptMastery, UserLessonHistory, UserNodeProgress, Users, WidgetBank, WidgetResults, WidgetTemplates } from '../models/relationships.js';
 import { callGrok, logTokenCost } from './lessons.js';
 import { validateQuizBankEntries } from './lessonChat.js';
 import { generateAndStoreNodeConcepts } from '../functions/lessons/concepts.js';
@@ -287,16 +287,27 @@ router.get('/knowledge/lessons_queue', authenticateCheck, async (req, res) => {
         const viewerId = req.session.viewer_id;
         if (!userId) return res.status(401).json({ success: false, error: 'Not authenticated' });
         const queueOffset = parseInt(req.query.offset, 10) || 0;
+        const { deepFeedId } = req.query;
         const QUEUE_LIMIT = 20;
-        // 1. Get followed subjects
-        const followedRows = await Followers.findAll({
-            where: { follower_id: viewerId },
-            attributes: ['feed_id'],
-            raw: true
-        });
-        const followedFeedIds = followedRows.map(r => r.feed_id);
+        // 1. Get subjects — either from a deep feed's contents or from the user's followed feeds
+        let subjectFeedIds;
+        if (deepFeedId) {
+            const contents = await DeepFeedContent.findAll({
+                where: { deep_feed_id: deepFeedId },
+                attributes: ['feed_id'],
+                raw: true
+            });
+            subjectFeedIds = contents.map(c => c.feed_id).filter(Boolean);
+        } else {
+            const followedRows = await Followers.findAll({
+                where: { follower_id: viewerId },
+                attributes: ['feed_id'],
+                raw: true
+            });
+            subjectFeedIds = followedRows.map(r => r.feed_id);
+        }
         const subjects = await Feeds.findAll({
-            where: { feed_id: { [Op.in]: followedFeedIds }, is_group: true },
+            where: { feed_id: { [Op.in]: subjectFeedIds }, is_group: true },
             attributes: ['feed_id', 'feed_name', 'feed_photo', 'category'],
             raw: true
         });
@@ -304,8 +315,7 @@ router.get('/knowledge/lessons_queue', authenticateCheck, async (req, res) => {
         const subjectMap = {};
         for (const s of subjects) subjectMap[s.feed_id] = s;
         // console.log(`[lessons_queue] ${subjects.length} followed subjects:`, subjects.map(s => `${s.feed_name} (category=${s.category || 'none'})`));
-        // 2. Get all graphs for followed subjects
-        const subjectFeedIds = subjects.map(s => s.feed_id);
+        // 2. Get all graphs for subjects
         const graphs = await KnowledgeGraphs.findAll({
             where: { feed_id: { [Op.in]: subjectFeedIds } },
             include: [{ model: KnowledgeNodes, as: 'nodes' }]

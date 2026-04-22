@@ -1,6 +1,6 @@
 import authenticateCheck from '../functions/checks/authenticateCheck.js';
 import { compare, hash } from 'bcrypt';
-import { Chats, Connections, ConnectRequests, DeepFeeds, Feeds, FeedChannels, FeedChannelViews, Followers, FeedChats, Messages, Posts, PostDrafts, PostVotes, SavedPostChannels, Users, ViewedPosts } from '../models/relationships.js'; 
+import { Chats, Connections, ConnectRequests, DeepFeedContent, DeepFeeds, Feeds, FeedChannels, FeedChannelViews, Followers, FeedChats, Messages, Posts, PostDrafts, PostVotes, SavedPostChannels, Users, ViewedPosts } from '../models/relationships.js';
 import crypto from 'crypto';
 import { decrypt } from '../functions/encryptionUtil.js';
 import DeleteMedia from '../functions/media_handling/deleteMedia.js';
@@ -178,6 +178,16 @@ router.get('/auth/google/callback', (req, res, next) => {
             where: { owner_id: feed.feed_id, parent_id: null },
             order: [['name', 'ASC']]
         });
+        const deepFeedContentsMap = {};
+        await Promise.all(deepFeeds.map(async (df) => {
+            const contents = await DeepFeedContent.findAll({
+                where: { deep_feed_id: df.deep_feed_id },
+                include: [{ model: Feeds, as: 'feed' }],
+                order: [['display_order', 'ASC']],
+                raw: false
+            });
+            deepFeedContentsMap[df.deep_feed_id] = contents.map(c => c.toJSON());
+        }));
         const recentUpvotes = await PostVotes.findAll({
             attributes: ['post_id'],
             where: {
@@ -250,6 +260,7 @@ router.get('/auth/google/callback', (req, res, next) => {
                 lesson_settings: user.lesson_settings || { difficulty: 'Intermediate', lessonLength: 'Medium', sectionLength: 'Medium', courseLength: 'Medium', includeQuiz: true, includeWritten: true }
             },
             deepFeeds,
+            deepFeedContentsMap,
             feedChannels: feedChannelsMap,
             channelViews: channelViewsMap,
             followedFeeds: normalizedFollowedFeeds,
@@ -584,6 +595,16 @@ router.post('/login', loginLimiter, async (req, res) => {
                 where: { owner_id: feed.feed_id, parent_id: null },
                 order: [['name', 'ASC']]
             });
+            const deepFeedContentsMap = {};
+            await Promise.all(deepFeeds.map(async (df) => {
+                const contents = await DeepFeedContent.findAll({
+                    where: { deep_feed_id: df.deep_feed_id },
+                    include: [{ model: Feeds, as: 'feed' }],
+                    order: [['display_order', 'ASC']],
+                    raw: false
+                });
+                deepFeedContentsMap[df.deep_feed_id] = contents.map(c => c.toJSON());
+            }));
             const recentUpvotes = await PostVotes.findAll({
                 attributes: ['post_id'],
                 where: {
@@ -658,6 +679,7 @@ router.post('/login', loginLimiter, async (req, res) => {
                 connections: connectionFeeds, //Users that have been connected with
                 connectionChats: connectionChatsMap, //Chats with other users
                 deepFeeds,
+                deepFeedContentsMap,
                 feedChannels: feedChannelsMap, //Channels for all feeds
                 channelViews: channelViewsMap, //Channel view history for unread indicators
                 followedFeeds: normalizedFollowedFeeds,

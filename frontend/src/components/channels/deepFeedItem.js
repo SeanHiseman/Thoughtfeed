@@ -1,4 +1,3 @@
-import api from '../../api';
 import { useCallback, useEffect, useState } from 'react';
 import { useDroppable } from '@dnd-kit/core';
 import { FaChevronDown, FaChevronUp } from 'react-icons/fa';
@@ -9,7 +8,6 @@ const DeepFeedItem = ({ deepFeed, onFeedAdded, showHeader }) => {
 	const [contents, setContents] = useState([]);
 	const [errorMessage, setErrorMessage] = useState('');
 	const [isExpanded, setIsExpanded] = useState(false);
-	const [loading, setLoading] = useState(false);
 	const location = useLocation();
 
 	const { setNodeRef, isOver } = useDroppable({
@@ -49,29 +47,13 @@ const DeepFeedItem = ({ deepFeed, onFeedAdded, showHeader }) => {
 		}
 	}, [deepFeed?.deep_feed_id]);
 
-	const fetchContents = async (forceRefresh = false) => {
+	const fetchContents = useCallback((forceRefresh = false) => {
 		if (contents.length > 0 && !forceRefresh) return;
 		const cached = localStorage.getItem(`deepFeedContents_${deepFeed?.deep_feed_id}`);
-		if (cached && !forceRefresh) {
+		if (cached) {
 			setContents(JSON.parse(cached));
-			return;
 		}
-		setLoading(true);
-		try {
-			//If loading for the first time
-			const { data } = await api.get(`/deep_feed_contents/${deepFeed?.deep_feed_id}`);
-			setContents(data?.contents || []);
-			localStorage.setItem(
-				`deepFeedContents_${deepFeed?.deep_feed_id}`,
-				JSON.stringify(data?.contents || [])
-			);
-		} catch (error) {
-			setErrorMessage(error.response?.data?.message || 'Failed to load contents.');
-			setContents([]);
-		} finally {
-			setLoading(false);
-		}
-	};
+	}, [contents.length, deepFeed?.deep_feed_id]);
 
 	useEffect(() => {
 		if (!showHeader) setIsExpanded(true);
@@ -97,7 +79,7 @@ const DeepFeedItem = ({ deepFeed, onFeedAdded, showHeader }) => {
 		};
 		window.addEventListener('deepFeedUpdated', handleUpdate);
 		return () => window.removeEventListener('deepFeedUpdated', handleUpdate);
-	}, [deepFeed?.deep_feed_id]);
+	}, [deepFeed?.deep_feed_id, fetchContents]);
 
 	const handleExpand = useCallback((e) => {
 		e.stopPropagation();
@@ -121,25 +103,20 @@ const DeepFeedItem = ({ deepFeed, onFeedAdded, showHeader }) => {
 			)}
 			{isExpanded && (
 				<div className="feed-list deep-feed-content">
-					{loading ? (
-						<p className="small-text faded-text">Loading...</p>
-					) : (
-						contents.map(item => {
-							//Render FeedItem for native feeds
-							if (item?.feed?.feed_id) {
-								return (
-									<FeedItem
-										key={item.feed.feed_id}
-										id={item.feed.feed_id.toString()}
-										feed={item.feed}
-										isChat={false}
-										parentDeepFeedId={deepFeed?.deep_feed_id}
-									/>
-								);
-							}
-							return null;
-						})
-					)}
+					{contents.map(item => {
+						if (item?.feed?.feed_id) {
+							return (
+								<FeedItem
+									key={item.feed.feed_id}
+									id={item.feed.feed_id.toString()}
+									feed={item.feed}
+									isChat={false}
+									parentDeepFeedId={deepFeed?.deep_feed_id}
+								/>
+							);
+						}
+						return null;
+					})}
 				</div>
 			)}
 		</div>
