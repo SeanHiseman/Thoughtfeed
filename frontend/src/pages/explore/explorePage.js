@@ -1,6 +1,7 @@
 import api from '../../api';
 import { AuthContext } from "../../components/authContext";
 import { ChunkFeeds } from "../../functions/chunkFeeds";
+import CombinedFeedWidget from "../../components/content/combinedFeedWidget";
 import ContentWidget from "../../components/content/contentWidget";
 import FeedWidget from "../../components/content/feedWidget";
 import SwipeableAside from "../../components/swipeableAside";
@@ -11,6 +12,7 @@ const FEEDS_PER_PAGE = 60;
 const LESSONS_PER_PAGE = 20;
 
 const ExplorePage = () => {
+	const [combinedFeeds, setCombinedFeeds] = useState([]);
 	const [errorMessage, setErrorMessage] = useState("");
 	const [feedPage, setFeedPage] = useState(0);
 	const [feeds, setFeeds] = useState([]);
@@ -41,6 +43,9 @@ const ExplorePage = () => {
 				exclude: [...excludedFeedIds],
 			});
 			const newFeeds = response.data?.feeds || [];
+			if (page === 0) {
+				setCombinedFeeds(response.data?.combinedFeeds || []);
+			}
 			if (newFeeds.length === 0) {
 				setHasMoreFeeds(false);
 				return;
@@ -108,7 +113,9 @@ const ExplorePage = () => {
 
 	const combinedItems = useMemo(() => {
 		if (filterView !== "all") return [];
-		const feedTriplets = ChunkFeeds(feeds, 3).map(f => ({ type: "feedTriplet", data: f }));
+		// Interleave combined feeds into the regular feed list before chunking
+		const allFeeds = [...combinedFeeds, ...feeds];
+		const feedTriplets = ChunkFeeds(allFeeds, 3).map(f => ({ type: "feedTriplet", data: f }));
 		const lessonItems = lessons.map(p => ({ type: "lesson", data: p }));
 		const interspersed = [];
 		let feedIndex = 0;
@@ -124,7 +131,7 @@ const ExplorePage = () => {
 			}
 		}
 		return interspersed;
-	}, [feeds, lessons, filterView]);
+	}, [combinedFeeds, feeds, lessons, filterView]);
 
 	useEffect(() => {
 		setIsLoading(true);
@@ -156,7 +163,9 @@ const ExplorePage = () => {
 							</div>
 						) : (
 							<div key={`feedtriplet-${idx}`} className="grid grid-cols-3 gap-3 w-full med-mar-bottom">
-								{item.data.map(feed => (
+								{item.data.map(feed => feed?.is_combined_feed ? (
+									<CombinedFeedWidget key={feed.feed_id} feed={feed} onFollowChange={updateFeeds} />
+								) : (
 									<FeedWidget key={feed?.feed_id} feed={feed} isAuthenticated={isAuthenticated} updateFeeds={updateFeeds} viewerId={viewer?.feed_id} />
 								))}
 							</div>
@@ -168,7 +177,9 @@ const ExplorePage = () => {
 						))}
 						{filterView === "subjects" && (
 							<div className="grid grid-cols-3 gap-3 w-full med-mar-bottom">
-								{feeds.filter(f => f.is_group).map(feed => (
+								{[...combinedFeeds, ...feeds.filter(f => f.is_group)].map(feed => feed?.is_combined_feed ? (
+									<CombinedFeedWidget key={feed.feed_id} feed={feed} onFollowChange={updateFeeds} />
+								) : (
 									<FeedWidget key={feed?.feed_id} feed={feed} isAuthenticated={isAuthenticated} updateFeeds={updateFeeds} viewerId={viewer?.feed_id} />
 								))}
 							</div>

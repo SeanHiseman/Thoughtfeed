@@ -1,6 +1,7 @@
 import api from '../api';
 import { AuthContext } from '../components/authContext';
 import { ChunkFeeds } from '../functions/chunkFeeds';
+import CombinedFeedWidget from '../components/content/combinedFeedWidget';
 import ContentWidget from '../components/content/contentWidget';
 import FeedWidget from '../components/content/feedWidget';
 import SwipeableAside from '../components/swipeableAside';
@@ -10,6 +11,7 @@ import { useOutletContext, useSearchParams } from 'react-router-dom';
 const FETCH_LIMIT = 50;
 
 const SearchResults = () => {
+	const [combinedFeeds, setCombinedFeeds] = useState([]);
 	const [errorMessage, setErrorMessage] = useState('');
 	const [feedPage, setFeedPage] = useState(0);
 	const [feeds, setFeeds] = useState([]);
@@ -87,6 +89,9 @@ const SearchResults = () => {
 				recentUpvotes
 			});
 			const newFeeds = response.data?.feeds || [];
+			if (page === 0) {
+				setCombinedFeeds(response.data?.combinedFeeds || []);
+			}
 			if (newFeeds.length === 0) {
 				setHasMoreFeeds(false);
 				return;
@@ -142,7 +147,8 @@ const SearchResults = () => {
 
 	const combinedItems = useMemo(() => {
 		if (filterView !== 'all') return [];
-		const feedTriplets = ChunkFeeds(feeds, 3).map(f => ({ type: 'feedTriplet', data: f }));
+		const allFeeds = [...combinedFeeds, ...feeds];
+		const feedTriplets = ChunkFeeds(allFeeds, 3).map(f => ({ type: 'feedTriplet', data: f }));
 		const postItems = posts.map(p => ({ type: 'post', data: p }));
 		const interspersed = [];
 		const POSTS_PER_BLOCK = 5;
@@ -159,11 +165,12 @@ const SearchResults = () => {
 			}
 		}
 		return interspersed;
-	}, [filterView, posts, feeds]);
+	}, [filterView, combinedFeeds, posts, feeds]);
 
 	useEffect(() => {
 		if (!keyword) return;
 		setIsLoading(true);
+		setCombinedFeeds([]);
 		setFeedPage(0);
 		setPostPage(0);
 		setFeeds([]);
@@ -178,6 +185,7 @@ const SearchResults = () => {
 	useEffect(() => {
 		if (!refreshTrigger || !keyword) return;
 		setIsLoading(true);
+		setCombinedFeeds([]);
 		setFeedPage(0);
 		setPostPage(0);
 		setFeeds([]);
@@ -190,8 +198,8 @@ const SearchResults = () => {
 	}, [refreshTrigger, fetchPosts, fetchFeeds, keyword]);
 
 	const visibleFeeds = useMemo(() => {
-		if (filterView === 'subjects') return feeds.filter(f => f.is_group);
-		if (filterView === 'users') return feeds.filter(f => !f.is_group);
+		if (filterView === 'subjects') return feeds.filter(f => f.is_group && !f.is_combined_feed);
+		if (filterView === 'users') return feeds.filter(f => !f.is_group && !f.is_combined_feed);
 		return feeds;
 	}, [feeds, filterView]);
 
@@ -221,7 +229,9 @@ const SearchResults = () => {
 										renderPostWidget(item.data)
 									) : (
 										<div key={`feedtriplet-${idx}`} className="grid grid-cols-3 gap-3 w-full med-mar-bottom">
-											{item.data.map(feed => (
+											{item.data.map(feed => feed?.is_combined_feed ? (
+												<CombinedFeedWidget key={feed.feed_id} feed={feed} onFollowChange={updateFeeds} />
+											) : (
 												<FeedWidget key={feed.feed_id} feed={feed} isAuthenticated={isAuthenticated} updateFeeds={updateFeeds} viewerId={viewer?.feed_id} />
 											))}
 										</div>
@@ -234,7 +244,18 @@ const SearchResults = () => {
 								{posts.map(post => renderPostWidget(post))}
 							</div>
 						)}
-						{(filterView === 'subjects' || filterView === 'users') && (
+						{filterView === 'subjects' && (
+							<div className="flex flex-col w-99">
+								<div className="grid grid-cols-3 gap-3 w-full">
+									{[...combinedFeeds, ...visibleFeeds].map(feed => feed?.is_combined_feed ? (
+										<CombinedFeedWidget key={feed.feed_id} feed={feed} onFollowChange={updateFeeds} />
+									) : (
+										<FeedWidget key={feed.feed_id} feed={feed} isAuthenticated={isAuthenticated} updateFeeds={updateFeeds} viewerId={viewer?.feed_id} />
+									))}
+								</div>
+							</div>
+						)}
+						{filterView === 'users' && (
 							<div className="flex flex-col w-99">
 								<div className="grid grid-cols-3 gap-3 w-full">
 									{visibleFeeds.map(feed => (

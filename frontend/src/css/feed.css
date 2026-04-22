@@ -222,6 +222,55 @@
     overflow-wrap: normal;
     word-break: normal;
 }
+.combined-feed-dropdown {
+    background: var(--darkest);
+    border: 1px solid var(--medium);
+    border-radius: var(--small-margin);
+    left: 0;
+    max-height: 200px;
+    overflow-y: auto;
+    padding: var(--small-margin);
+    position: absolute;
+    right: 0;
+    top: 100%;
+    z-index: 100;
+}
+.combined-feed-dropdown-item {
+    align-items: center;
+    border-radius: var(--small-margin);
+    display: flex;
+    gap: var(--small-margin);
+    padding: var(--small-margin);
+    text-decoration: none;
+}
+.combined-feed-dropdown-item:hover {
+    background: var(--dark);
+}
+.combined-feed-footer {
+    align-items: center;
+    display: flex;
+    justify-content: space-between;
+    width: 100%;
+}
+.combined-feed-icon {
+    color: var(--faded-text-color);
+    flex-shrink: 0;
+}
+.combined-feed-meta {
+    align-items: center;
+    display: flex;
+    gap: var(--small-margin);
+}
+.combined-feed-subjects-btn {
+    background: none;
+    border: none;
+    cursor: pointer;
+    padding: 0;
+    text-decoration: underline;
+}
+.combined-feed-widget {
+    position: relative;
+}
 .feed-info, .feed-link, .feed-widget-info, .feed-widget-link {
     align-items: center;
     display: flex;

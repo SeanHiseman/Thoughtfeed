@@ -766,14 +766,23 @@ router.post("/explore_posts", standardLimiter, async (req, res) => {
             const excludedChannelIds = excludedChannels.map(c => c.channel_id);
             if (excludedChannelIds.length) where.channel_id = { [Op.notIn]: excludedChannelIds };
         }
-        const posts = await Posts.findAll({
+        // Two-step fetch: get IDs by hotness first (index scan), then join for full data
+        const idRows = await Posts.findAll({
             where,
-            include: includeOptions,
-            order: [['rank_hotness', 'DESC'], ['created_at', 'DESC']],
+            attributes: ['post_id'],
+            order: [['rank_hotness', 'DESC']],
             limit,
             offset,
+            raw: true,
         });
-        const hasMore = posts.length === limit;
+        const postIds = idRows.map(r => r.post_id);
+        if (!postIds.length) return res.status(200).json({ hasMore: false, posts: [] });
+        const posts = await Posts.findAll({
+            where: { post_id: { [Op.in]: postIds } },
+            include: includeOptions,
+            order: [['rank_hotness', 'DESC']],
+        });
+        const hasMore = postIds.length === limit;
         res.status(200).json({ hasMore, posts });
     } catch (error) {
         console.error(new Date().toISOString(), '/explore_posts error:', error);

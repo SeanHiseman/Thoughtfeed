@@ -25,4 +25,4 @@ Do not use timed transitions, they should be instant. Do not use colour gradient
 
 Use alphabetial order for code where possible.
 
-Use the ap.js component for all frontend api calls
+Use the app.js component for all frontend api calls

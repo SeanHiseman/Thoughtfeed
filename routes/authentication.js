@@ -1,6 +1,6 @@
 import authenticateCheck from '../functions/checks/authenticateCheck.js';
 import { compare, hash } from 'bcrypt';
-import { Chats, Connections, ConnectRequests, DeepFeedContent, DeepFeeds, Feeds, FeedChannels, FeedChannelViews, Followers, FeedChats, Messages, Posts, PostDrafts, PostVotes, SavedPostChannels, Users, ViewedPosts } from '../models/relationships.js';
+import { Chats, Connections, ConnectRequests, DeepFeedContent, DeepFeedFollowers, DeepFeeds, Feeds, FeedChannels, FeedChannelViews, Followers, FeedChats, Messages, Posts, PostDrafts, PostVotes, SavedPostChannels, Users, ViewedPosts } from '../models/relationships.js';
 import crypto from 'crypto';
 import { decrypt } from '../functions/encryptionUtil.js';
 import DeleteMedia from '../functions/media_handling/deleteMedia.js';
@@ -174,10 +174,15 @@ router.get('/auth/google/callback', (req, res, next) => {
             link_type: follow.link_type,
             is_group: follow.followedFeed.is_group
         }));
-        const deepFeeds = await DeepFeeds.findAll({
-            where: { owner_id: feed.feed_id, parent_id: null },
-            order: [['name', 'ASC']]
+        const followedDeepFeedRows = await DeepFeedFollowers.findAll({
+            where: { follower_id: feed.feed_id },
+            attributes: ['deep_feed_id'],
+            raw: true
         });
+        const followedDeepFeedIds = followedDeepFeedRows.map(r => r.deep_feed_id);
+        const deepFeeds = followedDeepFeedIds.length
+            ? await DeepFeeds.findAll({ where: { deep_feed_id: followedDeepFeedIds, parent_id: null }, order: [['name', 'ASC']] })
+            : [];
         const deepFeedContentsMap = {};
         await Promise.all(deepFeeds.map(async (df) => {
             const contents = await DeepFeedContent.findAll({
@@ -591,10 +596,15 @@ router.post('/login', loginLimiter, async (req, res) => {
                 link_type: follow.link_type,
                 is_group: follow.followedFeed.is_group
             }));
-            const deepFeeds = await DeepFeeds.findAll({
-                where: { owner_id: feed.feed_id, parent_id: null },
-                order: [['name', 'ASC']]
+            const followedDeepFeedRows = await DeepFeedFollowers.findAll({
+                where: { follower_id: feed.feed_id },
+                attributes: ['deep_feed_id'],
+                raw: true
             });
+            const followedDeepFeedIds = followedDeepFeedRows.map(r => r.deep_feed_id);
+            const deepFeeds = followedDeepFeedIds.length
+                ? await DeepFeeds.findAll({ where: { deep_feed_id: followedDeepFeedIds, parent_id: null }, order: [['name', 'ASC']] })
+                : [];
             const deepFeedContentsMap = {};
             await Promise.all(deepFeeds.map(async (df) => {
                 const contents = await DeepFeedContent.findAll({
@@ -612,7 +622,7 @@ router.post('/login', loginLimiter, async (req, res) => {
                     upvotes: { [Op.gt]: 0 },
                     downvotes: { [Op.lte]: 0 }
                 },
-                order: [['updated_at', 'DESC']], //Most recent upvotes
+                order: [['updated_at', 'DESC']],
                 limit: 100
             });
             //Fetch channels for all followed feeds

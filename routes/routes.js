@@ -1,7 +1,7 @@
 import { ApplyAlgorithm } from '../custom_algorithms/applyAlgorithm.js';
 import authenticateCheck from '../functions/checks/authenticateCheck.js';
 import ConnectCheck from '../functions/checks/connectCheck.js';
-import { ConnectRequests, Feedback, Feeds, FeedChannels, FollowRequests, PostVotes } from '../models/relationships.js';
+import { ConnectRequests, DeepFeeds, DeepFeedContent, DeepFeedFollowers, Feedback, Feeds, FeedChannels, FollowRequests, PostVotes } from '../models/relationships.js';
 import dotenv from 'dotenv';
 import FollowerCheck from '../functions/checks/followerCheck.js';
 import fs from 'fs';
@@ -41,7 +41,7 @@ router.post('/feedback', standardLimiter, authenticateCheck, async (req, res) =>
 });
 
 //Searches posts and feeds together
-router.post('/search', standardLimiter, async (req, res) => { 
+router.post('/search', standardLimiter, async (req, res) => {
     try {
         const { keyword, limit = 50, feedOffset = 0, postOffset = 0 } = req.body;
         const trimmedKeyword = (keyword || '').trim();
@@ -62,13 +62,10 @@ router.post('/search', standardLimiter, async (req, res) => {
         });
         const feedData = await Promise.all(feeds.map(async (feed) => {
             const feedJSON = feed.toJSON();
-            const response = {
-                ...feedJSON,
-                isFollower: false,
-            };
+            const response = { ...feedJSON, isFollower: false };
             const followStatus = await FollowerCheck(searcherId, feed.feed_id);
             response.isFollower = followStatus?.following || false;
-            if (!feed.is_group && searcherId) { //Can only send connect requests to individuals
+            if (!feed.is_group && searcherId) {
                 const [connectStatus, connectRequest] = await Promise.all([
                     ConnectCheck(searcherId, feed.feed_id),
                     ConnectRequests.findOne({
@@ -84,12 +81,45 @@ router.post('/search', standardLimiter, async (req, res) => {
                 response.connectRequest = connectRequest || null;
             }
             if (feed.type === 'private' && searcherId) {
-                const followRequest = await FollowRequests.findOne({
-                    where: { sender_id: searcherId, receiver_id: feed.feed_id }
-                });
+                const followRequest = await FollowRequests.findOne({ where: { sender_id: searcherId, receiver_id: feed.feed_id } });
                 response.followRequest = followRequest || null;
             }
             return response;
+        }));
+        // Search combined subject paths
+        const combinedRows = await DeepFeeds.findAll({
+            where: {
+                is_public: true,
+                feed_type: 'subjects',
+                [Op.or]: [
+                    { name: { [Op.like]: `%${trimmedKeyword}%` } },
+                    { description: { [Op.like]: `%${trimmedKeyword}%` } }
+                ]
+            },
+            limit: 20,
+            raw: true
+        });
+        const combinedFeeds = await Promise.all(combinedRows.map(async (df) => {
+            const isFollowing = searcherId
+                ? !!(await DeepFeedFollowers.findOne({ where: { deep_feed_id: df.deep_feed_id, follower_id: searcherId } }))
+                : false;
+            const contents = await DeepFeedContent.findAll({
+                where: { deep_feed_id: df.deep_feed_id },
+                include: [{ model: Feeds, as: 'feed', attributes: ['feed_id', 'feed_name', 'feed_photo', 'is_group', 'description'] }],
+                order: [['display_order', 'ASC']],
+                raw: false
+            });
+            return {
+                is_combined_feed: true,
+                deep_feed_id: df.deep_feed_id,
+                feed_id: df.deep_feed_id,
+                feed_name: df.name,
+                description: df.description,
+                follower_count: df.follower_count,
+                is_following: isFollowing,
+                owner_id: df.owner_id,
+                contents: contents.map(c => c.toJSON()),
+            };
         }));
         const includeOptions = [{
             model: Feeds,
@@ -116,12 +146,13 @@ router.post('/search', standardLimiter, async (req, res) => {
             viewerId: searcherId,
             keyword: keyword
         });
-        res.status(200).json({ 
-            feeds: feedData, 
-            posts: algorithmResult.posts, 
-            status: algorithmResult.status, 
-            message: algorithmResult.message, 
-            success: true 
+        res.status(200).json({
+            feeds: feedData,
+            combinedFeeds,
+            posts: algorithmResult.posts,
+            status: algorithmResult.status,
+            message: algorithmResult.message,
+            success: true
         });
     } catch (error) {
         console.error(new Date().toISOString(), '/search error:', error);
