@@ -425,41 +425,37 @@ const BaseLayout = () => {
             if (dragType === "feed" && isOverDeepFeed && targetDeepFeedId) {
                 const sourceFeed = activeDragItem;
                 if (sourceFeed) {
-                    let cachedContents = JSON.parse(
-                        localStorage.getItem(`deepFeedContents_${targetDeepFeedId}`)
-                    ) || [];
+                    // Type-check: feed must match the deep feed's type
+                    const storedDeepFeeds = JSON.parse(localStorage.getItem("deepFeeds") || "[]");
+                    const targetDeepFeed = storedDeepFeeds.find(df => df?.deep_feed_id === targetDeepFeedId);
+                    const expectedGroup = targetDeepFeed?.feed_type === 'subjects';
+                    if (targetDeepFeed && sourceFeed.is_group !== expectedGroup) {
+                        setAsideErrorMessage(expectedGroup ? 'This combined feed only accepts subjects' : 'This combined feed only accepts users');
+                        setTimeout(() => setAsideErrorMessage(''), 5000);
+                        resetDragState();
+                        return;
+                    }
+                    let cachedContents = JSON.parse(localStorage.getItem(`deepFeedContents_${targetDeepFeedId}`)) || [];
                     if (cachedContents.length === 0) {
                         try {
                             const { data } = await api.get(`/deep_feed_contents/${targetDeepFeedId}`);
                             cachedContents = data?.contents || [];
-                            localStorage.setItem(
-                                `deepFeedContents_${targetDeepFeedId}`,
-                                JSON.stringify(cachedContents)
-                            );
+                            localStorage.setItem(`deepFeedContents_${targetDeepFeedId}`, JSON.stringify(cachedContents));
                         } catch (fetchError) {
                             console.error("Error fetching deep feed contents:", fetchError);
                         }
                     }
-                    const alreadyExists = cachedContents.some(
-                        item => item?.feed?.feed_id === sourceFeed?.feed_id
-                    );
-                    if (alreadyExists) {
+                    if (cachedContents.some(item => item?.feed?.feed_id === sourceFeed?.feed_id)) {
                         setAsideErrorMessage("This feed is already in the combined feed");
                         setTimeout(() => setAsideErrorMessage(""), 5000);
                         resetDragState();
                         return;
                     }
-                    const payload = {
-                        deepFeedId: targetDeepFeedId,
-                        feedId: sourceFeed?.feed_id
-                    };
-                    const { data } = await api.post("/add_to_deep_feed", payload);
+                    const { data } = await api.post("/add_to_deep_feed", { deepFeedId: targetDeepFeedId, feedId: sourceFeed?.feed_id });
                     if (data.success && deepFeedCallbacks[targetDeepFeedId]) {
                         deepFeedCallbacks[targetDeepFeedId]({ type: "UPDATE_CONTENTS" });
                     }
-                    window.dispatchEvent(new CustomEvent('deepFeedUpdated', {
-                        detail: { deepFeedId: targetDeepFeedId }
-                    }));
+                    window.dispatchEvent(new CustomEvent('deepFeedUpdated', { detail: { deepFeedId: targetDeepFeedId } }));
                 }
             }
             else if (dragType === "feed" && !isOverDeepFeed && targetFeedId) {
@@ -471,8 +467,13 @@ const BaseLayout = () => {
                     const sourceFeed = activeDragItem;
                     const targetFeed = feeds.find(f => f?.feed_id.toString() === targetFeedId);
                     if (sourceFeed && targetFeed && sourceFeed?.feed_id !== targetFeed?.feed_id) {
-                        setPendingDeepFeed({ sourceFeed, targetFeed });
-                        setNameModalOpen(true);
+                        if (sourceFeed.is_group !== targetFeed.is_group) {
+                            setAsideErrorMessage('Cannot combine subjects and users in the same feed');
+                            setTimeout(() => setAsideErrorMessage(''), 5000);
+                        } else {
+                            setPendingDeepFeed({ sourceFeed, targetFeed });
+                            setNameModalOpen(true);
+                        }
                     }
                 }
             }
@@ -720,11 +721,22 @@ const BaseLayout = () => {
                                         </Link>
                                     </ul>
                                 </nav>
-                                <div className="deep-feeds-container">
-                                    {deepFeeds?.map(deepFeed => (
-                                        <DeepFeedItem key={deepFeed?.deep_feed_id} deepFeed={deepFeed} onFeedAdded={registerFeedCallback} showHeader={true} />
-                                    ))}
-                                </div>
+                                {deepFeeds?.some(df => df?.feed_type === 'subjects') && (
+                                    <div className="deep-feeds-container">
+                                        <p className="channel-header-text">Subject Paths</p>
+                                        {deepFeeds.filter(df => df?.feed_type === 'subjects').map(deepFeed => (
+                                            <DeepFeedItem key={deepFeed?.deep_feed_id} deepFeed={deepFeed} onFeedAdded={registerFeedCallback} showHeader={true} />
+                                        ))}
+                                    </div>
+                                )}
+                                {deepFeeds?.some(df => df?.feed_type !== 'subjects') && (
+                                    <div className="deep-feeds-container">
+                                        <p className="channel-header-text">Combined feeds</p>
+                                        {deepFeeds.filter(df => df?.feed_type !== 'subjects').map(deepFeed => (
+                                            <DeepFeedItem key={deepFeed?.deep_feed_id} deepFeed={deepFeed} onFeedAdded={registerFeedCallback} showHeader={true} />
+                                        ))}
+                                    </div>
+                                )}
                                 {feedLimitReached && (
                                 <Link className="small-icon" to={`/settings/${user?.username}/membership`} type="button" style={{ marginLeft: '5px' }} title="View Membership">
                                         <Crown />

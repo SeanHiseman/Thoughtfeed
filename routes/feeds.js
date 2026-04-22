@@ -8,7 +8,7 @@ import { createGraphForFeed, generateGraphLessons } from './knowledgeGraph.js';
 import { generateLessonFromNode } from '../functions/lessons/lessonGenerator.js';
 import { generateAndStoreNodeConcepts } from '../functions/lessons/concepts.js';
 import ConnectCheck from '../functions/checks/connectCheck.js';
-import { Concepts, ConnectRequests, CourseProgress, DeepFeeds, DeepFeedContent, Feeds, FeedChannels, FeedChannelMessages, FeedChannelViews, Followers, FollowRequests, KnowledgeGraphs, KnowledgeNodes, LessonConcepts, LessonConversations, LessonScores, LessonSections, Posts, PostVotes, Reposts, SavedPosts, SavedPostChannels, UserNodeProgress, Users } from '../models/relationships.js';
+import { Concepts, ConnectRequests, CourseProgress, DeepFeeds, DeepFeedContent, DeepFeedFollowers, Feeds, FeedChannels, FeedChannelMessages, FeedChannelViews, Followers, FollowRequests, KnowledgeGraphs, KnowledgeNodes, LessonConcepts, LessonConversations, LessonScores, LessonSections, Posts, PostVotes, Reposts, SavedPosts, SavedPostChannels, UserNodeProgress, Users } from '../models/relationships.js';
 import DeleteMedia from '../functions/media_handling/deleteMedia.js';
 import { DeleteFromS3, UploadToS3 } from '../functions/media_handling/s3Handling.js';
 import dotenv from 'dotenv';
@@ -164,10 +164,23 @@ router.post('/add_to_deep_feed', higherLimiter, async (req, res) => {
         if (!feedId) {
             return res.status(400).json({ success: false, message: 'Id missing' });
         }
+        // Enforce type compatibility
+        const [deepFeed, feed] = await Promise.all([
+            DeepFeeds.findByPk(deepFeedId, { attributes: ['feed_type'], raw: true }),
+            Feeds.findByPk(feedId, { attributes: ['is_group'], raw: true })
+        ]);
+        if (deepFeed && feed) {
+            const expectedGroup = deepFeed.feed_type === 'subjects';
+            if (feed.is_group !== expectedGroup) {
+                return res.status(400).json({ success: false, message: 'Cannot mix subjects and users in the same combined feed' });
+            }
+        }
+        const maxOrder = await DeepFeedContent.max('display_order', { where: { deep_feed_id: deepFeedId } }) || 0;
         const content = await DeepFeedContent.create({
             content_id: v4(),
             deep_feed_id: deepFeedId,
-            feed_id: feedId || null,
+            feed_id: feedId,
+            display_order: maxOrder + 1
         });
         res.status(201).json({ success: true, content });
     } catch (error) {
@@ -217,6 +230,114 @@ router.post('/change_deep_feed_name', standardLimiter, authenticateCheck, async 
     } catch (error) {
         console.error(new Date().toISOString(), '/change_deep_feed_name error:', error);
         res.status(500).json({ success: false, message: 'Error changing name' });
+    }
+});
+
+// Update combined subject metadata (name, description, is_public)
+router.put('/deep_feed/:deepFeedId', standardLimiter, authenticateCheck, async (req, res) => {
+    try {
+        const { deepFeedId } = req.params;
+        const { name, description, is_public } = req.body;
+        const userId = req.session?.user_id;
+        const deepFeed = await DeepFeeds.findByPk(deepFeedId, { attributes: ['owner_id'], raw: true });
+        if (!deepFeed) return res.status(404).json({ success: false, message: 'Not found' });
+        if (deepFeed.owner_id !== userId) return res.status(403).json({ success: false, message: 'Not authorised' });
+        const updates = {};
+        if (name !== undefined) {
+            const nameCheck = ValidateTextInput(name, 1, 30);
+            if (!nameCheck.valid) return res.status(400).json({ message: nameCheck.error });
+            updates.name = name;
+        }
+        if (description !== undefined) updates.description = description?.slice(0, 500) || null;
+        if (is_public !== undefined) updates.is_public = !!is_public;
+        await DeepFeeds.update(updates, { where: { deep_feed_id: deepFeedId } });
+        res.json({ success: true });
+    } catch (error) {
+        console.error(new Date().toISOString(), 'PUT /deep_feed/:deepFeedId error:', error);
+        res.status(500).json({ success: false, message: 'Error updating' });
+    }
+});
+
+// Reorder contents of a combined subject path
+router.post('/deep_feed_content/reorder', standardLimiter, authenticateCheck, async (req, res) => {
+    try {
+        const { deepFeedId, orderedContentIds } = req.body;
+        const userId = req.session?.user_id;
+        if (!Array.isArray(orderedContentIds)) return res.status(400).json({ success: false, message: 'orderedContentIds must be an array' });
+        const deepFeed = await DeepFeeds.findByPk(deepFeedId, { attributes: ['owner_id'], raw: true });
+        if (!deepFeed) return res.status(404).json({ success: false, message: 'Not found' });
+        if (deepFeed.owner_id !== userId) return res.status(403).json({ success: false, message: 'Not authorised' });
+        await Promise.all(orderedContentIds.map((contentId, index) =>
+            DeepFeedContent.update({ display_order: index }, { where: { content_id: contentId, deep_feed_id: deepFeedId } })
+        ));
+        res.json({ success: true });
+    } catch (error) {
+        console.error(new Date().toISOString(), '/deep_feed_content/reorder error:', error);
+        res.status(500).json({ success: false, message: 'Error reordering' });
+    }
+});
+
+// Follow a public combined subject path
+router.post('/deep_feed/:deepFeedId/follow', standardLimiter, authenticateCheck, async (req, res) => {
+    try {
+        const { deepFeedId } = req.params;
+        const userId = req.session?.user_id;
+        const deepFeed = await DeepFeeds.findByPk(deepFeedId, { attributes: ['feed_type', 'is_public', 'owner_id'], raw: true });
+        if (!deepFeed?.is_public) return res.status(403).json({ success: false, message: 'This combined subject is not public' });
+        const viewerFeed = await Feeds.findOne({ where: { feed_owner: userId }, attributes: ['feed_id'], raw: true });
+        if (!viewerFeed) return res.status(404).json({ success: false, message: 'Feed not found' });
+        if (deepFeed.owner_id === viewerFeed.feed_id) return res.status(400).json({ success: false, message: 'Cannot follow your own combined subject' });
+        await DeepFeedFollowers.findOrCreate({ where: { follower_id: viewerFeed.feed_id, deep_feed_id: deepFeedId } });
+        await DeepFeeds.increment('follower_count', { where: { deep_feed_id: deepFeedId } });
+        res.json({ success: true });
+    } catch (error) {
+        console.error(new Date().toISOString(), 'POST /deep_feed/:deepFeedId/follow error:', error);
+        res.status(500).json({ success: false, message: 'Error following' });
+    }
+});
+
+// Unfollow a combined subject path
+router.delete('/deep_feed/:deepFeedId/follow', standardLimiter, authenticateCheck, async (req, res) => {
+    try {
+        const { deepFeedId } = req.params;
+        const userId = req.session?.user_id;
+        const viewerFeed = await Feeds.findOne({ where: { feed_owner: userId }, attributes: ['feed_id'], raw: true });
+        if (!viewerFeed) return res.status(404).json({ success: false, message: 'Feed not found' });
+        const deleted = await DeepFeedFollowers.destroy({ where: { follower_id: viewerFeed.feed_id, deep_feed_id: deepFeedId } });
+        if (deleted) await DeepFeeds.decrement('follower_count', { where: { deep_feed_id: deepFeedId } });
+        res.json({ success: true });
+    } catch (error) {
+        console.error(new Date().toISOString(), 'DELETE /deep_feed/:deepFeedId/follow error:', error);
+        res.status(500).json({ success: false, message: 'Error unfollowing' });
+    }
+});
+
+// List public combined subject paths
+router.get('/combined_subjects', standardLimiter, async (req, res) => {
+    try {
+        const userId = req.session?.user_id;
+        const { search, limit: reqLimit, offset: reqOffset } = req.query;
+        const limit = parseInt(reqLimit, 10) || 20;
+        const offset = parseInt(reqOffset, 10) || 0;
+        const where = { is_public: true, feed_type: 'subjects' };
+        if (search) where.name = { [Op.like]: `%${search}%` };
+        const rows = await DeepFeeds.findAll({ where, order: [['follower_count', 'DESC']], limit, offset, raw: true });
+        let viewerFeedId = null;
+        if (userId) {
+            const vf = await Feeds.findOne({ where: { feed_owner: userId }, attributes: ['feed_id'], raw: true });
+            viewerFeedId = vf?.feed_id || null;
+        }
+        const result = await Promise.all(rows.map(async df => {
+            const isFollowing = viewerFeedId
+                ? !!(await DeepFeedFollowers.findOne({ where: { deep_feed_id: df.deep_feed_id, follower_id: viewerFeedId } }))
+                : false;
+            const contentCount = await DeepFeedContent.count({ where: { deep_feed_id: df.deep_feed_id } });
+            return { ...df, is_following: isFollowing, subject_count: contentCount };
+        }));
+        res.json({ success: true, combined_subjects: result });
+    } catch (error) {
+        console.error(new Date().toISOString(), 'GET /combined_subjects error:', error);
+        res.status(500).json({ success: false, message: 'Error fetching combined subjects' });
     }
 });
 
@@ -509,23 +630,41 @@ router.post('/create_deep_feed', standardLimiter, authenticateCheck, async (req,
         if (totalItems < 2) {
             return res.status(400).json({ success: false, message: 'At least two items are required' });
         }
+        // Determine feed_type from included feeds — no mixing subjects and users
+        let feedType = 'users';
+        if (feedsToInclude?.length > 0) {
+            const includedFeeds = await Feeds.findAll({
+                where: { feed_id: feedsToInclude },
+                attributes: ['feed_id', 'is_group'],
+                raw: true
+            });
+            const hasGroups = includedFeeds.some(f => f.is_group);
+            const hasUsers = includedFeeds.some(f => !f.is_group);
+            if (hasGroups && hasUsers) {
+                return res.status(400).json({ success: false, message: 'Cannot combine subjects and users in the same combined feed' });
+            }
+            feedType = hasGroups ? 'subjects' : 'users';
+        }
         const deepFeed = await DeepFeeds.create({
             deep_feed_id: v4(),
             owner_id: viewerId,
             name: deepFeedName,
-            parent_id: parentDeepFeedId || null
+            parent_id: parentDeepFeedId || null,
+            feed_type: feedType
         });
-        //Create content entries for native feeds
-        const feedContents = (feedsToInclude || []).map(feedId => ({
+        //Create content entries for native feeds (with display_order)
+        const feedContents = (feedsToInclude || []).map((feedId, index) => ({
             content_id: v4(),
             deep_feed_id: deepFeed.deep_feed_id,
             feed_id: feedId,
+            display_order: index
         }));
         //Create content entries for bluesky follows
-        const blueskyContents = (blueskyDidsToInclude || []).map(did => ({
+        const blueskyContents = (blueskyDidsToInclude || []).map((did, index) => ({
             content_id: v4(),
             deep_feed_id: deepFeed.deep_feed_id,
             feed_id: null,
+            display_order: feedContents.length + index
         }));
         await DeepFeedContent.bulkCreate([...feedContents, ...blueskyContents]);
         if (parentDeepFeedId) {
@@ -538,16 +677,13 @@ router.post('/create_deep_feed', standardLimiter, authenticateCheck, async (req,
                 });
             }
             if (blueskyDidsToInclude?.length > 0) {
-                await DeepFeedContent.destroy({
-                    where: {
-                        deep_feed_id: parentDeepFeedId,
-                    }
-                });
+                await DeepFeedContent.destroy({ where: { deep_feed_id: parentDeepFeedId } });
             }
             await DeepFeedContent.create({
                 content_id: v4(),
                 deep_feed_id: parentDeepFeedId,
                 feed_id: null,
+                display_order: 0
             });
         }
         res.status(201).json({ success: true, deepFeed, feedsToInclude, blueskyDidsToInclude });
@@ -560,21 +696,53 @@ router.post('/create_deep_feed', standardLimiter, authenticateCheck, async (req,
 router.get('/deep_feed_contents/:deepFeedId', standardLimiter, authenticateCheck, async (req, res) => {
     try {
         const { deepFeedId } = req.params;
-        const contents = await DeepFeedContent.findAll({
-            where: { deep_feed_id: deepFeedId },
-            include: [{ model: Feeds, as: 'feed' }],
-            raw: false
-        });
-        const formattedContents = contents.map(c => {
-            const content = c.toJSON ? c.toJSON() : c;
-            return content;
-        });
-        formattedContents.sort((a, b) => {
-            const nameA = a.feed?.feed_name;
-            const nameB = b.feed?.feed_name;
-            return nameA.localeCompare(nameB);
-        });
-        res.status(200).json({ success: true, contents: formattedContents });
+        const userId = req.session?.user_id;
+        const [deepFeed, contents] = await Promise.all([
+            DeepFeeds.findByPk(deepFeedId, { raw: true }),
+            DeepFeedContent.findAll({
+                where: { deep_feed_id: deepFeedId },
+                include: [{ model: Feeds, as: 'feed' }],
+                order: [['display_order', 'ASC']],
+                raw: false
+            })
+        ]);
+        let formattedContents = contents.map(c => (c.toJSON ? c.toJSON() : c));
+        // For subject paths, include completion % per subject
+        if (deepFeed?.feed_type === 'subjects' && userId) {
+            const feedIds = formattedContents.map(c => c.feed?.feed_id).filter(Boolean);
+            const graphs = feedIds.length ? await KnowledgeGraphs.findAll({
+                where: { feed_id: feedIds },
+                attributes: ['graph_id', 'feed_id', 'node_count'],
+                raw: true
+            }) : [];
+            const graphByFeed = {};
+            for (const g of graphs) graphByFeed[g.feed_id] = g;
+            const completionPcts = await Promise.all(feedIds.map(async feedId => {
+                const graph = graphByFeed[feedId];
+                if (!graph || !graph.node_count) return { feedId, pct: null };
+                const completed = await UserNodeProgress.count({
+                    where: { graph_id: graph.graph_id, user_id: userId, status: 'completed' }
+                });
+                return { feedId, pct: Math.round((completed / graph.node_count) * 100) };
+            }));
+            const pctByFeed = {};
+            for (const { feedId, pct } of completionPcts) pctByFeed[feedId] = pct;
+            formattedContents = formattedContents.map(c => ({
+                ...c,
+                completion_pct: c.feed?.feed_id ? (pctByFeed[c.feed.feed_id] ?? null) : null
+            }));
+        }
+        // Attach follow status for subject paths
+        let isFollowing = false;
+        if (deepFeed?.feed_type === 'subjects' && deepFeed?.is_public && userId) {
+            const viewerFeed = await Feeds.findOne({ where: { feed_owner: userId }, attributes: ['feed_id'], raw: true });
+            if (viewerFeed) {
+                isFollowing = !!(await DeepFeedFollowers.findOne({
+                    where: { deep_feed_id: deepFeedId, follower_id: viewerFeed.feed_id }
+                }));
+            }
+        }
+        res.status(200).json({ success: true, deepFeed: deepFeed ? { ...deepFeed, is_following: isFollowing } : null, contents: formattedContents });
     } catch (error) {
         console.error(new Date().toISOString(), '/deep_feed_contents error:', error);
         res.status(500).json({ success: false, message: 'Error getting contents' });

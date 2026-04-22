@@ -1,5 +1,99 @@
 @import url('variables.css');
 
+/* ── Subject Path (combined subject page) ────────────────── */
+.subject-path-bar-bg {
+    background: var(--medium);
+    border-radius: 2px;
+    height: 4px;
+    overflow: hidden;
+    width: 100%;
+}
+
+.subject-path-bar-fill {
+    background: var(--color-accent-green);
+    border-radius: 2px;
+    height: 100%;
+}
+
+.subject-path-card {
+    align-items: center;
+    border: 1px solid var(--medium);
+    border-radius: 8px;
+    display: flex;
+    gap: var(--medium-margin);
+    padding: var(--medium-margin);
+}
+
+.subject-path-card:hover {
+    background: var(--dark);
+}
+
+.subject-path-feed {
+    gap: var(--large-margin);
+}
+
+.subject-path-header {
+    border-bottom: 1px solid var(--medium);
+    display: flex;
+    flex-direction: column;
+    gap: var(--small-margin);
+    padding-bottom: var(--medium-margin);
+}
+
+.subject-path-index {
+    color: var(--light);
+    flex-shrink: 0;
+    font-size: var(--small-text);
+    font-weight: 600;
+    min-width: 24px;
+    text-align: right;
+}
+
+.subject-path-info {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+}
+
+.subject-path-link {
+    align-items: center;
+    display: flex;
+    flex: 1;
+    gap: var(--medium-margin);
+    min-width: 0;
+    text-decoration: none;
+}
+
+.subject-path-list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--medium-margin);
+}
+
+.subject-path-order-btns {
+    display: flex;
+    flex-direction: column;
+    flex-shrink: 0;
+    gap: 2px;
+}
+
+.subject-path-photo {
+    border-radius: 50%;
+    flex-shrink: 0;
+    height: 40px;
+    object-fit: cover;
+    width: 40px;
+}
+
+.subject-path-title-row {
+    align-items: center;
+    display: flex;
+    gap: var(--medium-margin);
+    justify-content: space-between;
+}
+
 /* ── Subject Pathway ─────────────────────────────────────── */
 .subject-pathway-admin {
     display: flex;

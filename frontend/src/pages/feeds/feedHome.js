@@ -14,7 +14,6 @@ import { hasUnreadMessages } from '../../functions/channelViewTracking';
 import { Link, useLocation, useNavigate, useOutletContext, useParams } from 'react-router-dom';
 import ManageConnectionButton from '../../components/messages/manageConnectionButton';
 import GraphViewer from '../knowledgeGraph/graphViewer';
-import SubjectProgression from '../../components/feeds/subjectProgression';
 import PostChannel from '../../components/channels/postChannel';
 import SwipeableAside from '../../components/swipeableAside';
 import { useContext, useEffect, useRef, useState } from 'react';
@@ -816,9 +815,6 @@ if (!channelRender) return null;
                             </Link>
                         )}
                         <p className="description">{feed?.description}</p>
-                        {feed?.is_group && (
-                            <SubjectProgression canEdit={canManageFeed} feedId={feed?.feed_id} />
-                        )}
                         {feed && !isViewingSelf && isAuthenticated && viewer ? (
                             <FollowerChangeButton feed={feed} showName={false} showVertical={true} updateFeeds={updateFeeds} viewerId={viewer?.feed_id} />
                         ) : (

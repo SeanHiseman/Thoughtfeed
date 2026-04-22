@@ -2,7 +2,7 @@ import authenticateCheck from '../functions/checks/authenticateCheck.js';
 import { generateLessonFromNode } from '../functions/lessons/lessonGenerator.js';
 import { getSiteRole, isSiteMod } from '../functions/checks/permissionCheck.js';
 import { standardLimiter } from '../functions/checks/limiters.js';
-import { Concepts, Feeds, FeedChannels, FeedWidgets, Followers, KnowledgeGraphs, KnowledgeNodes, LessonScores, Posts, PostVotes, SubjectPrerequisites, UserConceptMastery, UserLessonHistory, UserNodeProgress, Users, WidgetBank, WidgetResults, WidgetTemplates } from '../models/relationships.js';
+import { Concepts, Feeds, FeedChannels, FeedWidgets, Followers, KnowledgeGraphs, KnowledgeNodes, LessonScores, Posts, PostVotes, UserConceptMastery, UserLessonHistory, UserNodeProgress, Users, WidgetBank, WidgetResults, WidgetTemplates } from '../models/relationships.js';
 import { callGrok, logTokenCost } from './lessons.js';
 import { validateQuizBankEntries } from './lessonChat.js';
 import { generateAndStoreNodeConcepts } from '../functions/lessons/concepts.js';
@@ -1377,110 +1377,6 @@ router.delete('/knowledge/:graphId/nodes/:nodeId', authenticateCheck, requireMod
         res.json({ success: true });
     } catch (error) {
         console.error('/knowledge/:graphId/nodes/:nodeId DELETE error:', error);
-        res.status(500).json({ success: false, error: error.message });
-    }
-});
-
-// ============================================================
-// Shared helper — compute completion % for a subject's graph for a user
-// ============================================================
-async function getSubjectCompletion(feedId, userId) {
-    if (!userId) return null;
-    const graph = await KnowledgeGraphs.findOne({ where: { feed_id: feedId }, attributes: ['graph_id', 'node_count'], raw: true });
-    if (!graph || !graph.node_count) return null;
-    const completed = await UserNodeProgress.count({ where: { graph_id: graph.graph_id, user_id: userId, status: 'completed' } });
-    return Math.round((completed / graph.node_count) * 100);
-}
-
-// ============================================================
-// Shared helper — check if a user can manage a feed (owner or site mod)
-// ============================================================
-async function canManageSubject(feedId, userId) {
-    if (!userId) return false;
-    const feed = await Feeds.findByPk(feedId, { attributes: ['feed_owner'], raw: true });
-    if (!feed) return false;
-    if (feed.feed_owner === userId) return true;
-    const role = await getSiteRole(userId);
-    return isSiteMod(role);
-}
-
-// ============================================================
-// GET /knowledge/subject/:feedId/prereqs — get prerequisites and successors with completion %
-// ============================================================
-router.get('/knowledge/subject/:feedId/prereqs', async (req, res) => {
-    try {
-        const { feedId } = req.params;
-        const userId = req.session?.user_id;
-        const [prereqRows, successorRows] = await Promise.all([
-            SubjectPrerequisites.findAll({ where: { subject_id: feedId }, attributes: ['prereq_id', 'prerequisite_id'], raw: true }),
-            SubjectPrerequisites.findAll({ where: { prerequisite_id: feedId }, attributes: ['prereq_id', 'subject_id'], raw: true })
-        ]);
-        const prereqFeedIds = prereqRows.map(r => r.prerequisite_id);
-        const successorFeedIds = successorRows.map(r => r.subject_id);
-        const allIds = [...new Set([...prereqFeedIds, ...successorFeedIds])];
-        const feeds = allIds.length
-            ? await Feeds.findAll({ where: { feed_id: allIds }, attributes: ['feed_id', 'feed_name', 'feed_photo'], raw: true })
-            : [];
-        const feedMap = {};
-        for (const f of feeds) feedMap[f.feed_id] = f;
-        const withCompletion = async (ids) => Promise.all(ids.map(async id => {
-            const feed = feedMap[id];
-            if (!feed) return null;
-            const completion = await getSubjectCompletion(id, userId);
-            return { ...feed, completion };
-        }));
-        const [prereqs, successors] = await Promise.all([
-            withCompletion(prereqFeedIds),
-            withCompletion(successorFeedIds)
-        ]);
-        res.json({ success: true, prereqs: prereqs.filter(Boolean), successors: successors.filter(Boolean) });
-    } catch (error) {
-        console.error('/knowledge/subject/:feedId/prereqs GET error:', error);
-        res.status(500).json({ success: false, error: error.message });
-    }
-});
-
-// ============================================================
-// POST /knowledge/subject/:feedId/prereqs — add a prerequisite subject
-// ============================================================
-router.post('/knowledge/subject/:feedId/prereqs', authenticateCheck, async (req, res) => {
-    try {
-        const { feedId } = req.params;
-        const { prerequisite_id } = req.body;
-        const userId = req.session?.user_id;
-        if (!prerequisite_id) return res.status(400).json({ success: false, error: 'prerequisite_id is required' });
-        if (feedId === prerequisite_id) return res.status(400).json({ success: false, error: 'A subject cannot be its own prerequisite' });
-        if (!await canManageSubject(feedId, userId)) return res.status(403).json({ success: false, error: 'Not authorised' });
-        // Prevent circular dependency: check if feedId is already a prerequisite of prerequisite_id (direct or indirect)
-        const wouldCreateCycle = await SubjectPrerequisites.findOne({ where: { subject_id: prerequisite_id, prerequisite_id: feedId } });
-        if (wouldCreateCycle) return res.status(400).json({ success: false, error: 'This would create a circular dependency' });
-        const prereqFeed = await Feeds.findByPk(prerequisite_id, { attributes: ['feed_id', 'feed_name', 'feed_photo'], raw: true });
-        if (!prereqFeed) return res.status(404).json({ success: false, error: 'Subject not found' });
-        const [row, created] = await SubjectPrerequisites.findOrCreate({
-            where: { subject_id: feedId, prerequisite_id },
-            defaults: { prereq_id: v4(), subject_id: feedId, prerequisite_id }
-        });
-        if (!created) return res.status(409).json({ success: false, error: 'Already a prerequisite' });
-        const completion = await getSubjectCompletion(prerequisite_id, userId);
-        res.status(201).json({ success: true, prereq: { ...prereqFeed, completion } });
-    } catch (error) {
-        console.error('/knowledge/subject/:feedId/prereqs POST error:', error);
-        res.status(500).json({ success: false, error: error.message });
-    }
-});
-
-// ============================================================
-// DELETE /knowledge/subject/:feedId/prereqs/:prerequisiteId — remove a prerequisite
-// ============================================================
-router.delete('/knowledge/subject/:feedId/prereqs/:prerequisiteId', authenticateCheck, async (req, res) => {
-    try {
-        const { feedId, prerequisiteId } = req.params;
-        const userId = req.session?.user_id;
-        if (!await canManageSubject(feedId, userId)) return res.status(403).json({ success: false, error: 'Not authorised' });
-        await SubjectPrerequisites.destroy({ where: { subject_id: feedId, prerequisite_id: prerequisiteId } });
-        res.json({ success: true });
-    } catch (error) {
-        console.error('/knowledge/subject/:feedId/prereqs/:prerequisiteId DELETE error:', error);
         res.status(500).json({ success: false, error: error.message });
     }
 });

@@ -5,15 +5,26 @@ import { Users } from "./users.js";
 const DeepFeeds = sequelize.define('deep_feeds', {
     deep_feed_id: { type: STRING(36), primaryKey: true },
     name: { type: STRING(36), allowNull: false },
-    owner_id: { type: STRING(36), allowNull: false },  
+    owner_id: { type: STRING(36), allowNull: false },
     parent_id: { type: STRING(36), allowNull: true, references: { model: 'DeepFeeds', key: 'deep_feed_id' } },
+    feed_type: { type: STRING(10), allowNull: false, defaultValue: 'users' },
+    description: { type: STRING(500), allowNull: true },
+    follower_count: { type: INTEGER, defaultValue: 0 },
+    is_public: { type: BOOLEAN, defaultValue: false },
 }, { tableName: 'deep_feeds', timestamps: false });
 
 const DeepFeedContent = sequelize.define('deep_feed_content', {
     content_id: { type: STRING(36), primaryKey: true },
     deep_feed_id: { type: STRING(36), allowNull: false, references: { model: 'DeepFeeds', key: 'deep_feed_id' } },
     feed_id: { type: STRING(36), allowNull: true },
+    display_order: { type: INTEGER, defaultValue: 0 },
 }, { tableName: 'deep_feed_content', timestamps: false });
+
+const DeepFeedFollowers = sequelize.define('deep_feed_followers', {
+    follower_id: { type: STRING(36), primaryKey: true },
+    deep_feed_id: { type: STRING(36), primaryKey: true },
+    followed_at: { type: DataTypes.DATE(3), defaultValue: sequelize.literal('CURRENT_TIMESTAMP(3)') },
+}, { tableName: 'deep_feed_followers', timestamps: false });
 
 const Feeds = sequelize.define('feeds', {
     category: { type: STRING(20), allowNull: true },
@@ -125,6 +136,7 @@ const SavedPostChannels = sequelize.define('saved_post_channels', {
 export {
     DeepFeeds,
     DeepFeedContent,
+    DeepFeedFollowers,
     Feeds,
     FeedChannels,
     FeedChannelMessages,
