@@ -238,10 +238,10 @@ router.put('/deep_feed/:deepFeedId', standardLimiter, authenticateCheck, async (
     try {
         const { deepFeedId } = req.params;
         const { name, description, is_public } = req.body;
-        const userId = req.session?.user_id;
+        const viewerId = req.session?.viewer_id;
         const deepFeed = await DeepFeeds.findByPk(deepFeedId, { attributes: ['owner_id'], raw: true });
         if (!deepFeed) return res.status(404).json({ success: false, message: 'Not found' });
-        if (deepFeed.owner_id !== userId) return res.status(403).json({ success: false, message: 'Not authorised' });
+        if (deepFeed.owner_id !== viewerId) return res.status(403).json({ success: false, message: 'Not authorised' });
         const updates = {};
         if (name !== undefined) {
             const nameCheck = ValidateTextInput(name, 1, 30);
@@ -262,11 +262,11 @@ router.put('/deep_feed/:deepFeedId', standardLimiter, authenticateCheck, async (
 router.post('/deep_feed_content/reorder', standardLimiter, authenticateCheck, async (req, res) => {
     try {
         const { deepFeedId, orderedContentIds } = req.body;
-        const userId = req.session?.user_id;
+        const viewerId = req.session?.viewer_id;
         if (!Array.isArray(orderedContentIds)) return res.status(400).json({ success: false, message: 'orderedContentIds must be an array' });
         const deepFeed = await DeepFeeds.findByPk(deepFeedId, { attributes: ['owner_id'], raw: true });
         if (!deepFeed) return res.status(404).json({ success: false, message: 'Not found' });
-        if (deepFeed.owner_id !== userId) return res.status(403).json({ success: false, message: 'Not authorised' });
+        if (deepFeed.owner_id !== viewerId) return res.status(403).json({ success: false, message: 'Not authorised' });
         await Promise.all(orderedContentIds.map((contentId, index) =>
             DeepFeedContent.update({ display_order: index }, { where: { content_id: contentId, deep_feed_id: deepFeedId } })
         ));
