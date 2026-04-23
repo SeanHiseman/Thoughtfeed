@@ -7,6 +7,7 @@
   "scripts": {
     "start": "node app.js",
     "dev": "nodemon app.js",
+    "test": "jest --config jest.config.cjs",
     "create-test-data": "node custom_algorithms/datasetCreation.js",
     "delete-test-data": "node custom_algorithms/datasetDeletion.js",
     "batch-calc-hot": "node functions/calculation/batchCalcHotness.js"
@@ -88,6 +89,13 @@
     "yauzl": "^3.2.0"
   },
   "devDependencies": {
-    "@faker-js/faker": "^9.9.0"
+    "@babel/core": "^7.29.0",
+    "@babel/preset-env": "^7.29.2",
+    "@faker-js/faker": "^9.9.0",
+    "babel-jest": "^30.3.0",
+    "babel-plugin-transform-import-meta": "^2.3.3",
+    "jest": "^30.3.0",
+    "sqlite3": "^6.0.1",
+    "supertest": "^7.2.2"
   }
 }

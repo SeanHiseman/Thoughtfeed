@@ -11,6 +11,8 @@ each lesson is split into parts. Note that sometimes, lessons comprised of posts
 
 Instructions:
 
+When implementing new code, always add necessary tests to the testing suite
+
 Minimise API calls. For info personal to the user, cache in local storage rather than relying on API calls where possible. 
 
 Minimise code duplication. Use reusable helpers and functions where possible.

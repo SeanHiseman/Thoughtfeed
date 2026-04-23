@@ -236,10 +236,6 @@
     display: flex;
     justify-content: center;
     padding: clamp(24px, 4vw, 44px) clamp(16px, 4vw, 32px);
-    border-top: 1px solid rgba(255, 255, 255, 0.04);
-}
-.welcome-showcase:nth-child(even) {
-    background: rgba(0, 0, 0, 0.15);
 }
 .welcome-showcase-content {
     display: flex;
@@ -686,7 +682,6 @@
     flex-direction: column;
     align-items: center;
     padding: clamp(24px, 4vw, 44px) clamp(16px, 4vw, 32px);
-    border-top: 1px solid rgba(255, 255, 255, 0.04);
     text-align: center;
 }
 .welcome-demo .welcome-section-body {
@@ -768,8 +763,6 @@
     flex-direction: column;
     align-items: center;
     padding: clamp(24px, 4vw, 44px) clamp(16px, 4vw, 32px);
-    border-top: 1px solid rgba(255, 255, 255, 0.04);
-    background: rgba(0, 0, 0, 0.15);
     text-align: center;
 }
 .welcome-steps-section .welcome-section-title {
@@ -832,7 +825,6 @@
     flex-direction: column;
     align-items: center;
     padding: clamp(32px, 5vw, 56px) clamp(16px, 4vw, 32px);
-    border-top: 1px solid rgba(255, 255, 255, 0.04);
     text-align: center;
 }
 .welcome-cta-title {

@@ -29,7 +29,13 @@
       "WebFetch(domain:pricepertoken.com)",
       "WebFetch(domain:api.x.ai)",
       "WebFetch(domain:ai.google.dev)",
-      "Bash(xargs basename *)"
+      "Bash(xargs basename *)",
+      "Bash(node_modules/.bin/jest --config jest.config.cjs --testPathPatterns=\"authentication\")",
+      "Bash(node_modules/.bin/jest --config jest.config.cjs --help)",
+      "Bash(node_modules/.bin/jest --config jest.config.cjs --testPathPattern=\"authentication\")",
+      "Bash(node_modules/.bin/jest --config jest.config.cjs --clearCache)",
+      "Bash(node_modules/.bin/jest --config jest.config.cjs --testPathPatterns=\"authentication\" --verbose)",
+      "Bash(node_modules/.bin/jest *)"
     ]
   }
 }
