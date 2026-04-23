@@ -76,7 +76,7 @@ const CombinedFeedWidget = ({ feed, onFollowChange }) => {
     return (
         <div className="explore-block bg-gray-800 rounded-lg flex flex-col items-flex-start feed-widget-container combined-feed-widget">
             <div className="feed-widget-info">
-                <Link className="feed-widget-link" to={`/deep_feed/${feed?.deep_feed_id}`}>
+                <Link className="feed-widget-link" to={`/c/${feed?.deep_feed_id}`}>
                     <FaUsers className="combined-feed-icon" />
                     <p className="feed-list-text feed-widget-name">{feed?.feed_name || '(Unknown)'}</p>
                 </Link>

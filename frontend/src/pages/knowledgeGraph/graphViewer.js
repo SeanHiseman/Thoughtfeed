@@ -282,10 +282,10 @@ const GraphViewer = ({ graph, setGraph, progress, setProgress, feedName: feedNam
         setEditingGraph(false);
     };
 
-    const lessonUrl = (lessonId, postId) => {
-        const fn = graph.feed_name || feedNameProp;
-        const cn = graph.channel_name || channelNameProp;
-        if (!fn || !cn) return null;
+    const lessonUrl = (lessonId, postId, node = null) => {
+        const fn = graph.feed_name || feedNameProp || node?.feed_name;
+        const cn = graph.channel_name || channelNameProp || node?.channel_name || 'Main';
+        if (!fn) return null;
         const id = lessonId || postId;
         return id ? `/s/${fn}/${cn}/${id}` : null;
     };
@@ -302,7 +302,7 @@ const GraphViewer = ({ graph, setGraph, progress, setProgress, feedName: feedNam
             if (res.data.success) {
                 setProgress(prev => ({ ...prev, [node.node_id]: { ...prev[node.node_id], status: 'in_progress' } }));
                 localStorage.removeItem("lessonsFeedMeta");
-                const url = lessonUrl(res.data.lesson_id, res.data.post_id);
+                const url = lessonUrl(res.data.lesson_id, res.data.post_id, node);
                 if (url) { onNavigate?.(); navigate(url); }
             }
         } catch (err) {
@@ -318,7 +318,7 @@ const GraphViewer = ({ graph, setGraph, progress, setProgress, feedName: feedNam
     }, [generating, graph, navigate, setProgress]);
 
     const handleViewLesson = useCallback((node) => {
-        const url = lessonUrl(node.lesson_id, node.post_id);
+        const url = lessonUrl(node.lesson_id, node.post_id, node);
         if (url) { onNavigate?.(); navigate(url); }
     }, [graph, navigate, onNavigate]);
 

@@ -7,6 +7,7 @@ const KnowledgeGraphs = sequelize.define('knowledge_graphs', {
     description: { type: TEXT, allowNull: true },
     subject: { type: STRING(500), allowNull: false },
     creator_id: { type: STRING(36), allowNull: true },
+    deep_feed_id: { type: STRING(36), allowNull: true },
     feed_id: { type: STRING(36), allowNull: true },
     node_count: { type: INTEGER, defaultValue: 0 },
     is_public: { type: BOOLEAN, defaultValue: true },
@@ -17,6 +18,7 @@ const KnowledgeGraphs = sequelize.define('knowledge_graphs', {
     timestamps: false,
     indexes: [
         { name: 'idx_kg_creator', fields: ['creator_id'] },
+        { name: 'idx_kg_deep_feed', fields: ['deep_feed_id'] },
         { name: 'idx_kg_public', fields: ['is_public'] },
         { name: 'idx_kg_feed', fields: ['feed_id'] }
     ]

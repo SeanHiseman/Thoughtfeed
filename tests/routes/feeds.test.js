@@ -10,7 +10,7 @@ import supertest from 'supertest';
 import { v4 as uuidv4 } from 'uuid';
 import createApp from '../testApp.js';
 import { createTestUser, getAuthAgent, createTestPost } from '../helpers.js';
-import { Feeds, FeedChannels, Followers } from '../../models/relationships.js';
+import { DeepFeeds, DeepFeedContent, DeepFeedFollowers, Feeds, FeedChannels, Followers } from '../../models/relationships.js';
 
 let app;
 beforeAll(() => { app = createApp(); });
@@ -356,5 +356,64 @@ describe('GET /api/combined_subjects', () => {
   test('returns 200 with list', async () => {
     const res = await supertest(app).get('/api/combined_subjects');
     expect(res.status).toBe(200);
+  });
+});
+
+async function createDeepFeed(ownerFeedId, name = 'TestDeepFeed') {
+  const deep_feed_id = uuidv4();
+  await DeepFeeds.create({ deep_feed_id, name, owner_id: ownerFeedId, feed_type: 'subjects', follower_count: 0, is_public: false });
+  return deep_feed_id;
+}
+
+describe('DELETE /api/delete_deep_feed', () => {
+  test('returns 401 when not authenticated', async () => {
+    const res = await supertest(app).delete('/api/delete_deep_feed').send({ deepFeedId: uuidv4() });
+    expect(res.status).toBe(401);
+  });
+
+  test('returns 404 for non-existent deep feed', async () => {
+    const { agent } = await getAuthAgent(app);
+    const res = await agent.delete('/api/delete_deep_feed').send({ deepFeedId: uuidv4() });
+    expect(res.status).toBe(404);
+  });
+
+  test('returns 403 when requester is not the owner', async () => {
+    const owner = await createTestUser({ username: 'dfowner1', email: 'dfowner1@test.com' });
+    const deep_feed_id = await createDeepFeed(owner.feed_id);
+    const { agent } = await getAuthAgent(app);
+    const res = await agent.delete('/api/delete_deep_feed').send({ deepFeedId: deep_feed_id });
+    expect(res.status).toBe(403);
+  });
+
+  test('deletes deep feed, its contents, and followers', async () => {
+    const { agent, user } = await getAuthAgent(app);
+    const deep_feed_id = await createDeepFeed(user.feed_id);
+    const content_id = uuidv4();
+    const subject_id = uuidv4();
+    await Feeds.create({ feed_id: subject_id, feed_name: 'SubjectForDelete', description: '', feed_photo: 'default.jpg', type: 'public', is_group: true, feed_owner: user.user_id, follower_count: 0 });
+    await DeepFeedContent.create({ content_id, deep_feed_id, feed_id: subject_id, display_order: 0 });
+    await DeepFeedFollowers.create({ follower_id: user.feed_id, deep_feed_id });
+
+    const res = await agent.delete('/api/delete_deep_feed').send({ deepFeedId: deep_feed_id });
+    expect(res.status).toBe(200);
+    expect(res.body.success).toBe(true);
+
+    expect(await DeepFeeds.findByPk(deep_feed_id)).toBeNull();
+    expect(await DeepFeedContent.findOne({ where: { deep_feed_id } })).toBeNull();
+    expect(await DeepFeedFollowers.findOne({ where: { deep_feed_id } })).toBeNull();
+  });
+
+  test('nullifies parent_id on child deep feeds', async () => {
+    const { agent, user } = await getAuthAgent(app);
+    const parent_id = await createDeepFeed(user.feed_id, 'ParentFeed');
+    const child_id = uuidv4();
+    await DeepFeeds.create({ deep_feed_id: child_id, name: 'ChildFeed', owner_id: user.feed_id, feed_type: 'subjects', follower_count: 0, is_public: false, parent_id });
+
+    const res = await agent.delete('/api/delete_deep_feed').send({ deepFeedId: parent_id });
+    expect(res.status).toBe(200);
+
+    const child = await DeepFeeds.findByPk(child_id);
+    expect(child).not.toBeNull();
+    expect(child.parent_id).toBeNull();
   });
 });

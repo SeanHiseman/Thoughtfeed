@@ -65,6 +65,108 @@ router.post('/knowledge/create', authenticateCheck, standardLimiter, async (req,
 });
 
 // ============================================================
+// Shared helper — build node records from AI-parsed nodes
+// topicIdResolver(node) returns the topic_id (or null) for a given node
+// ============================================================
+function buildNodeRecords(graphId, parsedNodes, topicIdResolver) {
+    const idMap = {};
+    for (const node of parsedNodes) idMap[node.id] = v4();
+    const depthGroups = {};
+    for (const node of parsedNodes) {
+        const d = node.depth || 0;
+        (depthGroups[d] = depthGroups[d] || []).push(node);
+    }
+    return parsedNodes.map(node => {
+        const d = node.depth || 0;
+        const group = depthGroups[d];
+        const indexInGroup = group.indexOf(node);
+        const totalInGroup = group.length;
+        return {
+            node_id: idMap[node.id],
+            graph_id: graphId,
+            title: (node.title || 'Untitled').slice(0, 200),
+            description: (node.description || '').slice(0, 1000),
+            topic_id: topicIdResolver(node),
+            position_x: (indexInGroup - (totalInGroup - 1) / 2) * 250,
+            position_y: d * 150,
+            depth: d,
+            prerequisites: (node.prerequisites || []).map(pid => idMap[pid]).filter(Boolean),
+            is_generating: false
+        };
+    });
+}
+
+// ============================================================
+// Shared helper — build full graph response with progress for any graph
+// Handles both regular graphs (topic_id = channel_id) and combined (topic_id = feed_id)
+// ============================================================
+async function buildGraphWithProgress(graph, userId) {
+    let feed_name = null;
+    if (graph.feed_id) {
+        const subjectFeed = await Feeds.findByPk(graph.feed_id, { attributes: ['feed_name'] });
+        feed_name = subjectFeed?.feed_name || null;
+    }
+    const topicIds = [...new Set(graph.nodes.map(n => n.topic_id).filter(Boolean))];
+    const topicNameMap = {};
+    if (topicIds.length) {
+        if (graph.deep_feed_id) {
+            // Combined graph: topic_id stores subject feed_id
+            const feeds = await Feeds.findAll({ where: { feed_id: { [Op.in]: topicIds } }, attributes: ['feed_id', 'feed_name'], raw: true });
+            for (const f of feeds) topicNameMap[f.feed_id] = f.feed_name;
+        } else {
+            const channels = await FeedChannels.findAll({ where: { channel_id: { [Op.in]: topicIds } }, attributes: ['channel_id', 'channel_name'] });
+            for (const t of channels) topicNameMap[t.channel_id] = t.channel_name;
+        }
+    }
+    let progressMap = {};
+    if (userId) {
+        let existing = await UserNodeProgress.findAll({ where: { user_id: userId, graph_id: graph.graph_id } });
+        if (existing.length === 0 && graph.nodes.length > 0) {
+            await UserNodeProgress.bulkCreate(graph.nodes.map(node => ({
+                progress_id: v4(),
+                user_id: userId,
+                node_id: node.node_id,
+                graph_id: graph.graph_id,
+                status: Array.isArray(node.prerequisites) && node.prerequisites.length > 0 ? 'locked' : 'available'
+            })), { ignoreDuplicates: true });
+            existing = await UserNodeProgress.findAll({ where: { user_id: userId, graph_id: graph.graph_id } });
+        }
+        for (const p of existing) progressMap[p.node_id] = { status: p.status, score: p.score, completed_at: p.completed_at };
+    }
+    return {
+        graph_id: graph.graph_id,
+        title: graph.title,
+        description: graph.description,
+        subject: graph.subject,
+        feed_name,
+        feed_id: graph.feed_id,
+        deep_feed_id: graph.deep_feed_id || null,
+        creator_id: graph.creator_id,
+        creator_username: graph.creator?.username || null,
+        node_count: graph.node_count,
+        is_public: graph.is_public,
+        created_at: graph.created_at,
+        nodes: graph.nodes.map(n => ({
+            node_id: n.node_id,
+            title: n.title,
+            description: n.description,
+            topic_id: n.topic_id,
+            topic_name: n.topic_id ? (topicNameMap[n.topic_id] || null) : null,
+            feed_name: graph.deep_feed_id ? (n.topic_id ? topicNameMap[n.topic_id] || null : null) : feed_name,
+            channel_name: graph.deep_feed_id ? 'Main' : null,
+            post_id: n.post_id,
+            lesson_id: n.lesson_id,
+            position_x: n.position_x,
+            position_y: n.position_y,
+            depth: n.depth,
+            prerequisites: n.prerequisites || [],
+            is_generating: n.is_generating
+        })),
+        progress: progressMap
+    };
+}
+
+// ============================================================
 // Shared helper — create a knowledge graph for an entire subject (feed)
 // ============================================================
 export async function createGraphForFeed(feedId, feedName, topics, grok, hasMembership = false, attachmentContent = null) {
@@ -119,41 +221,15 @@ Rules:
     if (!parsed.nodes || !Array.isArray(parsed.nodes) || parsed.nodes.length === 0) {
         throw new Error('AI returned invalid graph structure');
     }
-    // Build a lookup from topic name → channel_id
     const topicNameToId = {};
     for (const t of topics) {
         const name = t.channel_name || t;
         topicNameToId[name.toLowerCase()] = t.channel_id || null;
     }
-    const idMap = {};
-    for (const node of parsed.nodes) { idMap[node.id] = v4(); }
-    const depthGroups = {};
-    for (const node of parsed.nodes) {
-        const d = node.depth || 0;
-        if (!depthGroups[d]) depthGroups[d] = [];
-        depthGroups[d].push(node);
-    }
     const graphId = v4();
-    const nodeRecords = parsed.nodes.map(node => {
-        const d = node.depth || 0;
-        const group = depthGroups[d];
-        const indexInGroup = group.indexOf(node);
-        const totalInGroup = group.length;
-        // Resolve topic_id from the node's topic name
-        const topicId = node.topic ? (topicNameToId[node.topic.toLowerCase()] || null) : null;
-        return {
-            node_id: idMap[node.id],
-            graph_id: graphId,
-            title: (node.title || 'Untitled').slice(0, 200),
-            description: (node.description || '').slice(0, 1000),
-            topic_id: topicId,
-            position_x: (indexInGroup - (totalInGroup - 1) / 2) * 250,
-            position_y: d * 150,
-            depth: d,
-            prerequisites: (node.prerequisites || []).map(pid => idMap[pid]).filter(Boolean),
-            is_generating: false
-        };
-    });
+    const nodeRecords = buildNodeRecords(graphId, parsed.nodes, node =>
+        node.topic ? (topicNameToId[node.topic.toLowerCase()] || null) : null
+    );
     await KnowledgeGraphs.create({
         graph_id: graphId,
         title: (parsed.title || feedName).slice(0, 200),
@@ -344,7 +420,7 @@ router.get('/knowledge/lessons_queue', authenticateCheck, async (req, res) => {
                     user_id: userId,
                     node_id: node.node_id,
                     graph_id: graphId,
-                    status: 'available'
+                    status: Array.isArray(node.prerequisites) && node.prerequisites.length > 0 ? 'locked' : 'available'
                 }));
                 try {
                     await UserNodeProgress.bulkCreate(bulk, { ignoreDuplicates: true });
@@ -419,6 +495,7 @@ router.get('/knowledge/lessons_queue', authenticateCheck, async (req, res) => {
                 ...post,
                 lesson_content: undefined,
                 node_id: node.node_id,
+                node_depth: node.depth || 0,
                 graph_id: node.graph_id,
                 node_status: node.status,
                 has_upvoted: post.votes?.[0]?.upvotes > 0 || false,
@@ -776,6 +853,126 @@ router.get('/knowledge/lessons_queue', authenticateCheck, async (req, res) => {
 });
 
 // ============================================================
+// POST /knowledge/deep_feed/create — Combine existing subject knowledge graphs into one
+// Nodes are copied from each subject's existing graph; topic_id = subject feed_id for labelling
+// ============================================================
+router.post('/knowledge/deep_feed/create', authenticateCheck, async (req, res) => {
+    try {
+        const { deepFeedId } = req.body;
+        const userId = req.session.user_id;
+        if (!userId) return res.status(401).json({ success: false, error: 'Not authenticated' });
+        if (!deepFeedId) return res.status(400).json({ success: false, error: 'deepFeedId required' });
+
+        const contents = await DeepFeedContent.findAll({
+            where: { deep_feed_id: deepFeedId },
+            attributes: ['feed_id'],
+            raw: true
+        });
+        const subjectFeedIds = contents.map(c => c.feed_id).filter(Boolean);
+        if (!subjectFeedIds.length) return res.status(400).json({ success: false, error: 'No subjects in this feed' });
+
+        const subjects = await Feeds.findAll({
+            where: { feed_id: { [Op.in]: subjectFeedIds }, is_group: true },
+            attributes: ['feed_id', 'feed_name'],
+            raw: true
+        });
+        if (!subjects.length) return res.status(400).json({ success: false, error: 'No valid subjects found' });
+
+        // Load existing graphs for each subject (only subjects that already have one)
+        const subjectGraphs = await KnowledgeGraphs.findAll({
+            where: { feed_id: { [Op.in]: subjectFeedIds } },
+            include: [{ model: KnowledgeNodes, as: 'nodes' }]
+        });
+        const graphsWithNodes = subjectGraphs.filter(g => g.nodes && g.nodes.length > 0);
+        if (!graphsWithNodes.length) {
+            return res.status(400).json({ success: false, error: 'No knowledge graphs exist yet for the subjects in this feed' });
+        }
+
+        // Delete existing combined graph
+        const existing = await KnowledgeGraphs.findOne({ where: { deep_feed_id: deepFeedId } });
+        if (existing) {
+            await UserNodeProgress.destroy({ where: { graph_id: existing.graph_id } });
+            await KnowledgeNodes.destroy({ where: { graph_id: existing.graph_id } });
+            await KnowledgeGraphs.destroy({ where: { graph_id: existing.graph_id } });
+        }
+
+        const graphId = v4();
+        const nodeRecords = [];
+        let xOffset = 0;
+
+        for (const sg of graphsWithNodes) {
+            const nodes = sg.nodes;
+            // Remap old node_ids to new ones scoped to the combined graph
+            const idMap = {};
+            for (const node of nodes) idMap[node.node_id] = v4();
+
+            // Offset this subject's nodes horizontally so subjects sit side-by-side
+            const xs = nodes.map(n => n.position_x || 0);
+            const minX = Math.min(...xs);
+            const maxX = Math.max(...xs);
+
+            for (const node of nodes) {
+                nodeRecords.push({
+                    node_id: idMap[node.node_id],
+                    graph_id: graphId,
+                    title: node.title,
+                    description: node.description,
+                    topic_id: sg.feed_id, // subject feed_id — used for colour/label in GraphViewer
+                    post_id: node.post_id || null,
+                    lesson_id: node.lesson_id || null,
+                    position_x: (node.position_x || 0) - minX + xOffset,
+                    position_y: node.position_y || 0,
+                    depth: node.depth || 0,
+                    prerequisites: (node.prerequisites || []).map(pid => idMap[pid]).filter(Boolean),
+                    is_generating: false
+                });
+            }
+            xOffset += (maxX - minX) + 400; // 400px gap between subject clusters
+        }
+
+        const subjectNames = subjects.map(s => s.feed_name);
+        await KnowledgeGraphs.create({
+            graph_id: graphId,
+            title: subjectNames.join(' + '),
+            description: null,
+            subject: subjectNames.join(', '),
+            creator_id: userId,
+            deep_feed_id: deepFeedId,
+            feed_id: null,
+            node_count: nodeRecords.length,
+            is_public: false
+        });
+        await KnowledgeNodes.bulkCreate(nodeRecords);
+
+        res.status(201).json({ success: true, graph_id: graphId, title: subjectNames.join(' + '), node_count: nodeRecords.length });
+    } catch (error) {
+        console.error('/knowledge/deep_feed/create error:', error);
+        if (!res.headersSent) res.status(500).json({ success: false, error: error.message });
+    }
+});
+
+// ============================================================
+// GET /knowledge/deep_feed/:deepFeedId — Fetch stored combined graph with user progress
+// Delegates to the shared buildGraphWithProgress helper used by GET /knowledge/:graphId
+// ============================================================
+router.get('/knowledge/deep_feed/:deepFeedId', async (req, res) => {
+    try {
+        const { deepFeedId } = req.params;
+        const userId = req.session?.user_id;
+        const graph = await KnowledgeGraphs.findOne({
+            where: { deep_feed_id: deepFeedId },
+            include: [{ model: KnowledgeNodes, as: 'nodes' }, { model: Users, as: 'creator', attributes: ['username'] }]
+        });
+        if (!graph) return res.json({ success: true, graph: null });
+        const graphData = await buildGraphWithProgress(graph, userId);
+        res.json({ success: true, graph: graphData, progress: graphData.progress });
+    } catch (error) {
+        console.error('/knowledge/deep_feed/:deepFeedId error:', error);
+        res.status(500).json({ success: false, error: error.message });
+    }
+});
+
+// ============================================================
 // POST /knowledge/dismiss_lessons — Batch dismiss lessons (scrolled past without interaction)
 // ============================================================
 router.post('/knowledge/dismiss_lessons', authenticateCheck, async (req, res) => {
@@ -1002,7 +1199,7 @@ router.post('/widget/dismiss', authenticateCheck, async (req, res) => {
 // ============================================================
 // GET /knowledge/:graphId — Full graph + user progress
 // ============================================================
-router.get('/knowledge/:graphId', authenticateCheck, async (req, res) => {
+router.get('/knowledge/:graphId', async (req, res) => {
     try {
         const { graphId } = req.params;
         const userId = req.session.user_id;
@@ -1013,76 +1210,8 @@ router.get('/knowledge/:graphId', authenticateCheck, async (req, res) => {
             ]
         });
         if (!graph) return res.status(404).json({ success: false, error: 'Graph not found' });
-        // Get subject feed name for navigation
-        let feed_name = null;
-        if (graph.feed_id) {
-            const subjectFeed = await Feeds.findByPk(graph.feed_id, { attributes: ['feed_name'] });
-            feed_name = subjectFeed?.feed_name || null;
-        }
-        // Build topic name lookup from node topic_ids
-        const topicIds = [...new Set(graph.nodes.map(n => n.topic_id).filter(Boolean))];
-        const topics = topicIds.length ? await FeedChannels.findAll({ where: { channel_id: topicIds }, attributes: ['channel_id', 'channel_name'] }) : [];
-        const topicNameMap = {};
-        for (const t of topics) topicNameMap[t.channel_id] = t.channel_name;
-        // Get or initialize progress for this user
-        let progressMap = {};
-        if (userId) {
-            let existing = await UserNodeProgress.findAll({
-                where: { user_id: userId, graph_id: graphId }
-            });
-            if (existing.length === 0 && graph.nodes.length > 0) {
-                // Initialize progress for new user
-                const progressRecords = graph.nodes.map(node => ({
-                    progress_id: v4(),
-                    user_id: userId,
-                    node_id: node.node_id,
-                    graph_id: graphId,
-                    status: 'available'
-                }));
-                await UserNodeProgress.bulkCreate(progressRecords);
-                existing = await UserNodeProgress.findAll({
-                    where: { user_id: userId, graph_id: graphId }
-                });
-            }
-            for (const p of existing) {
-                progressMap[p.node_id] = {
-                    status: p.status,
-                    score: p.score,
-                    completed_at: p.completed_at
-                };
-            }
-        }
-        res.json({
-            success: true,
-            graph: {
-                graph_id: graph.graph_id,
-                title: graph.title,
-                description: graph.description,
-                subject: graph.subject,
-                feed_name,
-                feed_id: graph.feed_id,
-                creator_id: graph.creator_id,
-                creator_username: graph.creator?.username || null,
-                node_count: graph.node_count,
-                is_public: graph.is_public,
-                created_at: graph.created_at,
-                nodes: graph.nodes.map(n => ({
-                    node_id: n.node_id,
-                    title: n.title,
-                    description: n.description,
-                    topic_id: n.topic_id,
-                    topic_name: n.topic_id ? topicNameMap[n.topic_id] || null : null,
-                    post_id: n.post_id,
-                    lesson_id: n.lesson_id,
-                    position_x: n.position_x,
-                    position_y: n.position_y,
-                    depth: n.depth,
-                    prerequisites: n.prerequisites || [],
-                    is_generating: n.is_generating
-                }))
-            },
-            progress: progressMap
-        });
+        const graphData = await buildGraphWithProgress(graph, userId);
+        res.json({ success: true, graph: graphData, progress: graphData.progress });
     } catch (error) {
         console.error('/knowledge/:graphId error:', error);
         res.status(500).json({ success: false, error: error.message });

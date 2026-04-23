@@ -182,6 +182,21 @@ router.post('/add_to_deep_feed', higherLimiter, async (req, res) => {
             display_order: maxOrder + 1
         });
         res.status(201).json({ success: true, content });
+        // Regenerate combined graph in the background if one already exists
+        if (deepFeed?.feed_type === 'subjects') {
+            setImmediate(async () => {
+                try {
+                    const existing = await KnowledgeGraphs.findOne({ where: { deep_feed_id: deepFeedId } });
+                    if (!existing) return;
+                    // Signal frontend to regenerate by deleting stale graph — client will prompt user to refresh
+                    await UserNodeProgress.destroy({ where: { graph_id: existing.graph_id } });
+                    await KnowledgeNodes.destroy({ where: { graph_id: existing.graph_id } });
+                    await KnowledgeGraphs.destroy({ where: { graph_id: existing.graph_id } });
+                } catch (err) {
+                    console.error('[add_to_deep_feed] graph cleanup error:', err.message);
+                }
+            });
+        }
     } catch (error) {
         console.error(new Date().toISOString(), '/add_to_deep_feed error:', error);
         res.status(500).json({ success: false, message: 'Error adding to feed' });
@@ -254,25 +269,6 @@ router.put('/deep_feed/:deepFeedId', standardLimiter, authenticateCheck, async (
     } catch (error) {
         console.error(new Date().toISOString(), 'PUT /deep_feed/:deepFeedId error:', error);
         res.status(500).json({ success: false, message: 'Error updating' });
-    }
-});
-
-// Reorder contents of a combined subject path
-router.post('/deep_feed_content/reorder', standardLimiter, authenticateCheck, async (req, res) => {
-    try {
-        const { deepFeedId, orderedContentIds } = req.body;
-        const viewerId = req.session?.viewer_id;
-        if (!Array.isArray(orderedContentIds)) return res.status(400).json({ success: false, message: 'orderedContentIds must be an array' });
-        const deepFeed = await DeepFeeds.findByPk(deepFeedId, { attributes: ['owner_id'], raw: true });
-        if (!deepFeed) return res.status(404).json({ success: false, message: 'Not found' });
-        if (deepFeed.owner_id !== viewerId) return res.status(403).json({ success: false, message: 'Not authorised' });
-        await Promise.all(orderedContentIds.map((contentId, index) =>
-            DeepFeedContent.update({ display_order: index }, { where: { content_id: contentId, deep_feed_id: deepFeedId } })
-        ));
-        res.json({ success: true });
-    } catch (error) {
-        console.error(new Date().toISOString(), '/deep_feed_content/reorder error:', error);
-        res.status(500).json({ success: false, message: 'Error reordering' });
     }
 });
 
@@ -744,7 +740,7 @@ router.post('/create_deep_feed', standardLimiter, authenticateCheck, async (req,
     }
 });
 
-router.get('/deep_feed_contents/:deepFeedId', standardLimiter, authenticateCheck, async (req, res) => {
+router.get('/deep_feed_contents/:deepFeedId', standardLimiter, async (req, res) => {
     try {
         const { deepFeedId } = req.params;
         const userId = req.session?.user_id;
@@ -757,6 +753,9 @@ router.get('/deep_feed_contents/:deepFeedId', standardLimiter, authenticateCheck
                 raw: false
             })
         ]);
+        if (deepFeed && !deepFeed.is_public && deepFeed.owner_id !== userId) {
+            return res.status(403).json({ success: false, message: 'This combined feed is private' });
+        }
         let formattedContents = contents.map(c => (c.toJSON ? c.toJSON() : c));
         // For subject paths, include completion % per subject
         if (deepFeed?.feed_type === 'subjects' && userId) {
@@ -800,7 +799,7 @@ router.get('/deep_feed_contents/:deepFeedId', standardLimiter, authenticateCheck
     }
 });
 
-router.post('/deep_feed_posts', standardLimiter, authenticateCheck, async (req, res) => {
+router.post('/deep_feed_posts', standardLimiter, async (req, res) => {
     try {
         const { deepFeedId, excludePostIds = [], followedFeedIds: rawFollowedFeedIds, limit = 50, offset = 0 } = req.body;
         let followedFeedIds = rawFollowedFeedIds || [];
@@ -808,8 +807,8 @@ router.post('/deep_feed_posts', standardLimiter, authenticateCheck, async (req, 
             followedFeedIds = [followedFeedIds];
         }
         followedFeedIds = followedFeedIds.map(id => id?.toString().trim()).filter(Boolean);
-        const userId = req.session.user_id;
-        const viewerId = req.session.viewer_id;
+        const userId = req.session?.user_id;
+        const viewerId = req.session?.viewer_id;
         let deepFeed = null;
         if (deepFeedId === 'following' || deepFeedId === 'lessons') {
             deepFeed = {
@@ -826,6 +825,9 @@ router.post('/deep_feed_posts', standardLimiter, authenticateCheck, async (req, 
             deepFeed = await DeepFeeds.findByPk(lookupDeepFeedId);
             if (!deepFeed) {
                 return res.status(404).json({ error: 'Deep feed not found' });
+            }
+            if (!deepFeed.is_public && deepFeed.owner_id !== userId) {
+                return res.status(403).json({ success: false, error: 'This combined feed is private' });
             }
         }
         const includeOptions = [{
@@ -918,16 +920,16 @@ router.post('/deep_feed_posts', standardLimiter, authenticateCheck, async (req, 
 router.delete('/delete_deep_feed', standardLimiter, authenticateCheck, async (req, res) => {
     let transaction;
     try {
-        transaction = await sequelize.transaction();
         const { deepFeedId } = req.body;
-        await DeepFeedContent.destroy({
-            where: { deep_feed_id: deepFeedId },
-            transaction,
-        });
-        await DeepFeeds.destroy({
-            where: { deep_feed_id: deepFeedId },
-            transaction,
-        });
+        const viewerId = req.session.viewer_id;
+        const deepFeed = await DeepFeeds.findByPk(deepFeedId, { attributes: ['deep_feed_id', 'owner_id'] });
+        if (!deepFeed) return res.status(404).json({ success: false, message: 'Feed not found' });
+        if (deepFeed.owner_id !== viewerId) return res.status(403).json({ success: false, message: 'Not authorised' });
+        transaction = await sequelize.transaction();
+        await DeepFeedContent.destroy({ where: { deep_feed_id: deepFeedId }, transaction });
+        await DeepFeedFollowers.destroy({ where: { deep_feed_id: deepFeedId }, transaction });
+        await DeepFeeds.update({ parent_id: null }, { where: { parent_id: deepFeedId }, transaction });
+        await DeepFeeds.destroy({ where: { deep_feed_id: deepFeedId }, transaction });
         await transaction.commit();
         res.status(200).json({ success: true });
     } catch (error) {

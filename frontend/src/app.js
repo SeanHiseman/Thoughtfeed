@@ -116,7 +116,7 @@ const App = () => {
 								<Route path="progress/:username" element={<ProgressPage />} />
 								<Route path="progress" element={<ProtectedRoute><ProgressPage /></ProtectedRoute>} />
 								<Route path="onboarding" element={<ProtectedRoute><Onboarding /></ProtectedRoute>} />
-								<Route path="c/:deep_feed_id" element={<ProtectedRoute><DeepFeed/></ProtectedRoute>} />
+								<Route path="c/:deep_feed_id" element={<DeepFeed/>} />
 								<Route path="search" element={<SearchResults />} />
 								<Route path="u/:feed_name" element={<FeedWrapper />}>
 									<Route index element={<Navigate to="Main" replace />} />

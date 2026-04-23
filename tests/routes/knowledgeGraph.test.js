@@ -69,6 +69,43 @@ describe('GET /api/knowledge/lessons_queue', () => {
     expect(res.status).toBe(200);
     expect(Array.isArray(res.body.feed_items)).toBe(true);
   });
+
+  test('lesson items include node_depth', async () => {
+    const { agent } = await getAuthAgent(app);
+    const res = await agent.get('/api/knowledge/lessons_queue');
+    expect(res.status).toBe(200);
+    const lessons = res.body.feed_items.filter(i => i.feed_item_type === 'lesson');
+    for (const lesson of lessons) {
+      expect(typeof lesson.node_depth).toBe('number');
+    }
+  });
+});
+
+describe('POST /api/knowledge/deep_feed/create', () => {
+  test('returns 401 when not authenticated', async () => {
+    const res = await supertest(app).post('/api/knowledge/deep_feed/create').send({ deepFeedId: uuidv4() });
+    expect(res.status).toBe(401);
+  });
+
+  test('returns 400 for unknown deep feed', async () => {
+    const { agent } = await getAuthAgent(app);
+    const res = await agent.post('/api/knowledge/deep_feed/create').send({ deepFeedId: uuidv4() });
+    expect(res.status).toBe(400);
+  });
+});
+
+describe('GET /api/knowledge/deep_feed/:deepFeedId', () => {
+  test('returns 401 when not authenticated', async () => {
+    const res = await supertest(app).get(`/api/knowledge/deep_feed/${uuidv4()}`);
+    expect(res.status).toBe(401);
+  });
+
+  test('returns null graph for unknown deep feed', async () => {
+    const { agent } = await getAuthAgent(app);
+    const res = await agent.get(`/api/knowledge/deep_feed/${uuidv4()}`);
+    expect(res.status).toBe(200);
+    expect(res.body.graph).toBeNull();
+  });
 });
 
 describe('GET /api/knowledge/:graphId', () => {

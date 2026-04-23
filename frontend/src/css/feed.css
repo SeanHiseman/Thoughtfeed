@@ -75,6 +75,21 @@
 
 /* ───────────────────────────────────────────────────────── */
 
+.deep-feed-graph {
+    border: 1px solid var(--medium);
+    border-radius: 8px;
+    cursor: grab;
+    height: 280px;
+    margin-bottom: var(--large-margin);
+    overflow: hidden;
+    position: relative;
+    user-select: none;
+}
+
+.deep-feed-graph.is-dragging {
+    cursor: grabbing;
+}
+
 .button.delete {
     color: red;
 }

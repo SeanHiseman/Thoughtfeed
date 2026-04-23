@@ -1,14 +1,14 @@
 import api from '../api';
 import { AuthContext } from '../components/authContext';
 import '../css/feed.css';
+import '../css/knowledgeGraph.css';
 import ConfirmModal from '../components/modals/confirmModal';
 import ContentWidget from '../components/content/contentWidget';
 import WidgetCard from '../components/widgets/widgetCard';
-import { closestCenter, DndContext, PointerSensor, useSensor, useSensors } from '@dnd-kit/core';
-import { arrayMove, SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
-import { FaEdit, FaGlobe, FaGripVertical, FaLock, FaMinus, FaRegWindowClose, FaSave, FaTrash, FaUsers } from 'react-icons/fa';
+import { FaEdit, FaGlobe, FaLock, FaMinus, FaRegWindowClose, FaSave, FaSitemap, FaTrash, FaUsers } from 'react-icons/fa';
 import FeedItem from '../components/channels/feedItem';
 import { FormatNumber } from '../functions/formatNumber';
+import GraphViewer from './knowledgeGraph/graphViewer';
 import { Link } from 'react-router-dom';
 import RepostIndicator from '../components/content/repostIndicator';
 import SwipeableAside from '../components/swipeableAside';
@@ -19,22 +19,12 @@ import { ValidateTextInput } from '../functions/validateTextInput';
 
 const FETCH_LIMIT = 50;
 
-const SortableSubjectCard = ({ item, idx, isOwner, onRemove }) => {
-    const { attributes, listeners, setNodeRef, transform, isDragging } = useSortable({ id: item.content_id });
-    const style = {
-        opacity: isDragging ? 0.5 : 1,
-        transform: transform ? `translate3d(${transform.x}px, ${transform.y}px, 0)` : undefined,
-    };
+const SubjectCard = ({ item, idx, isOwner, onRemove }) => {
     const feed = item?.feed;
     if (!feed) return null;
     const pct = item.completion_pct;
     return (
-        <div ref={setNodeRef} style={style} className="subject-path-card">
-            {isOwner && (
-                <div className="subject-path-drag-handle" {...attributes} {...listeners}>
-                    <FaGripVertical />
-                </div>
-            )}
+        <div className="subject-path-card">
             <div className="subject-path-index">{idx + 1}</div>
             <Link className="subject-path-link" to={`/s/${feed.feed_name}/Main`}>
                 <img
@@ -80,7 +70,10 @@ const DeepFeed = () => {
     const [isNewNameValid, setIsNewNameValid] = useState(false);
     const [newName, setNewName] = useState('');
     const [items, setItems] = useState([]);
+    const [graphGenerating, setGraphGenerating] = useState(false);
+    const [knowledgeGraph, setKnowledgeGraph] = useState(null);
     const [refreshTrigger, setRefreshTrigger] = useState(0);
+    const [showKnowledgeGraph, setShowKnowledgeGraph] = useState(false);
     const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
     const endSentinelRef = useRef(null);
     const parentMapRef = useRef(new Map());
@@ -118,6 +111,58 @@ const DeepFeed = () => {
         };
         fetchContents();
     }, [deep_feed_id]);
+
+    useEffect(() => {
+        if (!deep_feed_id || !isSubjectPath) return;
+        let cancelled = false;
+        const init = async () => {
+            try {
+                const { data } = await api.get(`/knowledge/deep_feed/${deep_feed_id}`);
+                if (cancelled) return;
+                if (data?.success && data.graph) {
+                    setKnowledgeGraph({ ...data.graph });
+                } else {
+                    await runGraphGeneration(cancelled);
+                }
+            } catch {}
+        };
+        init();
+        return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [deep_feed_id, isSubjectPath]);
+
+    const runGraphGeneration = async (cancelled = false) => {
+        setGraphGenerating(true);
+        try {
+            const res = await api.post('/knowledge/deep_feed/create', { deepFeedId: deep_feed_id });
+            if (cancelled) return;
+            if (res.data?.success && res.data.graph_id) {
+                const graphRes = await api.get(`/knowledge/${res.data.graph_id}`);
+                if (!cancelled && graphRes.data?.success && graphRes.data.graph) {
+                    setKnowledgeGraph({ ...graphRes.data.graph, progress: graphRes.data.progress || {} });
+                    setShowKnowledgeGraph(true);
+                }
+            }
+        } catch (error) {
+            if (!cancelled) {
+                setErrorMessage(error.response?.data?.error || 'Failed to create knowledge graph');
+                setTimeout(() => setErrorMessage(''), 5000);
+            }
+        } finally {
+            if (!cancelled) setGraphGenerating(false);
+        }
+    };
+
+    const generateCombinedGraph = () => runGraphGeneration();
+
+    const graphProgress = knowledgeGraph?.progress || {};
+    const setGraphProgress = (updater) => {
+        setKnowledgeGraph(prev => {
+            if (!prev) return prev;
+            const newProgress = typeof updater === 'function' ? updater(prev.progress || {}) : updater;
+            return { ...prev, progress: newProgress };
+        });
+    };
 
     const cancelDelete = () => setShowDeleteConfirm(false);
 
@@ -210,25 +255,6 @@ const DeepFeed = () => {
         }
     };
 
-    const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
-
-    const handleDragEnd = async ({ active, over }) => {
-        if (!over || active.id === over.id) return;
-        const oldIndex = contents.findIndex(c => c.content_id === active.id);
-        const newIndex = contents.findIndex(c => c.content_id === over.id);
-        if (oldIndex === -1 || newIndex === -1) return;
-        const reordered = arrayMove(contents, oldIndex, newIndex);
-        setContents(reordered);
-        try {
-            await api.post('/deep_feed_content/reorder', {
-                deepFeedId: deep_feed_id,
-                orderedContentIds: reordered.map(c => c.content_id)
-            });
-            localStorage.setItem(`deepFeedContents_${deep_feed_id}`, JSON.stringify(reordered));
-        } catch {
-            setContents(contents);
-        }
-    };
 
     useEffect(() => {
         const handleUpdate = async (event) => {
@@ -450,6 +476,19 @@ const DeepFeed = () => {
     const renderSubjectSidebar = () => (
         <div className="channel-name-section">
             {renderNameEditor()}
+            {graphGenerating ? (
+                <div className="small-icon disabled" title="Creating knowledge graph">
+                    <FaSitemap /><p className="icon-text">Creating graph…</p>
+                </div>
+            ) : knowledgeGraph ? (
+                <button className="small-icon" onClick={() => setShowKnowledgeGraph(prev => !prev)} title={showKnowledgeGraph ? 'Hide knowledge graph' : 'Show knowledge graph'}>
+                    <FaSitemap /><p className="icon-text">{showKnowledgeGraph ? 'Hide Graph' : 'Knowledge Graph'}</p>
+                </button>
+            ) : (
+                <button className="small-icon" onClick={generateCombinedGraph} title="Create combined knowledge graph">
+                    <FaSitemap /><p className="icon-text">Create Graph</p>
+                </button>
+            )}
             {isOwner && (
                 <button className="small-icon" onClick={togglePublish} title={deepFeed?.is_public ? 'Make private' : 'Publish publicly'}>
                     {deepFeed?.is_public ? <FaLock /> : <FaGlobe />}
@@ -487,21 +526,17 @@ const DeepFeed = () => {
             )}
             <div className="small-text faded-text">{errorMessage}</div>
             {contents.length > 0 && (
-                <DndContext collisionDetection={closestCenter} onDragEnd={isOwner ? handleDragEnd : undefined} sensors={sensors}>
-                    <SortableContext items={contents.map(c => c.content_id)} strategy={verticalListSortingStrategy}>
-                        <ul className="feed-list">
-                            {contents.map((item, idx) => (
-                                <SortableSubjectCard
-                                    key={item?.feed?.feed_id}
-                                    idx={idx}
-                                    isOwner={isOwner}
-                                    item={item}
-                                    onRemove={removeFeed}
-                                />
-                            ))}
-                        </ul>
-                    </SortableContext>
-                </DndContext>
+                <ul className="feed-list">
+                    {contents.map((item, idx) => (
+                        <SubjectCard
+                            key={item?.feed?.feed_id}
+                            idx={idx}
+                            isOwner={isOwner}
+                            item={item}
+                            onRemove={removeFeed}
+                        />
+                    ))}
+                </ul>
             )}
         </div>
     );
@@ -526,43 +561,45 @@ const DeepFeed = () => {
         </div>
     );
 
-    const renderPostList = () => (
-        isLoading ? (
-            <p className="large-text faded-text">Loading posts...</p>
-        ) : items.length > 0 ? (
+    const renderItem = (item) => {
+        if (!item) return null;
+        const isWidget = item.feed_item_type === 'widget';
+        const isLesson = item.feed_item_type === 'lesson';
+        const key = isWidget ? item.widget_id : item.post_id;
+        return (
+            <div key={key || Math.random()}>
+                {isWidget ? (
+                    <WidgetCard widget={item} />
+                ) : (
+                    <>
+                        {item?.is_repost && (
+                            <RepostIndicator
+                                reposter={{ feed_id: item.reposted_by, feed_name: item.reposted_by_name || 'Unknown' }}
+                                repostedAt={item.reposted_at}
+                            />
+                        )}
+                        {item?.parentPost && <ContentWidget post={item.parentPost} showAsParent />}
+                        <ContentWidget
+                            post={item}
+                            parent={item?.parentPost || null}
+                            onNextLesson={isLesson ? (lesson) => handleNextLesson(lesson, item.post_id) : undefined}
+                            onPrevLesson={isLesson ? (lesson) => handlePrevLesson(lesson, item.post_id) : undefined}
+                            openNextIds={isLesson ? new Set([...parentMapRef.current.entries()].filter(([, v]) => String(v) === String(item.post_id)).map(([k]) => String(k))) : undefined}
+                            openPrevIds={isLesson ? new Set([...parentMapRef.current.entries()].filter(([k]) => String(k) === String(item.post_id)).map(([, v]) => String(v))) : undefined}
+                        />
+                    </>
+                )}
+            </div>
+        );
+    };
+
+    const renderPostList = () => {
+        if (isLoading) return <p className="large-text faded-text">Loading posts...</p>;
+        if (!items.length) return <p className="large-text faded-text">No posts yet</p>;
+        return (
             <>
                 <div className="flex flex-col w-99">
-                    {items.map((item) => {
-                        if (!item) return null;
-                        const isWidget = item.feed_item_type === 'widget';
-                        const isLesson = item.feed_item_type === 'lesson';
-                        const key = isWidget ? item.widget_id : item.post_id;
-                        return (
-                            <div key={key || Math.random()}>
-                                {isWidget ? (
-                                    <WidgetCard widget={item} />
-                                ) : (
-                                    <>
-                                        {item?.is_repost && (
-                                            <RepostIndicator
-                                                reposter={{ feed_id: item.reposted_by, feed_name: item.reposted_by_name || 'Unknown' }}
-                                                repostedAt={item.reposted_at}
-                                            />
-                                        )}
-                                        {item?.parentPost && <ContentWidget post={item.parentPost} showAsParent />}
-                                        <ContentWidget
-                                            post={item}
-                                            parent={item?.parentPost || null}
-                                            onNextLesson={isLesson ? (lesson) => handleNextLesson(lesson, item.post_id) : undefined}
-                                            onPrevLesson={isLesson ? (lesson) => handlePrevLesson(lesson, item.post_id) : undefined}
-                                            openNextIds={isLesson ? new Set([...parentMapRef.current.entries()].filter(([, v]) => String(v) === String(item.post_id)).map(([k]) => String(k))) : undefined}
-                                            openPrevIds={isLesson ? new Set([...parentMapRef.current.entries()].filter(([k]) => String(k) === String(item.post_id)).map(([, v]) => String(v))) : undefined}
-                                        />
-                                    </>
-                                )}
-                            </div>
-                        );
-                    })}
+                    {items.map(renderItem)}
                 </div>
                 <div ref={endSentinelRef} style={{ padding: '24px 0', textAlign: 'center' }}>
                     {(fetchingMore || isFetchingNextPage) && <p className="small-text faded-text">Loading more...</p>}
@@ -574,15 +611,13 @@ const DeepFeed = () => {
                     )}
                 </div>
             </>
-        ) : (
-            <p className="large-text faded-text">No posts yet</p>
-        )
-    );
+        );
+    };
 
     // ── Subject path main view ────────────────────────────────
     const renderSubjectPath = () => (
         <div className="standard-container">
-            <div ref={scrollRef} className="channel-feed">
+            <div ref={scrollRef} className="channel-feed" style={showKnowledgeGraph ? { alignItems: 'stretch' } : undefined}>
                 {!!deepFeed?.is_public && !isOwner && isAuthenticated && (
                     <div className="subject-path-header">
                         {description && <p className="small-text faded-text">{description}</p>}
@@ -597,7 +632,19 @@ const DeepFeed = () => {
                         </div>
                     </div>
                 )}
-                {renderPostList()}
+                {showKnowledgeGraph && knowledgeGraph ? (
+                    <GraphViewer
+                        graph={knowledgeGraph}
+                        setGraph={setKnowledgeGraph}
+                        progress={graphProgress}
+                        setProgress={setGraphProgress}
+                        onNavigate={() => setShowKnowledgeGraph(false)}
+                        canEdit={false}
+                        channels={[]}
+                    />
+                ) : (
+                    !showKnowledgeGraph && renderPostList()
+                )}
             </div>
             <SwipeableAside className={computedRightClasses} position="right" isOpen={mobileOpen === 'right'} onClose={closeDrawers}>
                 {renderSubjectSidebar()}

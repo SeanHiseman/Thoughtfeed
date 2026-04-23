@@ -526,6 +526,7 @@ const BaseLayout = () => {
                 storedDeepFeeds.push(newDeepFeed);
                 localStorage.setItem("deepFeeds", JSON.stringify(storedDeepFeeds));
                 updateFeeds();
+                navigate(`/c/${data.deepFeed.deep_feed_id}`);
             }
         } catch (error) {
             setAsideErrorMessage(error.response?.data?.message || "Error creating deep feed");
