@@ -1,5 +1,5 @@
 import { CourseProgress, Feeds, FeedChannels, FeedWidgets, KnowledgeGraphs, KnowledgeNodes, LessonConcepts, LessonConversations, LessonScores, LessonSections, Posts, PostDrafts, PostVotes, Reposts, SavedPosts, Users, ViewedPosts } from '../models/relationships.js';
-import { ApplyAlgorithm } from '../custom_algorithms/applyAlgorithm.js';
+import { enrichPosts } from '../functions/enrichPosts.js';
 import authenticateCheck from '../functions/checks/authenticateCheck.js';
 import cheerio from 'cheerio';
 import { ContentAnalyser } from '../functions/contentAnalyser.js';
@@ -265,21 +265,31 @@ router.post('/channel_posts', standardLimiter, async (req, res) => {
 			}
 			return res.status(200).json({ success: true, post: singlePost, parent: parentPost });
 		}
-		const algorithmResult = await ApplyAlgorithm({
-			locationId: channelId,
-			feedId,
-			includeOptions,
-			includeReposts,
-			isGroup,
-			isMain,
+		const whereClause = {
+			...(!isMain && channelId ? { channel_id: channelId } : {}),
+			...(isMain && feedId && !isGroup ? { poster_id: feedId } : {}),
+			...(isMain && isGroup ? { feed_id: feedId } : {}),
+			...(isMain && !isGroup && feedId && viewerId !== feedId ? { is_private: false } : {}),
+		};
+		const idRows = await Posts.findAll({
+			attributes: ['post_id'],
+			where: whereClause,
+			order: [['created_at', 'DESC']],
 			limit,
 			offset,
-			userId, 
-			viewerId
+			raw: true
 		});
-		const posts = algorithmResult.posts;
-		const status = algorithmResult.status;
-		const message = algorithmResult.message;
+		const orderedIds = idRows.map(r => r.post_id);
+		const rawPosts = orderedIds.length ? await Posts.findAll({
+			where: { post_id: { [Op.in]: orderedIds } },
+			include: includeOptions,
+			raw: false
+		}) : [];
+		const orderMap = new Map(orderedIds.map((id, i) => [id, i]));
+		rawPosts.sort((a, b) => orderMap.get(a.post_id) - orderMap.get(b.post_id));
+		const posts = await enrichPosts(rawPosts, viewerId, includeOptions);
+		const status = 'ok';
+		const message = '';
 		const lessonPosts = posts.filter(p => (p.dataValues || p).lesson_content);
 		if (lessonPosts.length) {
 			const lessonPostIds = lessonPosts.map(p => (p.dataValues || p).post_id);

@@ -1,10 +1,8 @@
-jest.mock('../../custom_algorithms/applyAlgorithm.js');
 jest.mock('openai');
 
 import supertest from 'supertest';
 import createApp from '../testApp.js';
 import { createTestUser, getAuthAgent } from '../helpers.js';
-import { ApplyAlgorithm } from '../../custom_algorithms/applyAlgorithm.js';
 
 let app;
 beforeAll(() => { app = createApp(); });
@@ -21,7 +19,6 @@ describe('POST /api/search', () => {
   });
 
   test('returns 200 with results for valid keyword', async () => {
-    ApplyAlgorithm.mockResolvedValueOnce({ posts: [], status: 'success', message: null });
     const res = await supertest(app).post('/api/search').send({ keyword: 'test' });
     expect(res.status).toBe(200);
     expect(res.body.success).toBe(true);
@@ -31,7 +28,6 @@ describe('POST /api/search', () => {
 
   test('returns matching feeds in results', async () => {
     await createTestUser({ username: 'searchableuser', email: 'searchable@test.com' });
-    ApplyAlgorithm.mockResolvedValueOnce({ posts: [], status: 'success', message: null });
     const res = await supertest(app).post('/api/search').send({ keyword: 'searchableuser' });
     expect(res.status).toBe(200);
     expect(res.body.feeds.length).toBeGreaterThanOrEqual(1);

@@ -1,8 +1,6 @@
 jest.mock('../../functions/media_handling/s3Handling.js');
 jest.mock('../../functions/media_handling/deleteMedia.js');
 jest.mock('../../functions/media_handling/imageUpload.js');
-jest.mock('../../custom_algorithms/applyAlgorithm.js');
-jest.mock('../../custom_algorithms/priorityEngine.js');
 jest.mock('../../functions/lessons/lessonGenerator.js');
 jest.mock('../../functions/lessons/pdfExtractor.js');
 jest.mock('../../functions/lessons/concepts.js');

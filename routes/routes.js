@@ -1,7 +1,7 @@
-import { ApplyAlgorithm } from '../custom_algorithms/applyAlgorithm.js';
+import { enrichPosts } from '../functions/enrichPosts.js';
 import authenticateCheck from '../functions/checks/authenticateCheck.js';
 import ConnectCheck from '../functions/checks/connectCheck.js';
-import { ConnectRequests, DeepFeeds, DeepFeedContent, DeepFeedFollowers, Feedback, Feeds, FeedChannels, FollowRequests, PostVotes } from '../models/relationships.js';
+import { ConnectRequests, DeepFeeds, DeepFeedContent, DeepFeedFollowers, Feedback, Feeds, FeedChannels, FollowRequests, Posts, PostVotes, Reposts, SavedPosts } from '../models/relationships.js';
 import dotenv from 'dotenv';
 import FollowerCheck from '../functions/checks/followerCheck.js';
 import fs from 'fs';
@@ -135,23 +135,35 @@ router.post('/search', standardLimiter, async (req, res) => {
             as: 'votes',
             attributes: ['upvotes', 'downvotes']
         }];
-        const algorithmResult = await ApplyAlgorithm({
-            locationId: 'search',
-            feedId: null,
-            includeOptions: includeOptions,
-            isMain: 'false',
-            limit: limit,
+        const idRows = await Posts.findAll({
+            attributes: ['post_id'],
+            where: {
+                [Op.or]: [
+                    { title: { [Op.like]: `%${trimmedKeyword}%` } },
+                    { text_body: { [Op.like]: `%${trimmedKeyword}%` } }
+                ],
+                is_private: false
+            },
+            order: [['rank_hotness', 'DESC'], ['created_at', 'DESC']],
+            limit,
             offset: postOffset,
-            userId: userId,
-            viewerId: searcherId,
-            keyword: keyword
+            raw: true
         });
+        const orderedIds = idRows.map(r => r.post_id);
+        const rawPosts = orderedIds.length ? await Posts.findAll({
+            where: { post_id: { [Op.in]: orderedIds } },
+            include: includeOptions,
+            raw: false
+        }) : [];
+        const orderMap = new Map(orderedIds.map((id, i) => [id, i]));
+        rawPosts.sort((a, b) => orderMap.get(a.post_id) - orderMap.get(b.post_id));
+        const posts = await enrichPosts(rawPosts, searcherId, includeOptions);
         res.status(200).json({
             feeds: feedData,
             combinedFeeds,
-            posts: algorithmResult.posts,
-            status: algorithmResult.status,
-            message: algorithmResult.message,
+            posts,
+            status: 'ok',
+            message: '',
             success: true
         });
     } catch (error) {

@@ -4,14 +4,11 @@ jest.mock('../../functions/media_handling/updateMediaFiles.js');
 jest.mock('../../functions/media_handling/imageUpload.js');
 jest.mock('../../functions/contentAnalyser.js');
 jest.mock('../../functions/postRanking.js');
-jest.mock('../../custom_algorithms/applyAlgorithm.js');
-
 import supertest from 'supertest';
 import { v4 as uuidv4 } from 'uuid';
 import createApp from '../testApp.js';
 import { createTestUser, getAuthAgent, createTestPost } from '../helpers.js';
 import { Posts, PostDrafts, PostVotes } from '../../models/relationships.js';
-import { ApplyAlgorithm } from '../../custom_algorithms/applyAlgorithm.js';
 
 let app;
 beforeAll(() => { app = createApp(); });
@@ -19,7 +16,6 @@ beforeAll(() => { app = createApp(); });
 describe('POST /api/channel_posts', () => {
   test('returns 200 with posts array', async () => {
     const user = await createTestUser();
-    ApplyAlgorithm.mockResolvedValueOnce({ posts: [], status: 'success', message: null });
     const res = await supertest(app).post('/api/channel_posts').send({
       feedId: user.feed_id,
       channelId: user.channel_id,

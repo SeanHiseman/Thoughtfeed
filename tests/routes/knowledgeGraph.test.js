@@ -2,7 +2,6 @@ jest.mock('../../functions/lessons/lessonGenerator.js');
 jest.mock('../../functions/lessons/concepts.js');
 jest.mock('../../functions/lessons/api.js');
 jest.mock('../../functions/media_handling/s3Handling.js');
-jest.mock('../../custom_algorithms/priorityEngine.js');
 jest.mock('openai');
 
 import supertest from 'supertest';

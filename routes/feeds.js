@@ -1,5 +1,4 @@
-import { ApplyAlgorithm } from '../custom_algorithms/applyAlgorithm.js';
-import { scoreLessonPriority } from '../custom_algorithms/priorityEngine.js';
+import { enrichPosts } from '../functions/enrichPosts.js';
 import authenticateCheck from '../functions/checks/authenticateCheck.js';
 import { callGrok } from './lessons.js';
 import { extractImageContent, extractPdfContent, extractPdfText } from '../functions/lessons/pdfExtractor.js';
@@ -19,7 +18,7 @@ import { GenerateFileName } from '../functions/media_handling/generateFileName.j
 import imageUpload from '../functions/media_handling/imageUpload.js';
 import fs from 'fs';
 import multer from 'multer';
-import { Op } from 'sequelize';
+import { Op, literal } from 'sequelize';
 import OpenAI from 'openai';
 import path from 'path';
 import { Router } from 'express';
@@ -866,37 +865,50 @@ router.post('/deep_feed_posts', standardLimiter, authenticateCheck, async (req, 
             model: PostVotes,
             required: false
         }];
-        const normalizedLocationId = (deepFeedId === 'following' || deepFeedId === 'lessons') ? 'lessons'
-            : (deepFeedId.startsWith('deep_') ? deepFeedId : `deep_${deepFeedId}`);
-        const algorithmResult = await ApplyAlgorithm({
-            locationId: normalizedLocationId,
-            followedFeedIds,
-            includeOptions: includeOptions,
-            isGroup: false,
-            isMain: false,
-            limit,
-            offset,
-            viewerId,
-            userId,
-            excludePostIds
-        });
-        let posts = algorithmResult.posts;
-        const status = algorithmResult.status;
-        const message = algorithmResult.message;
+        const isUserFeed = deepFeedId === 'following' || deepFeedId === 'lessons';
+        let queryFeedIds = [];
+        if (isUserFeed) {
+            queryFeedIds = followedFeedIds;
+        } else {
+            const lookupId = deepFeedId.startsWith('deep_') ? deepFeedId.replace('deep_', '') : deepFeedId;
+            const contents = await DeepFeedContent.findAll({
+                where: { deep_feed_id: lookupId },
+                attributes: ['feed_id'],
+                raw: true
+            });
+            queryFeedIds = contents.map(c => c.feed_id).filter(Boolean);
+        }
 
-        // Adaptive priority scoring for lessons feed
-        if ((deepFeedId === 'following' || deepFeedId === 'lessons') && userId && posts.length) {
-            const lessonPostIds = posts.filter(p => p.is_lesson).map(p => p.post_id);
-            if (lessonPostIds.length) {
-                try {
-                    posts = await scoreLessonPriority(posts, userId);
-                } catch (err) {
-                    console.error('[deep_feed_posts] priority scoring failed, falling back to default order:', err.message);
-                }
+        let posts = [];
+        if (queryFeedIds.length) {
+            const whereClause = {
+                feed_id: { [Op.in]: queryFeedIds },
+                ...(excludePostIds.length ? { post_id: { [Op.notIn]: excludePostIds } } : {})
+            };
+            const idRows = await Posts.findAll({
+                attributes: ['post_id'],
+                where: whereClause,
+                order: isUserFeed
+                    ? [['created_at', 'DESC']]
+                    : [[literal('rank_hotness'), 'DESC'], ['created_at', 'DESC']],
+                limit,
+                offset,
+                raw: true
+            });
+            const orderedIds = idRows.map(r => r.post_id);
+            if (orderedIds.length) {
+                const rawPosts = await Posts.findAll({
+                    where: { post_id: { [Op.in]: orderedIds } },
+                    include: includeOptions,
+                    raw: false
+                });
+                const orderMap = new Map(orderedIds.map((id, i) => [id, i]));
+                rawPosts.sort((a, b) => orderMap.get(a.post_id) - orderMap.get(b.post_id));
+                posts = await enrichPosts(rawPosts, viewerId, includeOptions);
             }
         }
 
-        return res.status(200).json({ deepFeed, posts, status, message, success: true });
+        return res.status(200).json({ deepFeed, posts, status: 'ok', message: '', success: true });
     } catch (error) {
         console.error(new Date().toISOString(), '/deep_feed_posts error:', error);
         res.status(500).json({ success: false, error: error.message });
