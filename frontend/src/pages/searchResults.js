@@ -8,7 +8,7 @@ import SwipeableAside from '../components/swipeableAside';
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useOutletContext, useSearchParams } from 'react-router-dom';
 
-const FETCH_LIMIT = 50;
+const FETCH_LIMIT = 20;
 
 const SearchResults = () => {
 	const [combinedFeeds, setCombinedFeeds] = useState([]);
@@ -240,29 +240,38 @@ const SearchResults = () => {
 							</div>
 						)}
 						{filterView === 'lessons' && (
-							<div className="flex flex-col w-99">
-								{posts.map(post => renderPostWidget(post))}
-							</div>
+							posts.length === 0 && !isLoading
+								? <span className="large-text faded-text">No matches for this filter</span>
+								: <div className="flex flex-col w-99">{posts.map(post => renderPostWidget(post))}</div>
 						)}
-						{filterView === 'subjects' && (
-							<div className="flex flex-col w-99">
-								<div className="grid grid-cols-3 gap-3 w-full">
-									{[...combinedFeeds, ...visibleFeeds].map(feed => feed?.is_combined_feed ? (
-										<CombinedFeedWidget key={feed.feed_id} feed={feed} onFollowChange={updateFeeds} />
-									) : (
-										<FeedWidget key={feed.feed_id} feed={feed} isAuthenticated={isAuthenticated} updateFeeds={updateFeeds} viewerId={viewer?.feed_id} />
-									))}
-								</div>
-							</div>
-						)}
+						{filterView === 'subjects' && (() => {
+							const subjectFeeds = [...combinedFeeds, ...visibleFeeds];
+							return subjectFeeds.length === 0 && !isLoading
+								? <span className="large-text faded-text">No matches for this filter</span>
+								: (
+									<div className="flex flex-col w-99">
+										<div className="grid grid-cols-3 gap-3 w-full">
+											{subjectFeeds.map(feed => feed?.is_combined_feed ? (
+												<CombinedFeedWidget key={feed.feed_id} feed={feed} onFollowChange={updateFeeds} />
+											) : (
+												<FeedWidget key={feed.feed_id} feed={feed} isAuthenticated={isAuthenticated} updateFeeds={updateFeeds} viewerId={viewer?.feed_id} />
+											))}
+										</div>
+									</div>
+								);
+						})()}
 						{filterView === 'users' && (
-							<div className="flex flex-col w-99">
-								<div className="grid grid-cols-3 gap-3 w-full">
-									{visibleFeeds.map(feed => (
-										<FeedWidget key={feed.feed_id} feed={feed} isAuthenticated={isAuthenticated} updateFeeds={updateFeeds} viewerId={viewer?.feed_id} />
-									))}
-								</div>
-							</div>
+							visibleFeeds.length === 0 && !isLoading
+								? <span className="large-text faded-text">No matches for this filter</span>
+								: (
+									<div className="flex flex-col w-99">
+										<div className="grid grid-cols-3 gap-3 w-full">
+											{visibleFeeds.map(feed => (
+												<FeedWidget key={feed.feed_id} feed={feed} isAuthenticated={isAuthenticated} updateFeeds={updateFeeds} viewerId={viewer?.feed_id} />
+											))}
+										</div>
+									</div>
+								)
 						)}
 						{isLoading && <p className="text-lg faded-text flex justify-center py-4">Loading more...</p>}
 					</>

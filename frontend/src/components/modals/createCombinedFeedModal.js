@@ -96,7 +96,7 @@ const CreateCombinedFeedModal = ({ isOpen, onConfirm, onCancel, initialFeeds = [
                                 onClick={() => setShowMore(prev => !prev)}
                                 style={{ marginTop: 8, width: '100%' }}
                             >
-                                <FaPlus size={10} style={{ marginRight: 6 }} />
+                                {showMore ? <FaMinus size={10} style={{ marginRight: 6 }} /> : <FaPlus size={10} style={{ marginRight: 6 }} />}
                                 {showMore ? 'Hide' : 'Add more'}
                             </button>
                         )}

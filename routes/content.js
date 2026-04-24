@@ -764,9 +764,8 @@ router.post("/explore_posts", standardLimiter, async (req, res) => {
             attributes: ["upvotes", "downvotes"],
             required: false,
         }];
-        const where = { is_private: false, parent_id: null };
+        const where = { is_private: false, parent_id: null, poster_id: null };
         if (lessonsOnly) where.is_lesson = true;
-        if (viewerId) where.poster_id = { [Op.ne]: viewerId };
         if (Array.isArray(excludeFeedIds) && excludeFeedIds.length) {
             const excludedChannels = await FeedChannels.findAll({
                 where: { feed_id: { [Op.in]: excludeFeedIds } },

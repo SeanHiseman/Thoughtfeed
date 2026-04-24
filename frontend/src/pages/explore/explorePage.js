@@ -170,27 +170,41 @@ const ExplorePage = () => {
 								))}
 							</div>
 						))}
-						{filterView === "lessons" && lessons.map(lesson => (
-							<div key={`lesson-${lesson?.post_id}`}>
-								<ContentWidget post={lesson} collapsed />
-							</div>
-						))}
-						{filterView === "subjects" && (
-							<div className="grid grid-cols-3 gap-3 w-full med-mar-bottom">
-								{[...combinedFeeds, ...feeds.filter(f => f.is_group)].map(feed => feed?.is_combined_feed ? (
-									<CombinedFeedWidget key={feed.feed_id} feed={feed} onFollowChange={updateFeeds} />
-								) : (
-									<FeedWidget key={feed?.feed_id} feed={feed} isAuthenticated={isAuthenticated} updateFeeds={updateFeeds} viewerId={viewer?.feed_id} />
-								))}
-							</div>
+						{filterView === "lessons" && (
+							lessons.length === 0 && !isLoading
+								? <span className="large-text faded-text">No matches for this filter</span>
+								: lessons.map(lesson => (
+									<div key={`lesson-${lesson?.post_id}`}>
+										<ContentWidget post={lesson} collapsed />
+									</div>
+								))
 						)}
-						{filterView === "users" && (
-							<div className="grid grid-cols-3 gap-3 w-full med-mar-bottom">
-								{feeds.filter(f => !f.is_group).map(feed => (
-									<FeedWidget key={feed?.feed_id} feed={feed} isAuthenticated={isAuthenticated} updateFeeds={updateFeeds} viewerId={viewer?.feed_id} />
-								))}
-							</div>
-						)}
+						{filterView === "subjects" && (() => {
+							const subjectFeeds = [...combinedFeeds, ...feeds.filter(f => f.is_group)];
+							return subjectFeeds.length === 0 && !isLoading
+								? <span className="large-text faded-text">No matches for this filter</span>
+								: (
+									<div className="grid grid-cols-3 gap-3 w-full med-mar-bottom">
+										{subjectFeeds.map(feed => feed?.is_combined_feed ? (
+											<CombinedFeedWidget key={feed.feed_id} feed={feed} onFollowChange={updateFeeds} />
+										) : (
+											<FeedWidget key={feed?.feed_id} feed={feed} isAuthenticated={isAuthenticated} updateFeeds={updateFeeds} viewerId={viewer?.feed_id} />
+										))}
+									</div>
+								);
+						})()}
+						{filterView === "users" && (() => {
+							const userFeeds = feeds.filter(f => !f.is_group);
+							return userFeeds.length === 0 && !isLoading
+								? <span className="large-text faded-text">No matches for this filter</span>
+								: (
+									<div className="grid grid-cols-3 gap-3 w-full med-mar-bottom">
+										{userFeeds.map(feed => (
+											<FeedWidget key={feed?.feed_id} feed={feed} isAuthenticated={isAuthenticated} updateFeeds={updateFeeds} viewerId={viewer?.feed_id} />
+										))}
+									</div>
+								);
+						})()}
 						{isLoading && (feeds.length > 0 || lessons.length > 0) && (
 							<div className="flex justify-center items-center" style={{ padding: '20px 0' }}>
 								<span className="large-text faded-text">Loading more...</span>

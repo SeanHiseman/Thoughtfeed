@@ -5,7 +5,7 @@ import RepostIndicator from '../content/repostIndicator';
 import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
-const FETCH_LIMIT = 50;
+const FETCH_LIMIT = 20;
 
 const PostChannel = ({ channelId, channelName, feed, isDraft, isEditMode, isGroup, refreshTrigger, setFeedErrorMessage, lessonsGenerating }) => {
 	const { channel_name, post_id } = useParams();
