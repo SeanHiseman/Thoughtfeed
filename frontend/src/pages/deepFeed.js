@@ -151,7 +151,6 @@ const DeepFeed = () => {
                 const graphRes = await api.get(`/knowledge/${res.data.graph_id}`);
                 if (!cancelled && graphRes.data?.success && graphRes.data.graph) {
                     setKnowledgeGraph({ ...graphRes.data.graph, progress: graphRes.data.progress || {} });
-                    setShowKnowledgeGraph(true);
                 }
             }
         } catch (error) {
