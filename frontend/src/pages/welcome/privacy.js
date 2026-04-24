@@ -5,6 +5,8 @@ const Privacy = () => {
     document.title = "Privacy Policy - Thoughtfeed";
 
     return (
+        <>
+            <div className="welcome-grid-bg" />
         <div className="welcome-container">
             <p className="welcome-text">Privacy Policy</p>
             <div className="join-login">
@@ -133,6 +135,7 @@ const Privacy = () => {
                 </div>
             </div>
         </div>
+        </>
     );
 };
 

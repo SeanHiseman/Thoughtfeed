@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { useEffect, useState } from 'react';
 import { ValidateEmail } from '../../functions/validateEmail';
 import '../../css/authentication.css';
+import '../../css/welcome.css';
 
 const ForgotPassword = () => {
     const [email, setEmail] = useState('');
@@ -23,7 +24,9 @@ const ForgotPassword = () => {
     };
 
     return (
-        <div className="auth-page-container">
+        <>
+            <div className="welcome-grid-bg" />
+            <div className="auth-page-container">
             <div className="auth-card">
                 <p className="auth-card-title">Forgot password</p>
                 <p className="auth-card-subtitle">Enter your email and we'll send you a reset link</p>
@@ -52,6 +55,7 @@ const ForgotPassword = () => {
                 <Link to="/login"><p className="small-text underline auth-card-footer-link">Back to Login</p></Link>
             </div>
         </div>
+        </>
     );
 };
 

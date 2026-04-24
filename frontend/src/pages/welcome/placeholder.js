@@ -5,6 +5,8 @@ const Placeholder = () => {
     document.title = "Coming soon";
     
     return (
+        <>
+            <div className="welcome-grid-bg" />
         <div className="welcome-container">
             <p className="welcome-text">Welcome to Thoughtfeed</p>
             <div className="join-login">
@@ -21,6 +23,7 @@ const Placeholder = () => {
                 </div>
             </div>
         </div>
+        </>
     );
 };
 

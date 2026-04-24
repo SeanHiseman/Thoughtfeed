@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useEffect, useState } from 'react';
 import { ValidateEmail } from '../../functions/validateEmail';
 import '../../css/authentication.css';
+import '../../css/welcome.css';
 
 const EmailVerification = () => {
     const [email, setEmail] = useState('');
@@ -64,7 +65,9 @@ const EmailVerification = () => {
     };
 
     return (
-        <div className="auth-page-container">
+        <>
+            <div className="welcome-grid-bg" />
+            <div className="auth-page-container">
             <div className="auth-card auth-card--wide">
                 <p className="auth-card-title">Email Verification</p>
                 <p className="auth-card-subtitle">Check your email, including spam, for a verification link</p>
@@ -107,6 +110,7 @@ const EmailVerification = () => {
                 <Link to="/login"><p className="small-text underline auth-card-footer-link">Back to Login</p></Link>
             </div>
         </div>
+        </>
     );
 };
 

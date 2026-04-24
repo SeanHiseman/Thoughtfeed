@@ -197,6 +197,8 @@
     flex-direction: column;
     min-height: 100vh;
     padding: clamp(24px, 4vw, 48px) clamp(16px, 4vw, 32px);
+    position: relative;
+    z-index: 1;
 }
 .auth-page-container .welcome-text {
     margin-bottom: clamp(20px, 3vw, 32px);

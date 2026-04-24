@@ -4,6 +4,7 @@ import { FcGoogle } from 'react-icons/fc';
 import { useContext, useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import '../../css/authentication.css';
+import '../../css/welcome.css';
 
 const EXCLUDED_PATHS = ['/login', '/join', '/register', '/welcome', '/auth', '/verify-email', '/forgot-password', '/reset-password', '/onboarding'];
 
@@ -83,7 +84,9 @@ const GoogleAuthSuccess = () => {
     }, []);
 
     return (
-        <div className="auth-page-container">
+        <>
+            <div className="welcome-grid-bg" />
+            <div className="auth-page-container">
             <div className="auth-card" style={{ textAlign: 'center' }}>
                 {error ? (
                     <>
@@ -99,6 +102,7 @@ const GoogleAuthSuccess = () => {
                 )}
             </div>
         </div>
+        </>
     );
 };
 

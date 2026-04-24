@@ -5,6 +5,8 @@ const Support = () => {
     document.title = "Support";
     
     return (
+        <>
+            <div className="welcome-grid-bg" />
         <div className="welcome-container">
             <p className="welcome-text">Support</p>
             <div className="join-login">
@@ -33,6 +35,7 @@ const Support = () => {
                 </div>
             </div>
         </div>
+        </>
     );
 };
 

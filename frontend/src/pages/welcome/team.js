@@ -5,6 +5,8 @@ const Team = () => {
     document.title = "Aether Team";
     
     return (
+        <>
+            <div className="welcome-grid-bg" />
         <div className="welcome-container">
             <p className="welcome-text">Meet the Team</p>
             <div className="join-login">
@@ -39,6 +41,7 @@ const Team = () => {
                 </div>
             </div>
         </div>
+        </>
     );
 };
 

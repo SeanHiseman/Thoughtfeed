@@ -5,6 +5,8 @@ const Contact = () => {
     document.title = "Contact";
     
     return (
+        <>
+            <div className="welcome-grid-bg" />
         <div className="welcome-container">
             <p className="welcome-text">Contact</p>
             <div className="join-login">
@@ -33,6 +35,7 @@ const Contact = () => {
                 </div>
             </div>
         </div>
+        </>
     );
 };
 

@@ -2,6 +2,7 @@ import api from '../../api';
 import { Link, useLocation } from 'react-router-dom';
 import { useEffect, useState } from 'react';
 import '../../css/authentication.css';
+import '../../css/welcome.css';
 
 const ResetPassword = () => {
     const [confirmPassword, setConfirmPassword] = useState('');
@@ -28,7 +29,9 @@ const ResetPassword = () => {
     };
 
     return (
-        <div className="auth-page-container">
+        <>
+            <div className="welcome-grid-bg" />
+            <div className="auth-page-container">
             <div className="auth-card">
                 <p className="auth-card-title">Set new password</p>
                 {message && <p className="error-message">{message}</p>}
@@ -65,6 +68,7 @@ const ResetPassword = () => {
                 <Link to="/login"><p className="small-text underline auth-card-footer-link">Back to Login</p></Link>
             </div>
         </div>
+        </>
     );
 };
 

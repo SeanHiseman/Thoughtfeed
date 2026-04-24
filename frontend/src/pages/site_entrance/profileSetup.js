@@ -6,6 +6,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { ValidateTextInput } from '../../functions/validateTextInput';
 import { useCallback, useEffect, useState } from 'react';
 import '../../css/authentication.css';
+import '../../css/welcome.css';
 
 const EXCLUDED_PATHS = ['/login', '/join', '/register', '/welcome', '/auth', '/verify-email', '/forgot-password', '/reset-password', '/profile-setup', '/onboarding'];
 
@@ -129,7 +130,10 @@ const ProfileSetup = () => {
     };
 
     return (
-        <div className="auth-page-container">
+        <>
+            <div className="welcome-grid-bg" />
+            <div className="auth-page-container">
+            <p className="welcome-brand">Welcome to Thoughtfeed</p>
             <div className="auth-card auth-card--wide">
                 <p className="auth-card-title">Set up your profile</p>
                 <p className="auth-card-subtitle">Add a photo and bio so others know who you are</p>
@@ -178,6 +182,7 @@ const ProfileSetup = () => {
                 <p className="small-text underline auth-card-footer-link" onClick={navigateAfter} style={{ cursor: 'pointer' }}>Skip for now</p>
             </div>
         </div>
+        </>
     );
 };
 
