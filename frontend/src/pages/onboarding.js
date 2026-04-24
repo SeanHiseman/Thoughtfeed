@@ -130,6 +130,8 @@ const Onboarding = () => {
         setShowCreateModal(false);
     };
 
+    const EXCLUDED_PATHS = ['/login', '/join', '/register', '/welcome', '/auth', '/verify-email', '/forgot-password', '/reset-password', '/profile-setup', '/onboarding'];
+
     const completeOnboarding = async () => {
         try {
             await api.post('/complete_onboarding');
@@ -138,7 +140,10 @@ const Onboarding = () => {
             localStorage.setItem('user', JSON.stringify(storedUser));
             setUser(prev => ({ ...prev, has_onboarded: true }));
         } catch {}
-        navigate('/profile-setup', { replace: true });
+        const storedPath = localStorage.getItem('authRedirectPath');
+        localStorage.removeItem('authRedirectPath');
+        const isExcluded = EXCLUDED_PATHS.some(p => storedPath?.startsWith(p));
+        navigate((storedPath && !isExcluded) ? storedPath : '/lessons', { replace: true });
     };
 
     // Debounced backend search
