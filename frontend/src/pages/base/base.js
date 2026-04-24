@@ -676,6 +676,12 @@ const BaseLayout = () => {
     }, []);
 
     useEffect(() => {
+        const handler = () => updateFeeds();
+        window.addEventListener('feedFollowChanged', handler);
+        return () => window.removeEventListener('feedFollowChanged', handler);
+    }, [updateFeeds]);
+
+    useEffect(() => {
         if (!isAuthenticated) {
             localStorage.clear();
         }

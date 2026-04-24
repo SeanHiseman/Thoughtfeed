@@ -3,7 +3,7 @@ import { AuthContext } from './authContext';
 import { FaMinus, FaMinusCircle, FaPlusCircle } from 'react-icons/fa';
 import { FormatNumber } from '../functions/formatNumber';
 import MembershipModal from './modals/membershipModal';
-import { useContext, useEffect, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 
 const SUBJECT_FOLLOW_LIMIT = 20;
 
@@ -12,6 +12,7 @@ const FollowerChangeButton = ({ feed, showFollowers = true, showName, showVertic
     const [errorMessage, setErrorMessage] = useState('');
     const [follower, setFollower] = useState(false);
     const [followerCount, setFollowerCount] = useState(feed?.follower_count);
+    const justDispatched = useRef(false);
     const [request, setRequest] = useState(false);
     const [showMembershipModal, setShowMembershipModal] = useState(false);
     const isPrivate = feed?.type === 'private';
@@ -26,6 +27,17 @@ const FollowerChangeButton = ({ feed, showFollowers = true, showName, showVertic
         setRequest(hasPendingRequest || !!feed?.followRequest);
         setFollowerCount(feed?.follower_count);
     }, [feed?.feed_id, feed?.isFollower, feed?.followRequest, feed?.follower_count]);
+
+    useEffect(() => {
+        if (!feed?.feed_id) return;
+        const handler = (e) => {
+            if (justDispatched.current || e.detail?.feedId !== feed.feed_id) return;
+            setFollower(e.detail.isFollowing);
+            setFollowerCount(prev => e.detail.isFollowing ? prev + 1 : prev - 1);
+        };
+        window.addEventListener('feedFollowChanged', handler);
+        return () => window.removeEventListener('feedFollowChanged', handler);
+    }, [feed?.feed_id]);
 
     const handleFollowerChange = async () => {
         // Check subject follow limit for non-members
@@ -67,6 +79,9 @@ const FollowerChangeButton = ({ feed, showFollowers = true, showName, showVertic
                 }
                 localStorage.setItem("followedFeeds", JSON.stringify(followed));
                 if (feed?.is_group) localStorage.removeItem("lessonsFeedMeta");
+                justDispatched.current = true;
+                window.dispatchEvent(new CustomEvent('feedFollowChanged', { detail: { feedId: feed.feed_id, isFollowing: newFollowerState } }));
+                justDispatched.current = false;
                 if (updateFeeds) updateFeeds();
             }
         } catch (error) {

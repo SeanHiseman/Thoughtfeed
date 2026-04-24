@@ -650,9 +650,7 @@ const DeepFeed = () => {
                         </div>
                     </div>
                 )}
-                {graphGenerating && !knowledgeGraph ? (
-                    <p className="large-text faded-text">Loading new graph…</p>
-                ) : showKnowledgeGraph && knowledgeGraph ? (
+                {showKnowledgeGraph && knowledgeGraph ? (
                     <GraphViewer
                         graph={knowledgeGraph}
                         setGraph={setKnowledgeGraph}

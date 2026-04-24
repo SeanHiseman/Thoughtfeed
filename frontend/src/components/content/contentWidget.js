@@ -102,6 +102,16 @@ const ContentWidget = ({ canRemove = false, collapsed = false, display = false, 
 			return followedFeeds.some(f => f.feed_id === parentFeed.feed_id);
 		} catch { return false; }
 	});
+
+	useEffect(() => {
+		if (!parentFeed?.feed_id) return;
+		const handler = (e) => {
+			if (e.detail?.feedId !== parentFeed.feed_id) return;
+			setIsFollowingFeed(e.detail.isFollowing);
+		};
+		window.addEventListener('feedFollowChanged', handler);
+		return () => window.removeEventListener('feedFollowChanged', handler);
+	}, [parentFeed?.feed_id]);
 	const canEditLesson = post?.is_lesson && (user?.site_role === 'admin' || user?.site_role === 'mod');
 	const isReply = showAsParent ? false : post?.parent_id !== null; //Read only means not displaying widget as a reply
 	const isViewingOwnPost = post?.poster_id === viewer?.feed_id || (!post?.poster_id && post?.is_lesson && parentFeed?.feed_id === viewer?.feed_id);
@@ -319,8 +329,8 @@ const ContentWidget = ({ canRemove = false, collapsed = false, display = false, 
 			}
 			localStorage.setItem('followedFeeds', JSON.stringify(followed));
 			if (parentFeed?.is_group) localStorage.removeItem("lessonsFeedMeta");
-			if (isFollowingFeed && parentFeed?.feed_id) {
-				window.dispatchEvent(new CustomEvent('feedUnfollowed', { detail: { feedId: parentFeed.feed_id } }));
+			if (parentFeed?.feed_id) {
+				window.dispatchEvent(new CustomEvent('feedFollowChanged', { detail: { feedId: parentFeed.feed_id, isFollowing: !isFollowingFeed } }));
 			}
 			setIsFollowingFeed(!isFollowingFeed);
 		} catch (error) {

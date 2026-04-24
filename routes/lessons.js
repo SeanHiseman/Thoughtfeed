@@ -601,9 +601,10 @@ router.post('/submit_lesson_score', authenticateCheck, async (req, res) => {
         updateConceptMastery(userId, postId, score, total, questionResults).catch(err =>
             console.error(`[submit_lesson_score] mastery update failed:`, err.message)
         );
-        // Complete knowledge graph node and unlock dependents
-        const linkedNode = await KnowledgeNodes.findOne({ where: { post_id: postId } });
-        if (linkedNode) {
+        // Complete knowledge graph node(s) and unlock dependents
+        // Find all nodes with this post_id — covers both individual subject graphs and combined deep feed graphs
+        const linkedNodes = await KnowledgeNodes.findAll({ where: { post_id: postId } });
+        for (const linkedNode of linkedNodes) {
             await UserNodeProgress.update(
                 { status: 'completed', completed_at: new Date(), score: score || null },
                 { where: { user_id: userId, node_id: linkedNode.node_id } }
@@ -612,21 +613,31 @@ router.post('/submit_lesson_score', authenticateCheck, async (req, res) => {
             const allProgress = await UserNodeProgress.findAll({ where: { user_id: userId, graph_id: linkedNode.graph_id } });
             const progressByNode = {};
             for (const p of allProgress) progressByNode[p.node_id] = p.status;
+            // Mark this node as completed in the progress map before checking dependents
+            progressByNode[linkedNode.node_id] = 'completed';
+            const nodesByIdLocal = {};
+            for (const n of allNodes) nodesByIdLocal[n.node_id] = n;
             for (const dep of allNodes) {
                 if (!Array.isArray(dep.prerequisites) || !dep.prerequisites.includes(linkedNode.node_id)) continue;
-                const allPrereqsMet = dep.prerequisites.every(pid => progressByNode[pid] === 'completed');
+                // A prerequisite is satisfied if it's completed, OR it has no post (can never be completed via lesson)
+                const allPrereqsMet = dep.prerequisites.every(pid => {
+                    if (progressByNode[pid] === 'completed') return true;
+                    const prereqNode = nodesByIdLocal[pid];
+                    return !prereqNode?.post_id;
+                });
                 if (allPrereqsMet) {
                     await UserNodeProgress.update({ status: 'available' }, { where: { user_id: userId, node_id: dep.node_id, status: 'locked' } });
                 }
             }
         }
-        // Record completion in lesson history
+        // Record completion in lesson history (one record per post)
+        const primaryNode = linkedNodes[0];
         await UserLessonHistory.create({
             history_id: v4(),
             user_id: userId,
             post_id: postId,
-            node_id: linkedNode?.node_id || null,
-            graph_id: linkedNode?.graph_id || null,
+            node_id: primaryNode?.node_id || null,
+            graph_id: primaryNode?.graph_id || null,
             action: 'completed'
         });
         res.json({ success: true });

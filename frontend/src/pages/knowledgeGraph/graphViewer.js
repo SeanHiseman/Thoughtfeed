@@ -10,9 +10,6 @@ const ROW_GAP = 90;    // vertical between sub-rows within a depth
 const DEPTH_GAP = 130; // vertical between depth levels
 const MAX_COLS = 3;    // max nodes per visual row within one depth level
 const PADDING = 60;
-const SUBJECT_COL_PITCH = NODE_W + 120; // horizontal distance between subject columns
-const SUBJECT_DEPTH_STEP = 130;         // vertical step per depth level in combined layout
-const SUBJECT_SAME_DEPTH_GAP = NODE_H + 24; // stacking gap for multiple nodes at same depth
 const SUBJECT_COLORS = ['#3b82f6', '#f59e0b', '#10b981', '#ef4444', '#8b5cf6', '#ec4899', '#06b6d4', '#84cc16'];
 
 // Topological depth from prerequisites
@@ -34,10 +31,10 @@ function computeDepths(nodes) {
     return depths;
 }
 
-// Layout for combined deep feed graphs: each subject cluster uses the same 2D layout
-// as computeLayout (nodes at same depth arranged side-by-side), then clusters are
-// spaced horizontally with a gap between subjects.
-const SUBJECT_CLUSTER_GAP = 240;
+// Layout for combined deep feed graphs: subjects are stacked vertically in order
+// (preserving the logical progression order from the backend), each subject's nodes
+// arranged using the same depth-based horizontal layout as computeLayout.
+const SUBJECT_BETWEEN_GAP = 160;
 function computeLayoutCombined(nodes) {
     if (!nodes?.length) return {};
     const subjectOrder = [];
@@ -48,7 +45,7 @@ function computeLayoutCombined(nodes) {
         bySubject[s].push(n);
     }
     const positions = {};
-    let xOffset = 0;
+    let yOffset = 0;
     for (const subjKey of subjectOrder) {
         const subjNodes = bySubject[subjKey];
         const subjNodeIds = new Set(subjNodes.map(n => n.node_id));
@@ -74,6 +71,7 @@ function computeLayoutCombined(nodes) {
             (byDepth[d] = byDepth[d] || []).push(n);
         }
         // Lay out each depth band with nodes side-by-side (same as computeLayout)
+        let clusterH = 0;
         const local = {};
         let currentY = 0;
         for (const d of Object.keys(byDepth).map(Number).sort((a, b) => a - b)) {
@@ -87,14 +85,12 @@ function computeLayoutCombined(nodes) {
             }
             currentY += DEPTH_GAP;
         }
-        // Shift local positions so the leftmost node aligns to xOffset
-        const xs = Object.values(local).map(p => p.x);
-        const minLocalX = Math.min(...xs);
-        const maxLocalX = Math.max(...xs);
+        clusterH = currentY;
+        // Place nodes centered horizontally, stacked below previous subjects
         for (const [nodeId, lp] of Object.entries(local)) {
-            positions[nodeId] = { x: xOffset + lp.x - minLocalX, y: lp.y };
+            positions[nodeId] = { x: lp.x, y: yOffset + lp.y };
         }
-        xOffset += (maxLocalX - minLocalX) + NODE_W + SUBJECT_CLUSTER_GAP;
+        yOffset += clusterH + SUBJECT_BETWEEN_GAP;
     }
     return positions;
 }
