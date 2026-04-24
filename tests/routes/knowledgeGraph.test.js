@@ -8,7 +8,7 @@ import supertest from 'supertest';
 import { v4 as uuidv4 } from 'uuid';
 import createApp from '../testApp.js';
 import { createTestUser, getAuthAgent, createTestPost } from '../helpers.js';
-import { KnowledgeGraphs, KnowledgeNodes } from '../../models/relationships.js';
+import { DeepFeedContent, DeepFeeds, Feeds, KnowledgeGraphs, KnowledgeNodes } from '../../models/relationships.js';
 
 let app;
 beforeAll(() => { app = createApp(); });
@@ -92,6 +92,51 @@ describe('POST /api/knowledge/deep_feed/create', () => {
     const res = await agent.post('/api/knowledge/deep_feed/create').send({ deepFeedId: uuidv4() });
     expect(res.status).toBe(400);
   });
+
+  test('adds new subject nodes to existing combined graph without recreating', async () => {
+    const { agent, user } = await getAuthAgent(app);
+    const deepFeedId = uuidv4();
+    await DeepFeeds.create({ deep_feed_id: deepFeedId, name: 'Incremental', feed_type: 'subjects', owner_id: user.feed_id });
+
+    // Two subjects: A (already in combined graph) and B (new)
+    const feedA = uuidv4();
+    const feedB = uuidv4();
+    await Feeds.create({ feed_id: feedA, feed_name: 'SubjectA', description: '', feed_photo: 'x.jpg', type: 'public', is_group: true, feed_owner: user.user_id, follower_count: 0 });
+    await Feeds.create({ feed_id: feedB, feed_name: 'SubjectB', description: '', feed_photo: 'x.jpg', type: 'public', is_group: true, feed_owner: user.user_id, follower_count: 0 });
+    await DeepFeedContent.bulkCreate([
+      { content_id: uuidv4(), deep_feed_id: deepFeedId, feed_id: feedA, display_order: 0 },
+      { content_id: uuidv4(), deep_feed_id: deepFeedId, feed_id: feedB, display_order: 1 },
+    ]);
+
+    // Subject A has an individual graph
+    const graphA = uuidv4();
+    await KnowledgeGraphs.create({ graph_id: graphA, title: 'A Graph', description: '', subject: 'SubjectA', creator_id: user.user_id, feed_id: feedA, node_count: 1, is_public: true });
+    const nodeA = uuidv4();
+    await KnowledgeNodes.create({ node_id: nodeA, graph_id: graphA, title: 'A Node', description: '', depth: 0, prerequisites: [] });
+
+    // Existing combined graph already contains subject A's node
+    const combinedGraphId = uuidv4();
+    await KnowledgeGraphs.create({ graph_id: combinedGraphId, title: 'Combined', description: '', subject: '', creator_id: user.user_id, deep_feed_id: deepFeedId, node_count: 1, is_public: false });
+    const existingCombinedNode = uuidv4();
+    await KnowledgeNodes.create({ node_id: existingCombinedNode, graph_id: combinedGraphId, title: 'A Node', description: '', topic_id: feedA, depth: 0, prerequisites: [], position_x: 0, position_y: 0 });
+
+    // Subject B has an individual graph
+    const graphB = uuidv4();
+    await KnowledgeGraphs.create({ graph_id: graphB, title: 'B Graph', description: '', subject: 'SubjectB', creator_id: user.user_id, feed_id: feedB, node_count: 1, is_public: true });
+    const nodeB = uuidv4();
+    await KnowledgeNodes.create({ node_id: nodeB, graph_id: graphB, title: 'B Node', description: '', depth: 0, prerequisites: [] });
+
+    const res = await agent.post('/api/knowledge/deep_feed/create').send({ deepFeedId });
+    expect([200, 201]).toContain(res.status);
+    expect(res.body.success).toBe(true);
+    // Returns the existing combined graph id, not a new one
+    expect(res.body.graph_id).toBe(combinedGraphId);
+    // Node count should have grown
+    expect(res.body.node_count).toBe(2);
+    // Original combined node still exists
+    const orig = await KnowledgeNodes.findByPk(existingCombinedNode);
+    expect(orig).not.toBeNull();
+  });
 });
 
 describe('GET /api/knowledge/deep_feed/:deepFeedId', () => {
@@ -105,6 +150,45 @@ describe('GET /api/knowledge/deep_feed/:deepFeedId', () => {
     const res = await agent.get(`/api/knowledge/deep_feed/${uuidv4()}`);
     expect(res.status).toBe(200);
     expect(res.body.graph).toBeNull();
+  });
+});
+
+describe('PUT /api/knowledge/deep_feed/:deepFeedId/nodes/:nodeId/connections', () => {
+  test('returns 401 when not authenticated', async () => {
+    const res = await supertest(app).put(`/api/knowledge/deep_feed/${uuidv4()}/nodes/${uuidv4()}/connections`).send({ prerequisites: [] });
+    expect(res.status).toBe(401);
+  });
+
+  test('returns 404 for unknown combined feed', async () => {
+    const { agent } = await getAuthAgent(app);
+    const res = await agent.put(`/api/knowledge/deep_feed/${uuidv4()}/nodes/${uuidv4()}/connections`).send({ prerequisites: [] });
+    expect(res.status).toBe(404);
+  });
+
+  test('returns 403 when not the owner', async () => {
+    const owner = await createTestUser({ username: 'kgconn_owner', email: 'kgconn_owner@test.com' });
+    const deepFeedId = uuidv4();
+    await DeepFeeds.create({ deep_feed_id: deepFeedId, name: 'CombinedPath', feed_type: 'subjects', owner_id: owner.feed_id });
+    const { agent } = await getAuthAgent(app);
+    const res = await agent.put(`/api/knowledge/deep_feed/${deepFeedId}/nodes/${uuidv4()}/connections`).send({ prerequisites: [] });
+    expect(res.status).toBe(403);
+  });
+
+  test('updates prerequisites for a node in a combined graph', async () => {
+    const { agent, user } = await getAuthAgent(app);
+    const deepFeedId = uuidv4();
+    await DeepFeeds.create({ deep_feed_id: deepFeedId, name: 'CombinedPath2', feed_type: 'subjects', owner_id: user.feed_id });
+    const graphId = uuidv4();
+    await KnowledgeGraphs.create({ graph_id: graphId, title: 'Combined', description: '', subject: '', creator_id: user.user_id, deep_feed_id: deepFeedId, node_count: 2, is_public: false });
+    const nodeAId = uuidv4();
+    const nodeBId = uuidv4();
+    await KnowledgeNodes.create({ node_id: nodeAId, graph_id: graphId, title: 'A', description: '', depth: 0, prerequisites: [] });
+    await KnowledgeNodes.create({ node_id: nodeBId, graph_id: graphId, title: 'B', description: '', depth: 1, prerequisites: [] });
+    const res = await agent.put(`/api/knowledge/deep_feed/${deepFeedId}/nodes/${nodeBId}/connections`).send({ prerequisites: [nodeAId] });
+    expect(res.status).toBe(200);
+    expect(res.body.success).toBe(true);
+    const updated = await KnowledgeNodes.findByPk(nodeBId);
+    expect(updated.prerequisites).toContain(nodeAId);
   });
 });
 

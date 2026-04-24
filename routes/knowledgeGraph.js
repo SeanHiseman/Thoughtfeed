@@ -2,7 +2,7 @@ import authenticateCheck from '../functions/checks/authenticateCheck.js';
 import { generateLessonFromNode } from '../functions/lessons/lessonGenerator.js';
 import { getSiteRole, isSiteMod } from '../functions/checks/permissionCheck.js';
 import { standardLimiter } from '../functions/checks/limiters.js';
-import { Concepts, DeepFeedContent, Feeds, FeedChannels, FeedWidgets, Followers, KnowledgeGraphs, KnowledgeNodes, LessonScores, Posts, PostVotes, UserConceptMastery, UserLessonHistory, UserNodeProgress, Users, WidgetBank, WidgetResults, WidgetTemplates } from '../models/relationships.js';
+import { Concepts, DeepFeedContent, DeepFeeds, Feeds, FeedChannels, FeedWidgets, Followers, KnowledgeGraphs, KnowledgeNodes, LessonScores, Posts, PostVotes, UserConceptMastery, UserLessonHistory, UserNodeProgress, Users, WidgetBank, WidgetResults, WidgetTemplates } from '../models/relationships.js';
 import { callGrok, logTokenCost } from './lessons.js';
 import { validateQuizBankEntries } from './lessonChat.js';
 import { generateAndStoreNodeConcepts } from '../functions/lessons/concepts.js';
@@ -878,7 +878,6 @@ router.post('/knowledge/deep_feed/create', authenticateCheck, async (req, res) =
         });
         if (!subjects.length) return res.status(400).json({ success: false, error: 'No valid subjects found' });
 
-        // Load existing graphs for each subject (only subjects that already have one)
         const subjectGraphs = await KnowledgeGraphs.findAll({
             where: { feed_id: { [Op.in]: subjectFeedIds } },
             include: [{ model: KnowledgeNodes, as: 'nodes' }]
@@ -888,36 +887,179 @@ router.post('/knowledge/deep_feed/create', authenticateCheck, async (req, res) =
             return res.status(400).json({ success: false, error: 'No knowledge graphs exist yet for the subjects in this feed' });
         }
 
-        // Delete existing combined graph
-        const existing = await KnowledgeGraphs.findOne({ where: { deep_feed_id: deepFeedId } });
-        if (existing) {
-            await UserNodeProgress.destroy({ where: { graph_id: existing.graph_id } });
-            await KnowledgeNodes.destroy({ where: { graph_id: existing.graph_id } });
-            await KnowledgeGraphs.destroy({ where: { graph_id: existing.graph_id } });
+        const existingCombined = await KnowledgeGraphs.findOne({
+            where: { deep_feed_id: deepFeedId },
+            include: [{ model: KnowledgeNodes, as: 'nodes' }]
+        });
+
+        // ── Incremental update: add only new subjects to an existing combined graph ──
+        if (existingCombined) {
+            const existingTopicIds = new Set((existingCombined.nodes || []).map(n => n.topic_id).filter(Boolean));
+            const newSubjectGraphs = graphsWithNodes.filter(sg => !existingTopicIds.has(sg.feed_id));
+
+            if (!newSubjectGraphs.length) {
+                // Nothing new to add — return the existing graph as-is
+                return res.status(200).json({ success: true, graph_id: existingCombined.graph_id, node_count: existingCombined.node_count });
+            }
+
+            // Determine xOffset: place new clusters to the right of all existing nodes
+            const existingMaxX = existingCombined.nodes.length
+                ? Math.max(...existingCombined.nodes.map(n => (n.position_x || 0))) + 400
+                : 0;
+            let xOffset = existingMaxX;
+
+            const newNodeRecords = [];
+            // subjectNodeMap for AI analysis — include existing nodes too
+            const subjectNodeMap = {};
+            for (const n of existingCombined.nodes) {
+                if (!n.topic_id) continue;
+                if (!subjectNodeMap[n.topic_id]) subjectNodeMap[n.topic_id] = { feedName: n.topic_id, nodes: [] };
+                subjectNodeMap[n.topic_id].nodes.push({ nodeId: n.node_id, title: n.title, description: n.description || '' });
+            }
+            // Fill in feed names for existing subjects
+            for (const s of subjects) {
+                if (subjectNodeMap[s.feed_id]) subjectNodeMap[s.feed_id].feedName = s.feed_name;
+            }
+
+            for (const sg of newSubjectGraphs) {
+                const nodes = sg.nodes;
+                const idMap = {};
+                for (const node of nodes) idMap[node.node_id] = v4();
+                const xs = nodes.map(n => n.position_x || 0);
+                const minX = Math.min(...xs);
+                const maxX = Math.max(...xs);
+                const subjectFeed = subjects.find(s => s.feed_id === sg.feed_id);
+                subjectNodeMap[sg.feed_id] = { feedName: subjectFeed?.feed_name || sg.feed_id, nodes: [] };
+                for (const node of nodes) {
+                    const newId = idMap[node.node_id];
+                    newNodeRecords.push({
+                        node_id: newId,
+                        graph_id: existingCombined.graph_id,
+                        title: node.title,
+                        description: node.description,
+                        topic_id: sg.feed_id,
+                        post_id: node.post_id || null,
+                        lesson_id: node.lesson_id || null,
+                        position_x: (node.position_x || 0) - minX + xOffset,
+                        position_y: node.position_y || 0,
+                        depth: node.depth || 0,
+                        prerequisites: (node.prerequisites || []).map(pid => idMap[pid]).filter(Boolean),
+                        is_generating: false
+                    });
+                    subjectNodeMap[sg.feed_id].nodes.push({ nodeId: newId, title: node.title, description: node.description || '' });
+                }
+                xOffset += (maxX - minX) + 400;
+            }
+
+            // AI cross-subject analysis scoped to new nodes vs all existing nodes
+            const totalNodeCount = (existingCombined.nodes?.length || 0) + newNodeRecords.length;
+            if (totalNodeCount <= 150) {
+                try {
+                    const allNodeRecords = [...(existingCombined.nodes || []).map(n => ({
+                        node_id: n.node_id, topic_id: n.topic_id, prerequisites: n.prerequisites || []
+                    })), ...newNodeRecords];
+                    const nodeById = {};
+                    for (const nr of allNodeRecords) nodeById[nr.node_id] = nr;
+                    const newTopicIds = new Set(newNodeRecords.map(n => n.topic_id));
+
+                    const subjectSummaries = Object.values(subjectNodeMap).map(({ feedName, nodes }) =>
+                        `Subject: ${feedName}\n` + nodes.map(n => `  - [${n.nodeId}] ${n.title}: ${n.description.slice(0, 120)}`).join('\n')
+                    ).join('\n\n');
+                    const newSubjectNames = newSubjectGraphs.map(sg => subjects.find(s => s.feed_id === sg.feed_id)?.feed_name || sg.feed_id).join(', ');
+
+                    const systemPrompt = `You are an expert curriculum designer. A new subject has been added to an existing combined knowledge graph.
+Your task is to identify genuine cross-subject prerequisite relationships — where understanding a concept in one subject meaningfully helps learn a specific concept in a different subject.
+Focus on connections involving the newly added subject(s): ${newSubjectNames}.
+
+Return JSON with this exact structure:
+{
+  "connections": [
+    { "prerequisite_node_id": "<id>", "dependent_node_id": "<id>", "reason": "brief reason" }
+  ]
+}
+
+Rules:
+- Only add connections between nodes from DIFFERENT subjects
+- At least one node in each connection must belong to the newly added subject(s)
+- Only add connections where the prerequisite relationship is genuinely meaningful and strong
+- Do NOT add connections just because topics are vaguely related
+- Prefer fewer, high-confidence connections over many speculative ones
+- If there are no strong cross-subject prerequisites, return { "connections": [] }
+- The prerequisite_node_id node must be understood BEFORE the dependent_node_id node`;
+
+                    const { parsed } = await callGrok({
+                        client: grok,
+                        systemPrompt,
+                        userPrompt: `Identify cross-subject prerequisites for this combined knowledge graph:\n\n${subjectSummaries}`,
+                        maxTokensOverride: 4096
+                    });
+
+                    const connections = parsed?.connections || [];
+                    const validNodeIds = new Set(allNodeRecords.map(n => n.node_id));
+                    for (const conn of connections) {
+                        const { prerequisite_node_id, dependent_node_id } = conn;
+                        if (!prerequisite_node_id || !dependent_node_id) continue;
+                        if (!validNodeIds.has(prerequisite_node_id) || !validNodeIds.has(dependent_node_id)) continue;
+                        const prereqNode = nodeById[prerequisite_node_id];
+                        const depNode = nodeById[dependent_node_id];
+                        if (!prereqNode || !depNode) continue;
+                        if (prereqNode.topic_id === depNode.topic_id) continue;
+                        // At least one end must be a new node
+                        if (!newTopicIds.has(prereqNode.topic_id) && !newTopicIds.has(depNode.topic_id)) continue;
+                        if (newTopicIds.has(depNode.topic_id)) {
+                            // New node is the dependent — update its newNodeRecord
+                            const nr = newNodeRecords.find(n => n.node_id === dependent_node_id);
+                            if (nr && !nr.prerequisites.includes(prerequisite_node_id)) nr.prerequisites.push(prerequisite_node_id);
+                        } else {
+                            // Existing node gains a new prerequisite — update it in DB after bulk create
+                            if (!depNode.prerequisites.includes(prerequisite_node_id)) depNode.prerequisites.push(prerequisite_node_id);
+                        }
+                    }
+
+                    // Persist any updated prerequisites on existing nodes
+                    const existingNodesToUpdate = allNodeRecords.filter(n => !newTopicIds.has(n.topic_id) && existingTopicIds.has(n.topic_id));
+                    for (const n of existingNodesToUpdate) {
+                        const orig = existingCombined.nodes.find(en => en.node_id === n.node_id);
+                        const origPrereqs = orig?.prerequisites || [];
+                        if (n.prerequisites.length !== origPrereqs.length || n.prerequisites.some(p => !origPrereqs.includes(p))) {
+                            await KnowledgeNodes.update({ prerequisites: n.prerequisites }, { where: { node_id: n.node_id } });
+                        }
+                    }
+                } catch (err) {
+                    console.error('[deep_feed/create] incremental cross-subject AI analysis failed (non-fatal):', err.message);
+                }
+            }
+
+            await KnowledgeNodes.bulkCreate(newNodeRecords);
+            const newTotal = (existingCombined.node_count || 0) + newNodeRecords.length;
+            await KnowledgeGraphs.update({ node_count: newTotal }, { where: { graph_id: existingCombined.graph_id } });
+
+            return res.status(200).json({ success: true, graph_id: existingCombined.graph_id, node_count: newTotal });
         }
 
+        // ── Full creation: no combined graph exists yet ──
         const graphId = v4();
         const nodeRecords = [];
         let xOffset = 0;
+        const subjectNodeMap = {};
 
         for (const sg of graphsWithNodes) {
             const nodes = sg.nodes;
-            // Remap old node_ids to new ones scoped to the combined graph
             const idMap = {};
             for (const node of nodes) idMap[node.node_id] = v4();
-
-            // Offset this subject's nodes horizontally so subjects sit side-by-side
             const xs = nodes.map(n => n.position_x || 0);
             const minX = Math.min(...xs);
             const maxX = Math.max(...xs);
-
+            const subjectFeed = subjects.find(s => s.feed_id === sg.feed_id);
+            subjectNodeMap[sg.feed_id] = { feedName: subjectFeed?.feed_name || sg.feed_id, nodes: [] };
             for (const node of nodes) {
+                const newId = idMap[node.node_id];
                 nodeRecords.push({
-                    node_id: idMap[node.node_id],
+                    node_id: newId,
                     graph_id: graphId,
                     title: node.title,
                     description: node.description,
-                    topic_id: sg.feed_id, // subject feed_id — used for colour/label in GraphViewer
+                    topic_id: sg.feed_id,
                     post_id: node.post_id || null,
                     lesson_id: node.lesson_id || null,
                     position_x: (node.position_x || 0) - minX + xOffset,
@@ -926,8 +1068,61 @@ router.post('/knowledge/deep_feed/create', authenticateCheck, async (req, res) =
                     prerequisites: (node.prerequisites || []).map(pid => idMap[pid]).filter(Boolean),
                     is_generating: false
                 });
+                subjectNodeMap[sg.feed_id].nodes.push({ nodeId: newId, title: node.title, description: node.description || '' });
             }
-            xOffset += (maxX - minX) + 400; // 400px gap between subject clusters
+            xOffset += (maxX - minX) + 400;
+        }
+
+        if (graphsWithNodes.length > 1 && nodeRecords.length <= 150) {
+            try {
+                const nodeById = {};
+                for (const nr of nodeRecords) nodeById[nr.node_id] = nr;
+
+                const subjectSummaries = Object.values(subjectNodeMap).map(({ feedName, nodes }) =>
+                    `Subject: ${feedName}\n` + nodes.map(n => `  - [${n.nodeId}] ${n.title}: ${n.description.slice(0, 120)}`).join('\n')
+                ).join('\n\n');
+
+                const systemPrompt = `You are an expert curriculum designer. You will be given nodes from multiple subjects in a combined knowledge graph.
+Your task is to identify genuine cross-subject prerequisite relationships — where understanding a concept in one subject meaningfully helps learn a specific concept in a different subject.
+
+Return JSON with this exact structure:
+{
+  "connections": [
+    { "prerequisite_node_id": "<id>", "dependent_node_id": "<id>", "reason": "brief reason" }
+  ]
+}
+
+Rules:
+- Only add connections between nodes from DIFFERENT subjects
+- Only add connections where the prerequisite relationship is genuinely meaningful and strong
+- Do NOT add connections just because topics are vaguely related
+- Prefer fewer, high-confidence connections over many speculative ones
+- Avoid cycles (if A→B already exists via same-subject paths, do not add cross-subject connections that would form a cycle)
+- If there are no strong cross-subject prerequisites, return { "connections": [] }
+- The prerequisite_node_id node must be understood BEFORE the dependent_node_id node`;
+
+                const { parsed } = await callGrok({
+                    client: grok,
+                    systemPrompt,
+                    userPrompt: `Identify cross-subject prerequisites for this combined knowledge graph:\n\n${subjectSummaries}`,
+                    maxTokensOverride: 4096
+                });
+
+                const connections = parsed?.connections || [];
+                const validNodeIds = new Set(nodeRecords.map(n => n.node_id));
+                for (const conn of connections) {
+                    const { prerequisite_node_id, dependent_node_id } = conn;
+                    if (!prerequisite_node_id || !dependent_node_id) continue;
+                    if (!validNodeIds.has(prerequisite_node_id) || !validNodeIds.has(dependent_node_id)) continue;
+                    const prereqNode = nodeById[prerequisite_node_id];
+                    const depNode = nodeById[dependent_node_id];
+                    if (!prereqNode || !depNode) continue;
+                    if (prereqNode.topic_id === depNode.topic_id) continue;
+                    if (!depNode.prerequisites.includes(prerequisite_node_id)) depNode.prerequisites.push(prerequisite_node_id);
+                }
+            } catch (err) {
+                console.error('[deep_feed/create] cross-subject AI analysis failed (non-fatal):', err.message);
+            }
         }
 
         const subjectNames = subjects.map(s => s.feed_name);
@@ -968,6 +1163,31 @@ router.get('/knowledge/deep_feed/:deepFeedId', async (req, res) => {
         res.json({ success: true, graph: graphData, progress: graphData.progress });
     } catch (error) {
         console.error('/knowledge/deep_feed/:deepFeedId error:', error);
+        res.status(500).json({ success: false, error: error.message });
+    }
+});
+
+// ============================================================
+// PUT /knowledge/deep_feed/:deepFeedId/nodes/:nodeId/connections
+// — Update prerequisites for a node in a combined graph (owner only)
+// ============================================================
+router.put('/knowledge/deep_feed/:deepFeedId/nodes/:nodeId/connections', authenticateCheck, async (req, res) => {
+    try {
+        const { deepFeedId, nodeId } = req.params;
+        const { prerequisites } = req.body;
+        const viewerId = req.session?.viewer_id;
+        const deepFeed = await DeepFeeds.findByPk(deepFeedId, { attributes: ['owner_id'], raw: true });
+        if (!deepFeed) return res.status(404).json({ success: false, error: 'Combined feed not found' });
+        if (deepFeed.owner_id !== viewerId) return res.status(403).json({ success: false, error: 'Not authorised' });
+        const graph = await KnowledgeGraphs.findOne({ where: { deep_feed_id: deepFeedId }, attributes: ['graph_id'] });
+        if (!graph) return res.status(404).json({ success: false, error: 'Graph not found' });
+        const node = await KnowledgeNodes.findOne({ where: { node_id: nodeId, graph_id: graph.graph_id } });
+        if (!node) return res.status(404).json({ success: false, error: 'Node not found' });
+        node.prerequisites = Array.isArray(prerequisites) ? prerequisites : [];
+        await node.save();
+        res.json({ success: true });
+    } catch (error) {
+        console.error('/knowledge/deep_feed/:deepFeedId/nodes/:nodeId/connections PUT error:', error);
         res.status(500).json({ success: false, error: error.message });
     }
 });

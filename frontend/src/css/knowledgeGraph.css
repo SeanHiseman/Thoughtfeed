@@ -230,6 +230,13 @@
     font-weight: 400;
     fill: var(--light);
 }
+.subject-column-header {
+    font-size: 13px;
+    font-weight: 700;
+    text-anchor: middle;
+    dominant-baseline: auto;
+    letter-spacing: 0.02em;
+}
 /* Node status colors */
 .graph-node.status-locked rect {
     fill: rgba(115, 116, 132, 0.25);

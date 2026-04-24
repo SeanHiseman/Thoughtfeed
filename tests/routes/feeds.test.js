@@ -338,6 +338,34 @@ describe('POST /api/create_deep_feed', () => {
   });
 });
 
+describe('POST /api/add_to_deep_feed', () => {
+  test('rejects mismatched feed type', async () => {
+    const owner = await createTestUser({ username: 'atdf_owner', email: 'atdf_owner@test.com' });
+    const deepFeedId = uuidv4();
+    const subjectFeedId = uuidv4();
+    const userFeedId = uuidv4();
+    await DeepFeeds.create({ deep_feed_id: deepFeedId, feed_name: 'SubjectPath', feed_type: 'subjects', owner_id: owner.user_id });
+    await Feeds.create({ feed_id: subjectFeedId, feed_name: 'ASubject', description: '', feed_photo: 'default.jpg', type: 'public', is_group: true, feed_owner: owner.user_id, follower_count: 0 });
+    await Feeds.create({ feed_id: userFeedId, feed_name: 'AUser', description: '', feed_photo: 'default.jpg', type: 'public', is_group: false, feed_owner: owner.user_id, follower_count: 0 });
+    const { agent } = await getAuthAgent(app);
+    const res = await agent.post('/api/add_to_deep_feed').send({ deepFeedId, feedId: userFeedId });
+    expect(res.status).toBe(400);
+    expect(res.body.message).toMatch(/Cannot mix/);
+  });
+
+  test('adds a compatible subject feed successfully', async () => {
+    const owner = await createTestUser({ username: 'atdf_owner2', email: 'atdf_owner2@test.com' });
+    const deepFeedId = uuidv4();
+    const subjectFeedId = uuidv4();
+    await DeepFeeds.create({ deep_feed_id: deepFeedId, feed_name: 'SubjectPath2', feed_type: 'subjects', owner_id: owner.user_id });
+    await Feeds.create({ feed_id: subjectFeedId, feed_name: 'SubjectA', description: '', feed_photo: 'default.jpg', type: 'public', is_group: true, feed_owner: owner.user_id, follower_count: 0 });
+    const { agent } = await getAuthAgent(app);
+    const res = await agent.post('/api/add_to_deep_feed').send({ deepFeedId, feedId: subjectFeedId });
+    expect([200, 201]).toContain(res.status);
+    expect(res.body.success).toBe(true);
+  });
+});
+
 describe('GET /api/my_deep_feeds', () => {
   test('returns 401 when not authenticated', async () => {
     const res = await supertest(app).get('/api/my_deep_feeds');

@@ -6,7 +6,7 @@ import { DndContext, PointerSensor, pointerWithin, rectIntersection, TouchSensor
 import { FaArrowRight, FaCog, FaInfoCircle, FaMicrophone, FaMinus, FaPaperclip, FaPlus, FaPlusCircle, FaSignInAlt, FaStop, FaTimes } from "react-icons/fa";
 import { FcGoogle } from 'react-icons/fc';
 import FeedItem from "../../components/channels/feedItem";
-import InputModal from "../../components/modals/inputModal";
+import CreateCombinedFeedModal from "../../components/modals/createCombinedFeedModal";
 import CreateSubjectModal from "../../components/modals/createSubjectModal";
 import MembershipModal from "../../components/modals/membershipModal";
 import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
@@ -429,7 +429,7 @@ const BaseLayout = () => {
                     const storedDeepFeeds = JSON.parse(localStorage.getItem("deepFeeds") || "[]");
                     const targetDeepFeed = storedDeepFeeds.find(df => df?.deep_feed_id === targetDeepFeedId);
                     const expectedGroup = targetDeepFeed?.feed_type === 'subjects';
-                    if (targetDeepFeed && sourceFeed.is_group !== expectedGroup) {
+                    if (targetDeepFeed && !!sourceFeed.is_group !== expectedGroup) {
                         setAsideErrorMessage(expectedGroup ? 'This combined feed only accepts subjects' : 'This combined feed only accepts users');
                         setTimeout(() => setAsideErrorMessage(''), 5000);
                         resetDragState();
@@ -452,10 +452,13 @@ const BaseLayout = () => {
                         return;
                     }
                     const { data } = await api.post("/add_to_deep_feed", { deepFeedId: targetDeepFeedId, feedId: sourceFeed?.feed_id });
-                    if (data.success && deepFeedCallbacks[targetDeepFeedId]) {
-                        deepFeedCallbacks[targetDeepFeedId]({ type: "UPDATE_CONTENTS" });
+                    if (data.success) {
+                        localStorage.setItem(`deepFeedNeedsRegen_${targetDeepFeedId}`, '1');
+                        if (deepFeedCallbacks[targetDeepFeedId]) {
+                            deepFeedCallbacks[targetDeepFeedId]({ type: "UPDATE_CONTENTS" });
+                        }
+                        window.dispatchEvent(new CustomEvent('deepFeedUpdated', { detail: { deepFeedId: targetDeepFeedId } }));
                     }
-                    window.dispatchEvent(new CustomEvent('deepFeedUpdated', { detail: { deepFeedId: targetDeepFeedId } }));
                 }
             }
             else if (dragType === "feed" && !isOverDeepFeed && targetFeedId) {
@@ -497,13 +500,16 @@ const BaseLayout = () => {
 		}
 	};
 
-    const nameModalConfirm = async (deepFeedName) => {
+    const nameModalConfirm = async (deepFeedName, extraFeedIds = []) => {
         if (!pendingDeepFeed) return;
         const { sourceFeed, targetFeed } = pendingDeepFeed;
         try {
             const feedsToInclude = [];
             if (sourceFeed) feedsToInclude.push(sourceFeed.feed_id);
             if (targetFeed) feedsToInclude.push(targetFeed.feed_id);
+            for (const id of extraFeedIds) {
+                if (!feedsToInclude.includes(id)) feedsToInclude.push(id);
+            }
             const payload = {
                 viewerId: viewer?.feed_id,
                 deepFeedName,
@@ -1089,11 +1095,26 @@ const BaseLayout = () => {
                     <XPToast />
                 </main>
             </div>
-            <InputModal isOpen={nameModalOpen} onConfirm={nameModalConfirm} onCancel={nameModalCancel} title={pendingDeepFeed ?
-                    `Combine ${pendingDeepFeed.sourceFeed?.feed_name || pendingDeepFeed.sourceFollow?.display_name || pendingDeepFeed.sourceFollow?.handle} and ${pendingDeepFeed.targetFeed?.feed_name || pendingDeepFeed.targetFollow?.display_name || pendingDeepFeed.targetFollow?.handle}` :
-                    'Name your combined feed'
-                }
-                placeholder="Enter combined feed name..."
+            <CreateCombinedFeedModal
+                isOpen={nameModalOpen}
+                onConfirm={nameModalConfirm}
+                onCancel={nameModalCancel}
+                initialFeeds={pendingDeepFeed ? [
+                    pendingDeepFeed.sourceFeed,
+                    pendingDeepFeed.targetFeed,
+                ].filter(Boolean) : []}
+                availableFeeds={feeds.filter(f => {
+                    if (!f?.feed_id) return false;
+                    if (!pendingDeepFeed) return false;
+                    const initialIds = new Set([
+                        pendingDeepFeed.sourceFeed?.feed_id,
+                        pendingDeepFeed.targetFeed?.feed_id,
+                    ].filter(Boolean));
+                    if (initialIds.has(f.feed_id)) return false;
+                    const refFeed = pendingDeepFeed.sourceFeed || pendingDeepFeed.targetFeed;
+                    if (refFeed) return !!f.is_group === !!refFeed.is_group;
+                    return true;
+                })}
             />
             {!isAuthenticated && mobileOpen !== "left" && (
                 <footer className="mobile-auth-footer">

@@ -170,7 +170,7 @@ router.post('/add_to_deep_feed', higherLimiter, async (req, res) => {
         ]);
         if (deepFeed && feed) {
             const expectedGroup = deepFeed.feed_type === 'subjects';
-            if (feed.is_group !== expectedGroup) {
+            if (!!feed.is_group !== expectedGroup) {
                 return res.status(400).json({ success: false, message: 'Cannot mix subjects and users in the same combined feed' });
             }
         }
@@ -182,21 +182,6 @@ router.post('/add_to_deep_feed', higherLimiter, async (req, res) => {
             display_order: maxOrder + 1
         });
         res.status(201).json({ success: true, content });
-        // Regenerate combined graph in the background if one already exists
-        if (deepFeed?.feed_type === 'subjects') {
-            setImmediate(async () => {
-                try {
-                    const existing = await KnowledgeGraphs.findOne({ where: { deep_feed_id: deepFeedId } });
-                    if (!existing) return;
-                    // Signal frontend to regenerate by deleting stale graph — client will prompt user to refresh
-                    await UserNodeProgress.destroy({ where: { graph_id: existing.graph_id } });
-                    await KnowledgeNodes.destroy({ where: { graph_id: existing.graph_id } });
-                    await KnowledgeGraphs.destroy({ where: { graph_id: existing.graph_id } });
-                } catch (err) {
-                    console.error('[add_to_deep_feed] graph cleanup error:', err.message);
-                }
-            });
-        }
     } catch (error) {
         console.error(new Date().toISOString(), '/add_to_deep_feed error:', error);
         res.status(500).json({ success: false, message: 'Error adding to feed' });
@@ -744,6 +729,7 @@ router.get('/deep_feed_contents/:deepFeedId', standardLimiter, async (req, res) 
     try {
         const { deepFeedId } = req.params;
         const userId = req.session?.user_id;
+        const viewerId = req.session?.viewer_id;
         const [deepFeed, contents] = await Promise.all([
             DeepFeeds.findByPk(deepFeedId, { raw: true }),
             DeepFeedContent.findAll({
@@ -753,7 +739,7 @@ router.get('/deep_feed_contents/:deepFeedId', standardLimiter, async (req, res) 
                 raw: false
             })
         ]);
-        if (deepFeed && !deepFeed.is_public && deepFeed.owner_id !== userId) {
+        if (deepFeed && !deepFeed.is_public && deepFeed.owner_id !== viewerId) {
             return res.status(403).json({ success: false, message: 'This combined feed is private' });
         }
         let formattedContents = contents.map(c => (c.toJSON ? c.toJSON() : c));
@@ -826,7 +812,7 @@ router.post('/deep_feed_posts', standardLimiter, async (req, res) => {
             if (!deepFeed) {
                 return res.status(404).json({ error: 'Deep feed not found' });
             }
-            if (!deepFeed.is_public && deepFeed.owner_id !== userId) {
+            if (!deepFeed.is_public && deepFeed.owner_id !== viewerId) {
                 return res.status(403).json({ success: false, error: 'This combined feed is private' });
             }
         }

@@ -64,6 +64,7 @@ const DeepFeed = () => {
     const [description, setDescription] = useState('');
     const [editDescription, setEditDescription] = useState('');
     const [errorMessage, setErrorMessage] = useState('');
+    const [isPrivate, setIsPrivate] = useState(false);
     const [isEditingDescription, setIsEditingDescription] = useState(false);
     const [isEditingName, setIsEditingName] = useState(false);
     const [isFollowing, setIsFollowing] = useState(false);
@@ -103,6 +104,10 @@ const DeepFeed = () => {
                     setIsFollowing(data.deepFeed.is_following || false);
                 }
             } catch (error) {
+                if (error.response?.status === 403) {
+                    setIsPrivate(true);
+                    return;
+                }
                 const cached = localStorage.getItem(`deepFeedContents_${deep_feed_id}`);
                 if (cached) setContents(JSON.parse(cached));
                 else setErrorMessage(error.response?.data?.message || 'Failed to load contents.');
@@ -113,10 +118,16 @@ const DeepFeed = () => {
     }, [deep_feed_id]);
 
     useEffect(() => {
-        if (!deep_feed_id || !isSubjectPath) return;
+        if (!deep_feed_id || !isSubjectPath || isPrivate) return;
         let cancelled = false;
         const init = async () => {
             try {
+                const needsRegen = localStorage.getItem(`deepFeedNeedsRegen_${deep_feed_id}`);
+                if (needsRegen) {
+                    localStorage.removeItem(`deepFeedNeedsRegen_${deep_feed_id}`);
+                    await runGraphGeneration(cancelled);
+                    return;
+                }
                 const { data } = await api.get(`/knowledge/deep_feed/${deep_feed_id}`);
                 if (cancelled) return;
                 if (data?.success && data.graph) {
@@ -269,9 +280,16 @@ const DeepFeed = () => {
                 const cached = localStorage.getItem(`deepFeedContents_${deep_feed_id}`);
                 if (cached) setContents(JSON.parse(cached));
             }
+            if (isSubjectPath && localStorage.getItem(`deepFeedNeedsRegen_${deep_feed_id}`)) {
+                localStorage.removeItem(`deepFeedNeedsRegen_${deep_feed_id}`);
+                setKnowledgeGraph(null);
+                setShowKnowledgeGraph(false);
+                runGraphGeneration();
+            }
         };
         window.addEventListener('deepFeedUpdated', handleUpdate);
         return () => window.removeEventListener('deepFeedUpdated', handleUpdate);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [deep_feed_id, isSubjectPath, queryClient]);
 
     // ── Subject path post fetching (mirrors lessonsFeed) ─────
@@ -313,7 +331,7 @@ const DeepFeed = () => {
     const { data: lessonData, isLoading: lessonsLoading } = useQuery({
         queryKey: ['deepFeedLessons', deep_feed_id],
         queryFn: fetchLessons,
-        enabled: isSubjectPath && !!deep_feed_id,
+        enabled: isSubjectPath && !!deep_feed_id && !isPrivate,
         refetchOnWindowFocus: false,
         refetchOnReconnect: false,
         staleTime: 0,
@@ -322,7 +340,7 @@ const DeepFeed = () => {
     const { data: postData, fetchNextPage, hasNextPage, isFetchingNextPage, isLoading: postsLoading } = useInfiniteQuery({
         queryKey: ['deepFeedPosts', deep_feed_id],
         queryFn: fetchUserFeedPosts,
-        enabled: !isSubjectPath && !!deep_feed_id,
+        enabled: !isSubjectPath && !!deep_feed_id && !isPrivate,
         getNextPageParam: (lastPage, allPages) => {
             if (!Array.isArray(lastPage) || lastPage.length === 0) return undefined;
             return allPages.length * FETCH_LIMIT;
@@ -594,6 +612,7 @@ const DeepFeed = () => {
     };
 
     const renderPostList = () => {
+        if (isPrivate) return <p className="large-text faded-text">This combined feed is private.</p>;
         if (isLoading) return <p className="large-text faded-text">Loading posts...</p>;
         if (!items.length) return <p className="large-text faded-text">No posts yet</p>;
         return (
@@ -632,15 +651,18 @@ const DeepFeed = () => {
                         </div>
                     </div>
                 )}
-                {showKnowledgeGraph && knowledgeGraph ? (
+                {graphGenerating && !knowledgeGraph ? (
+                    <p className="large-text faded-text">Loading new graph…</p>
+                ) : showKnowledgeGraph && knowledgeGraph ? (
                     <GraphViewer
                         graph={knowledgeGraph}
                         setGraph={setKnowledgeGraph}
                         progress={graphProgress}
                         setProgress={setGraphProgress}
                         onNavigate={() => setShowKnowledgeGraph(false)}
-                        canEdit={false}
+                        canEdit={isOwner}
                         channels={[]}
+                        deepFeedId={deep_feed_id}
                     />
                 ) : (
                     !showKnowledgeGraph && renderPostList()

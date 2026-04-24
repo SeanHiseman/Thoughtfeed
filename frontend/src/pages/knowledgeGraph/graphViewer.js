@@ -10,6 +10,10 @@ const ROW_GAP = 90;    // vertical between sub-rows within a depth
 const DEPTH_GAP = 130; // vertical between depth levels
 const MAX_COLS = 3;    // max nodes per visual row within one depth level
 const PADDING = 60;
+const SUBJECT_COL_PITCH = NODE_W + 120; // horizontal distance between subject columns
+const SUBJECT_DEPTH_STEP = 130;         // vertical step per depth level in combined layout
+const SUBJECT_SAME_DEPTH_GAP = NODE_H + 24; // stacking gap for multiple nodes at same depth
+const SUBJECT_COLORS = ['#3b82f6', '#f59e0b', '#10b981', '#ef4444', '#8b5cf6', '#ec4899', '#06b6d4', '#84cc16'];
 
 // Topological depth from prerequisites
 function computeDepths(nodes) {
@@ -28,6 +32,71 @@ function computeDepths(nodes) {
     };
     for (const n of nodes) getDepth(n.node_id);
     return depths;
+}
+
+// Layout for combined deep feed graphs: each subject cluster uses the same 2D layout
+// as computeLayout (nodes at same depth arranged side-by-side), then clusters are
+// spaced horizontally with a gap between subjects.
+const SUBJECT_CLUSTER_GAP = 240;
+function computeLayoutCombined(nodes) {
+    if (!nodes?.length) return {};
+    const subjectOrder = [];
+    const bySubject = {};
+    for (const n of nodes) {
+        const s = n.topic_id || '__none__';
+        if (!bySubject[s]) { bySubject[s] = []; subjectOrder.push(s); }
+        bySubject[s].push(n);
+    }
+    const positions = {};
+    let xOffset = 0;
+    for (const subjKey of subjectOrder) {
+        const subjNodes = bySubject[subjKey];
+        const subjNodeIds = new Set(subjNodes.map(n => n.node_id));
+        // Compute intra-subject topological depths (cross-subject prereqs excluded from depth calc)
+        const depths = {};
+        const getDepth = (id, seen = new Set()) => {
+            if (id in depths) return depths[id];
+            if (seen.has(id)) return 0;
+            seen.add(id);
+            const node = subjNodes.find(n => n.node_id === id);
+            if (!node) return (depths[id] = 0);
+            const prereqs = (node.prerequisites || []).filter(p => subjNodeIds.has(p));
+            depths[id] = prereqs.length
+                ? Math.max(...prereqs.map(p => getDepth(p, new Set(seen)))) + 1
+                : 0;
+            return depths[id];
+        };
+        for (const n of subjNodes) getDepth(n.node_id);
+        // Group by depth
+        const byDepth = {};
+        for (const n of subjNodes) {
+            const d = depths[n.node_id] ?? 0;
+            (byDepth[d] = byDepth[d] || []).push(n);
+        }
+        // Lay out each depth band with nodes side-by-side (same as computeLayout)
+        const local = {};
+        let currentY = 0;
+        for (const d of Object.keys(byDepth).map(Number).sort((a, b) => a - b)) {
+            const group = byDepth[d];
+            const numSubRows = Math.ceil(group.length / MAX_COLS);
+            for (let row = 0; row < numSubRows; row++) {
+                const sub = group.slice(row * MAX_COLS, (row + 1) * MAX_COLS);
+                const totalW = (sub.length - 1) * COL_GAP;
+                sub.forEach((n, i) => { local[n.node_id] = { x: i * COL_GAP - totalW / 2, y: currentY }; });
+                if (row < numSubRows - 1) currentY += ROW_GAP;
+            }
+            currentY += DEPTH_GAP;
+        }
+        // Shift local positions so the leftmost node aligns to xOffset
+        const xs = Object.values(local).map(p => p.x);
+        const minLocalX = Math.min(...xs);
+        const maxLocalX = Math.max(...xs);
+        for (const [nodeId, lp] of Object.entries(local)) {
+            positions[nodeId] = { x: xOffset + lp.x - minLocalX, y: lp.y };
+        }
+        xOffset += (maxLocalX - minLocalX) + NODE_W + SUBJECT_CLUSTER_GAP;
+    }
+    return positions;
 }
 
 // Layout: group by depth, wrap each group to MAX_COLS columns
@@ -59,7 +128,7 @@ function computeLayout(nodes) {
     return positions;
 }
 
-const GraphViewer = ({ graph, setGraph, progress, setProgress, feedName: feedNameProp, channelName: channelNameProp, highlightTopicId, onNavigate, canEdit, channels }) => {
+const GraphViewer = ({ graph, setGraph, progress, setProgress, feedName: feedNameProp, channelName: channelNameProp, highlightTopicId, onNavigate, canEdit, channels, deepFeedId }) => {
     const [selectedNode, setSelectedNode] = useState(null);
     const [generating, setGenerating] = useState(false);
     const [lessonPreview, setLessonPreview] = useState(null);
@@ -73,6 +142,7 @@ const GraphViewer = ({ graph, setGraph, progress, setProgress, feedName: feedNam
     const [newNodeForm, setNewNodeForm] = useState({ title: '', description: '', topic_id: '', prerequisites: [] });
     const [editingGraph, setEditingGraph] = useState(false);
     const [graphForm, setGraphForm] = useState({ title: '', description: '' });
+    const isCombined = !!graph?.deep_feed_id;
     const svgRef = useRef(null);
     const dragRef = useRef(null);
     const touchRef = useRef(null);
@@ -105,12 +175,30 @@ const GraphViewer = ({ graph, setGraph, progress, setProgress, feedName: feedNam
         }
     }, [selectedNode?.node_id, editMode]);
 
-    const { initialViewBox, positions, edges, initCam } = useMemo(() => {
+    const { initialViewBox, positions, edges, initCam, subjectColorMap, subjectColumns } = useMemo(() => {
         if (!graph?.nodes?.length) {
             const iv = '0 0 400 300';
-            return { initialViewBox: iv, positions: {}, edges: [], initCam: { x: 0, y: 0, w: 400, h: 300 } };
+            return { initialViewBox: iv, positions: {}, edges: [], initCam: { x: 0, y: 0, w: 400, h: 300 }, subjectColorMap: {}, subjectColumns: [] };
         }
-        const pos = computeLayout(graph.nodes);
+        const isCombined = !!graph.deep_feed_id;
+        const pos = isCombined ? computeLayoutCombined(graph.nodes) : computeLayout(graph.nodes);
+
+        // Build subject colour + column header info for combined graphs
+        const subjectColorMap = {};
+        const subjectColumns = [];
+        if (isCombined) {
+            const subjKeys = [];
+            for (const n of graph.nodes) {
+                if (n.topic_id && !subjKeys.includes(n.topic_id)) subjKeys.push(n.topic_id);
+            }
+            subjKeys.forEach((k, idx) => {
+                subjectColorMap[k] = idx;
+                const nodesForSubj = graph.nodes.filter(n => n.topic_id === k);
+                const allX = nodesForSubj.map(n => pos[n.node_id]?.x ?? 0);
+                const clusterCenterX = (Math.min(...allX) + Math.max(...allX)) / 2 + NODE_W / 2;
+                subjectColumns.push({ topic_id: k, colorIdx: idx, name: nodesForSubj[0]?.topic_name || '', colX: clusterCenterX });
+            });
+        }
 
         let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
         for (const { x, y } of Object.values(pos)) {
@@ -141,7 +229,7 @@ const GraphViewer = ({ graph, setGraph, progress, setProgress, feedName: feedNam
                 }
             }
         }
-        return { initialViewBox: `${x} ${y} ${w} ${h}`, positions: pos, edges: edgeList, initCam: { x, y, w, h } };
+        return { initialViewBox: `${x} ${y} ${w} ${h}`, positions: pos, edges: edgeList, initCam: { x, y, w, h }, subjectColorMap, subjectColumns };
     }, [graph]);
 
     useEffect(() => { setCamera(null); }, [graph?.graph_id]);
@@ -368,6 +456,25 @@ const GraphViewer = ({ graph, setGraph, progress, setProgress, feedName: feedNam
         }
     };
 
+    const handleSaveCombinedConnections = async () => {
+        if (!selectedNode || saving) return;
+        setSaving(true);
+        try {
+            await api.put(`/knowledge/deep_feed/${graph.deep_feed_id}/nodes/${selectedNode.node_id}/connections`, { prerequisites: editForm.prerequisites || [] });
+            updateGraphNodes(nodes => nodes.map(n =>
+                n.node_id === selectedNode.node_id
+                    ? { ...n, prerequisites: editForm.prerequisites || [] }
+                    : n
+            ));
+            setSelectedNode(prev => ({ ...prev, prerequisites: editForm.prerequisites || [] }));
+        } catch (err) {
+            console.error('Failed to save connections:', err);
+            alert('Failed to save connections.');
+        } finally {
+            setSaving(false);
+        }
+    };
+
     const handleDeleteNode = async () => {
         if (!selectedNode || saving) return;
         if (!window.confirm(`Delete node "${selectedNode.title}"? This cannot be undone.`)) return;
@@ -524,6 +631,22 @@ const GraphViewer = ({ graph, setGraph, progress, setProgress, feedName: feedNam
         </div>
     );
 
+    const renderCombinedEditPanel = () => (
+        <div className="node-detail-panel edit-panel">
+            <button className="close-btn" onClick={() => setSelectedNode(null)}>&times;</button>
+            <h3>{selectedNode.title}</h3>
+            {selectedNode.topic_name && <p className="node-detail-topic" style={{ color: SUBJECT_COLORS[subjectColorMap[selectedNode.topic_id] % SUBJECT_COLORS.length] }}>{selectedNode.topic_name}</p>}
+            <label className="edit-label">Connections (prerequisites)</label>
+            <p className="edit-hint">Select which nodes this node depends on</p>
+            {renderPrerequisitesList(editForm.prerequisites, selectedNode?.node_id, (nodeId) => togglePrerequisite(nodeId, setEditForm))}
+            <div className="detail-actions">
+                <button className="action-btn primary" onClick={handleSaveCombinedConnections} disabled={saving}>
+                    {saving ? 'Saving...' : 'Save'}
+                </button>
+            </div>
+        </div>
+    );
+
     const renderAddNodePanel = () => (
         <div className="node-detail-panel edit-panel">
             <button className="close-btn" onClick={() => setAddingNode(false)}>&times;</button>
@@ -636,9 +759,11 @@ const GraphViewer = ({ graph, setGraph, progress, setProgress, feedName: feedNam
                     </button>
                     {editMode && (
                         <>
-                            <button className="edit-action-btn" onClick={() => { setAddingNode(true); setSelectedNode(null); setEditingGraph(false); }}>
-                                + Add Node
-                            </button>
+                            {!isCombined && (
+                                <button className="edit-action-btn" onClick={() => { setAddingNode(true); setSelectedNode(null); setEditingGraph(false); }}>
+                                    + Add Node
+                                </button>
+                            )}
                             <button className="edit-action-btn" onClick={() => {
                                 setEditingGraph(true);
                                 setGraphForm({ title: graph.title || '', description: graph.description || '' });
@@ -663,6 +788,22 @@ const GraphViewer = ({ graph, setGraph, progress, setProgress, feedName: feedNam
                         <polygon points="0 0, 10 3.5, 0 7" className="graph-edge-arrow" />
                     </marker>
                 </defs>
+                {/* Subject column headers for combined graphs */}
+                {subjectColumns.map(({ colorIdx, name, colX }) => {
+                    const colNodes = graph.nodes.filter(n => n.topic_id === subjectColumns[colorIdx]?.topic_id);
+                    const minY = colNodes.length ? Math.min(...colNodes.map(n => positions[n.node_id]?.y ?? 0)) : 0;
+                    return (
+                        <text
+                            key={colX}
+                            x={colX}
+                            y={minY - 16}
+                            className="subject-column-header"
+                            style={{ fill: SUBJECT_COLORS[colorIdx % SUBJECT_COLORS.length] }}
+                        >
+                            {name}
+                        </text>
+                    );
+                })}
                 {edges.map(edge => {
                     const dimmed = highlightTopicId && edge.fromTopicId !== highlightTopicId && edge.toTopicId !== highlightTopicId;
                     return (
@@ -680,6 +821,8 @@ const GraphViewer = ({ graph, setGraph, progress, setProgress, feedName: feedNam
                     if (!pos) return null;
                     const status = getStatus(node.node_id);
                     const isSelected = selectedNode?.node_id === node.node_id;
+                    const subjectColorIdx = subjectColorMap[node.topic_id];
+                    const subjectColor = subjectColorIdx !== undefined ? SUBJECT_COLORS[subjectColorIdx % SUBJECT_COLORS.length] : null;
                     return (
                         <g
                             key={node.node_id}
@@ -688,11 +831,17 @@ const GraphViewer = ({ graph, setGraph, progress, setProgress, feedName: feedNam
                             transform={`translate(${pos.x}, ${pos.y})`}
                         >
                             <rect width={NODE_W} height={NODE_H} rx={10} ry={10} />
+                            {subjectColor && (
+                                <line
+                                    x1={5} y1={10} x2={5} y2={NODE_H - 10}
+                                    stroke={subjectColor} strokeWidth={3} strokeLinecap="round"
+                                />
+                            )}
                             <text x={NODE_W / 2} y={node.topic_name ? NODE_H / 2 - 10 : NODE_H / 2 - 4}>
                                 {truncateText(node.title)}
                             </text>
                             {node.topic_name && (
-                                <text x={NODE_W / 2} y={NODE_H / 2 + 5} className="node-topic-label">
+                                <text x={NODE_W / 2} y={NODE_H / 2 + 5} className="node-topic-label" style={subjectColor ? { fill: subjectColor } : undefined}>
                                     {truncateText(node.topic_name, 22)}
                                 </text>
                             )}
@@ -713,8 +862,8 @@ const GraphViewer = ({ graph, setGraph, progress, setProgress, feedName: feedNam
                 })}
             </svg>
 
-            {editMode && selectedNode && renderEditPanel()}
-            {editMode && addingNode && renderAddNodePanel()}
+            {editMode && selectedNode && (isCombined ? renderCombinedEditPanel() : renderEditPanel())}
+            {editMode && !isCombined && addingNode && renderAddNodePanel()}
             {editMode && editingGraph && renderEditGraphPanel()}
             {!editMode && selectedNode && renderViewPanel()}
         </div>
