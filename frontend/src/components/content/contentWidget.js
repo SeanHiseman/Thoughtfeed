@@ -55,7 +55,7 @@ const ContentWidget = ({ canRemove = false, collapsed = false, display = false, 
 	const [showFullLesson, setShowFullLesson] = useState(!collapsed);
 	const [collapsedNextLessons, setCollapsedNextLessons] = useState(post?.next_lessons || []);
 	const [collapsedGeneratingNode, setCollapsedGeneratingNode] = useState(null);
-	const [collapsedPrevLessons, setCollapsedPrevLessons] = useState([]);
+	const [collapsedPrevLessons, setCollapsedPrevLessons] = useState(post?.prev_lessons || []);
 	const [showBranchPrevLessons, setShowBranchPrevLessons] = useState(true);
 	// Lazily fetch lesson_content if this is a lesson post without it (e.g. just-created)
 	const [lazyLessonContent, setLazyLessonContent] = useState(null);

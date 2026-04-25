@@ -1,4 +1,5 @@
 import authenticateCheck from '../functions/checks/authenticateCheck.js';
+import { getNextLessons, getPrevLessons } from '../functions/lessons/nodeHelpers.js';
 import { generateLessonFromNode } from '../functions/lessons/lessonGenerator.js';
 import { getSiteRole, isSiteMod } from '../functions/checks/permissionCheck.js';
 import { standardLimiter } from '../functions/checks/limiters.js';
@@ -1717,7 +1718,14 @@ router.get('/knowledge/lesson_post/:postId', authenticateCheck, async (req, res)
             ]
         });
         if (!post) return res.status(404).json({ success: false });
-        res.json({ success: true, post: post.toJSON() });
+        const postData = post.toJSON();
+        const [next_lessons, prev_lessons] = await Promise.all([
+            getNextLessons(req.params.postId),
+            getPrevLessons(req.params.postId)
+        ]);
+        postData.next_lessons = next_lessons;
+        postData.prev_lessons = prev_lessons;
+        res.json({ success: true, post: postData });
     } catch (err) {
         console.error('/knowledge/lesson_post error:', err);
         res.status(500).json({ success: false, error: err.message });

@@ -242,6 +242,19 @@ describe('GET /api/knowledge/lesson_post/:postId', () => {
     const res = await supertest(app).get(`/api/knowledge/lesson_post/${uuidv4()}`);
     expect(res.status).toBe(401);
   });
+
+  test('returns post with next_lessons and prev_lessons arrays', async () => {
+    const { agent, user } = await getAuthAgent(app);
+    const post_id = await createTestPost(user, { is_lesson: true, lesson_content: JSON.stringify({ title: 'Test', sections: [] }) });
+    const graph_id = await createTestGraph(user, { feed_id: user.feed_id });
+    const node_id = uuidv4();
+    await KnowledgeNodes.create({ node_id, graph_id, title: 'Node A', post_id, depth: 0, prerequisites: [] });
+    const res = await agent.get(`/api/knowledge/lesson_post/${post_id}`);
+    expect(res.status).toBe(200);
+    expect(res.body.success).toBe(true);
+    expect(Array.isArray(res.body.post.next_lessons)).toBe(true);
+    expect(Array.isArray(res.body.post.prev_lessons)).toBe(true);
+  });
 });
 
 describe('POST /api/knowledge/dismiss_lessons', () => {
