@@ -118,11 +118,7 @@
 .graph-viewer-header {
     display: flex;
     align-items: center;
-    gap: var(--medium-margin);
-    padding: var(--medium-margin) var(--large-margin);
-    border-bottom: 1px solid var(--medium);
-    background: var(--dark);
-    flex-shrink: 0;
+    justify-content: center;
 }
 .graph-viewer-header .back-btn {
     padding: 6px 12px;
@@ -132,16 +128,16 @@
     color: var(--lightest);
     font-size: var(--tiny-text);
     cursor: pointer;
-    transition: all 0.15s;
 }
 .graph-viewer-header .back-btn:hover {
     border-color: var(--lightest);
 }
 .graph-viewer-header h2 {
-    font-size: var(--small-text);
+    font-size: var(--large-text);
     color: var(--lightest);
-    font-weight: 600;
+    font-weight: 700;
     margin: 0;
+    text-align: center;
 }
 .graph-viewer-header .graph-subtitle {
     font-size: var(--tiny-text);
@@ -204,6 +200,13 @@
 .graph-edge.edge-dimmed {
     opacity: 0.2;
 }
+.graph-edge.edge-hover-dimmed {
+    opacity: 0.08;
+}
+.graph-edge.edge-hover-connected {
+    stroke: var(--lightest);
+    stroke-width: 2.5;
+}
 /* Nodes */
 .graph-node {
     cursor: pointer;
@@ -215,10 +218,15 @@
     rx: 10;
     ry: 10;
     stroke-width: 2;
-    transition: all 0.2s;
+}
+.graph-node.hover-dimmed {
+    opacity: 0.4;
+}
+.graph-node.hover-connected {
+    filter: brightness(1.25) drop-shadow(0 0 5px rgba(255,255,255,0.25));
 }
 .graph-node text {
-    font-size: 13px;
+    font-size: 18px;
     font-weight: 600;
     text-anchor: middle;
     dominant-baseline: central;
@@ -226,7 +234,7 @@
     fill: var(--lightest);
 }
 .graph-node .node-topic-label {
-    font-size: 10px;
+    font-size: 15px;
     font-weight: 400;
     fill: var(--light);
 }

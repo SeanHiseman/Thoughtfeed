@@ -671,10 +671,9 @@ if (!channelRender) return null;
         if (showKnowledgeGraph) {
             return (
                 <div className="channel-feed" style={{ alignItems: 'stretch' }}>
-                    {isMobile() && knowledgeGraph && (
+                    {knowledgeGraph && (
                         <div className="graph-viewer-header">
-                            <h2>{knowledgeGraph.title}</h2>
-                            {knowledgeGraph.description && <p className="graph-subtitle">{knowledgeGraph.description}</p>}
+                            <h2>{feed?.feed_name}</h2>
                         </div>
                     )}
                     {knowledgeGraph && <GraphViewer graph={knowledgeGraph} setGraph={setKnowledgeGraph} progress={graphProgress} setProgress={setGraphProgress} feedName={feed_name} channelName={channel_name} highlightTopicId={highlightTopicId} onNavigate={() => setShowKnowledgeGraph(false)} canEdit={canManageFeed} channels={channels} />}

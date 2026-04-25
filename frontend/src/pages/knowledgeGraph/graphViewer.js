@@ -3,9 +3,9 @@ import { useNavigate } from 'react-router-dom';
 import api from '../../api';
 import { RichText } from '../../components/mathText';
 
-const NODE_W = 160;
-const NODE_H = 64;
-const COL_GAP = 200;   // center-to-center horizontal
+const NODE_W = 220;
+const NODE_H = 80;
+const COL_GAP = 270;   // center-to-center horizontal
 const ROW_GAP = 90;    // vertical between sub-rows within a depth
 const DEPTH_GAP = 130; // vertical between depth levels
 const MAX_COLS = 3;    // max nodes per visual row within one depth level
@@ -29,6 +29,26 @@ function computeDepths(nodes) {
     };
     for (const n of nodes) getDepth(n.node_id);
     return depths;
+}
+
+// Word-wrap text into at most 2 lines, breaking on word boundaries
+function wrapWords(text, maxChars) {
+    if (!text) return [''];
+    const words = text.split(' ');
+    const lines = [];
+    let current = '';
+    for (const word of words) {
+        if (lines.length === 2) break;
+        const candidate = current ? `${current} ${word}` : word;
+        if (candidate.length <= maxChars) {
+            current = candidate;
+        } else {
+            if (current) { lines.push(current); current = word; }
+            else { lines.push(word); current = ''; }
+        }
+    }
+    if (current && lines.length < 2) lines.push(current);
+    return lines.length ? lines : [''];
 }
 
 // Layout for combined deep feed graphs: subjects are stacked vertically in order
@@ -130,6 +150,7 @@ const GraphViewer = ({ graph, setGraph, progress, setProgress, feedName: feedNam
     const [lessonPreview, setLessonPreview] = useState(null);
     const [previewLoading, setPreviewLoading] = useState(false);
     const [camera, setCamera] = useState(null);
+    const [hoveredNodeId, setHoveredNodeId] = useState(null);
     const [isDragging, setIsDragging] = useState(false);
     const [editMode, setEditMode] = useState(false);
     const [editForm, setEditForm] = useState({});
@@ -217,6 +238,8 @@ const GraphViewer = ({ graph, setGraph, progress, setProgress, feedName: feedNam
                     const fromNode = nodeById[pid];
                     edgeList.push({
                         key: `${pid}-${node.node_id}`,
+                        fromNodeId: pid,
+                        toNodeId: node.node_id,
                         x1: from.x + NODE_W / 2, y1: from.y + NODE_H,
                         x2: to.x + NODE_W / 2,   y2: to.y,
                         fromTopicId: fromNode?.topic_id,
@@ -229,6 +252,15 @@ const GraphViewer = ({ graph, setGraph, progress, setProgress, feedName: feedNam
     }, [graph]);
 
     useEffect(() => { setCamera(null); }, [graph?.graph_id]);
+
+    const activeNodeId = hoveredNodeId || selectedNode?.node_id;
+    const connectedNodeIds = new Set();
+    if (activeNodeId) {
+        for (const edge of edges) {
+            if (edge.fromNodeId === activeNodeId) connectedNodeIds.add(edge.toNodeId);
+            if (edge.toNodeId === activeNodeId) connectedNodeIds.add(edge.fromNodeId);
+        }
+    }
 
     const getCam = () => cameraRef.current ?? initCam;
     const viewBox = camera
@@ -801,13 +833,15 @@ const GraphViewer = ({ graph, setGraph, progress, setProgress, feedName: feedNam
                     );
                 })}
                 {edges.map(edge => {
-                    const dimmed = highlightTopicId && edge.fromTopicId !== highlightTopicId && edge.toTopicId !== highlightTopicId;
+                    const topicDimmed = highlightTopicId && edge.fromTopicId !== highlightTopicId && edge.toTopicId !== highlightTopicId;
+                    const isConnected = activeNodeId && (edge.fromNodeId === activeNodeId || edge.toNodeId === activeNodeId);
+                    const hoverDimmed = activeNodeId && !isConnected;
                     return (
                         <line
                             key={edge.key}
                             x1={edge.x1} y1={edge.y1}
                             x2={edge.x2} y2={edge.y2}
-                            className={`graph-edge${dimmed ? ' edge-dimmed' : ''}`}
+                            className={`graph-edge${topicDimmed ? ' edge-dimmed' : ''}${hoverDimmed ? ' edge-hover-dimmed' : ''}${isConnected ? ' edge-hover-connected' : ''}`}
                             markerEnd="url(#arrowhead)"
                         />
                     );
@@ -819,13 +853,18 @@ const GraphViewer = ({ graph, setGraph, progress, setProgress, feedName: feedNam
                     const isSelected = selectedNode?.node_id === node.node_id;
                     const subjectColorIdx = subjectColorMap[node.topic_id];
                     const subjectColor = subjectColorIdx !== undefined ? SUBJECT_COLORS[subjectColorIdx % SUBJECT_COLORS.length] : null;
+                    const isNodeDimmed = activeNodeId && node.node_id !== activeNodeId && !connectedNodeIds.has(node.node_id);
+                    const isNodeConnected = activeNodeId && connectedNodeIds.has(node.node_id);
                     return (
                         <g
                             key={node.node_id}
-                            className={`graph-node status-${status}${isSelected ? ' selected' : ''}${highlightTopicId && node.topic_id !== highlightTopicId ? ' topic-dimmed' : ''}${editMode ? ' edit-mode' : ''}`}
+                            className={`graph-node status-${status}${isSelected ? ' selected' : ''}${highlightTopicId && node.topic_id !== highlightTopicId ? ' topic-dimmed' : ''}${isNodeDimmed ? ' hover-dimmed' : ''}${isNodeConnected ? ' hover-connected' : ''}${editMode ? ' edit-mode' : ''}`}
                             onClick={(e) => { e.stopPropagation(); handleNodeClick(node); }}
+                            onMouseEnter={() => { if (!dragRef.current && !touchRef.current) setHoveredNodeId(node.node_id); }}
+                            onMouseLeave={() => setHoveredNodeId(null)}
                             transform={`translate(${pos.x}, ${pos.y})`}
                         >
+                            <rect width={NODE_W} height={NODE_H} rx={10} ry={10} style={{ fill: 'var(--darkest)', opacity: 0.82, stroke: 'none', strokeWidth: 0 }} />
                             <rect width={NODE_W} height={NODE_H} rx={10} ry={10} />
                             {subjectColor && (
                                 <line
@@ -833,12 +872,23 @@ const GraphViewer = ({ graph, setGraph, progress, setProgress, feedName: feedNam
                                     stroke={subjectColor} strokeWidth={3} strokeLinecap="round"
                                 />
                             )}
-                            <text x={NODE_W / 2} y={node.topic_name ? NODE_H / 2 - 10 : NODE_H / 2 - 4}>
-                                {truncateText(node.title)}
-                            </text>
+                            {(() => {
+                                const lines = wrapWords(node.title || '', 22);
+                                const lineH = 16;
+                                const topicReserve = node.topic_name ? 30 : 0;
+                                const centerY = (NODE_H - topicReserve) / 2;
+                                const startY = centerY - ((lines.length - 1) * lineH) / 2;
+                                return (
+                                    <text x={NODE_W / 2}>
+                                        {lines.map((line, i) => (
+                                            <tspan key={i} x={NODE_W / 2} y={startY + i * lineH}>{line}</tspan>
+                                        ))}
+                                    </text>
+                                );
+                            })()}
                             {node.topic_name && (
-                                <text x={NODE_W / 2} y={NODE_H / 2 + 5} className="node-topic-label" style={subjectColor ? { fill: subjectColor } : undefined}>
-                                    {truncateText(node.topic_name, 22)}
+                                <text x={NODE_W / 2} y={NODE_H - 20} className="node-topic-label" style={subjectColor ? { fill: subjectColor } : undefined}>
+                                    {truncateText(node.topic_name, 28)}
                                 </text>
                             )}
                             {(() => {
