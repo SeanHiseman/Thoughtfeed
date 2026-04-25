@@ -74,8 +74,9 @@ const LessonBranchCanvas = ({
             y += (nodeHeights[item.post_id] || 500) + V_GAP;
         });
 
-        // Next branches: RIGHT, stacking down from parent y
-        const nextYByParent = {};
+        // Next branches: RIGHT
+        // columnFloor[x] = next available y in that column, preventing overlap across different parents
+        const colFloorNext = {};
         let remaining = nextBranches;
         let passes = 0;
         while (remaining.length && passes < 20) {
@@ -84,18 +85,19 @@ const LessonBranchCanvas = ({
                 const parentId = parentMap.get(item.post_id);
                 const parentPos = pos[parentId];
                 if (!parentPos) { unresolved.push(item); return; }
-                if (nextYByParent[parentId] === undefined) nextYByParent[parentId] = parentPos.y;
-                pos[item.post_id] = { x: parentPos.x + nodeW + H_GAP, y: nextYByParent[parentId] };
-                nextYByParent[parentId] += (nodeHeights[item.post_id] || 500) + V_GAP;
+                const col = parentPos.x + nodeW + H_GAP;
+                const startY = Math.max(parentPos.y, colFloorNext[col] ?? parentPos.y);
+                pos[item.post_id] = { x: col, y: startY };
+                colFloorNext[col] = startY + (nodeHeights[item.post_id] || 500) + V_GAP;
             });
             if (unresolved.length === remaining.length) break;
             remaining = unresolved;
             passes++;
         }
-        remaining.forEach(item => { pos[item.post_id] = { x: nodeW + H_GAP, y: 0 }; });
+        remaining.forEach(item => { pos[item.post_id] = { x: nodeW + H_GAP, y: colFloorNext[nodeW + H_GAP] ?? 0 }; });
 
-        // Prev branches: LEFT, stacking down from parent y
-        const prevYByParent = {};
+        // Prev branches: LEFT
+        const colFloorPrev = {};
         let remainingPrev = prevBranches;
         passes = 0;
         while (remainingPrev.length && passes < 20) {
@@ -104,15 +106,16 @@ const LessonBranchCanvas = ({
                 const parentId = prevParentMap.get(item.post_id);
                 const parentPos = pos[parentId];
                 if (!parentPos) { unresolved.push(item); return; }
-                if (prevYByParent[parentId] === undefined) prevYByParent[parentId] = parentPos.y;
-                pos[item.post_id] = { x: parentPos.x - nodeW - H_GAP, y: prevYByParent[parentId] };
-                prevYByParent[parentId] += (nodeHeights[item.post_id] || 500) + V_GAP;
+                const col = parentPos.x - nodeW - H_GAP;
+                const startY = Math.max(parentPos.y, colFloorPrev[col] ?? parentPos.y);
+                pos[item.post_id] = { x: col, y: startY };
+                colFloorPrev[col] = startY + (nodeHeights[item.post_id] || 500) + V_GAP;
             });
             if (unresolved.length === remainingPrev.length) break;
             remainingPrev = unresolved;
             passes++;
         }
-        remainingPrev.forEach(item => { pos[item.post_id] = { x: -(nodeW + H_GAP), y: 0 }; });
+        remainingPrev.forEach(item => { pos[item.post_id] = { x: -(nodeW + H_GAP), y: colFloorPrev[-(nodeW + H_GAP)] ?? 0 }; });
 
         return pos;
     }, [lessonItems, parentMap, prevParentMap, nodeHeights, nodeW]);
@@ -129,13 +132,30 @@ const LessonBranchCanvas = ({
         const pos = positions[panToPostId];
         const h = nodeHeights[panToPostId] || 500;
         const cam = cameraRef.current;
-        setCamera({
-            x: size.w / 2 - (pos.x + nodeW / 2) * cam.scale,
-            y: size.h / 2 - (pos.y + h / 2) * cam.scale,
-            scale: cam.scale,
-        });
+
+        // Branch nodes sit at the same Y as their parent — scroll horizontally to reveal
+        // the new column without moving vertically (parent stays visible at same level).
+        // Only nudge Y if the node would be outside the viewport.
+        const isBranch = parentMap.has(panToPostId) || prevParentMap.has(panToPostId);
+        const newX = size.w / 2 - (pos.x + nodeW / 2) * cam.scale;
+        let newY;
+        if (isBranch) {
+            const margin = 60;
+            const nodeTop = pos.y * cam.scale + cam.y;
+            const nodeBottom = (pos.y + h) * cam.scale + cam.y;
+            if (nodeTop < margin) {
+                newY = -pos.y * cam.scale + margin;
+            } else if (nodeBottom > size.h - margin) {
+                newY = -(pos.y + h) * cam.scale + size.h - margin;
+            } else {
+                newY = cam.y;
+            }
+        } else {
+            newY = size.h / 2 - (pos.y + h / 2) * cam.scale;
+        }
+        setCamera({ x: newX, y: newY, scale: cam.scale });
         onPanDone?.();
-    }, [panToPostId, positions, size, nodeW, nodeHeights, onPanDone]);
+    }, [panToPostId, positions, size, nodeW, nodeHeights, onPanDone, parentMap, prevParentMap]);
 
     // Trigger pagination when camera is near bottom of content
     useEffect(() => {
