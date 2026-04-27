@@ -1,4 +1,5 @@
 import '../../css/modal.css';
+import FeedPhoto from '../common/FeedPhoto';
 import { FaTimes } from 'react-icons/fa';
 import ReactDOM from 'react-dom';
 import { useNavigate } from 'react-router-dom';
@@ -26,7 +27,7 @@ const QuotePostModal = ({ post, onClose }) => {
                     <p className="modal-text">Create a new post with this post quoted. You'll be taken to the post editor.</p>
                     <div className="modal-quote-preview">
                         <div className="modal-quote-author">
-                            <img className="small-feed-photo" src={post?.poster?.feed_photo} onError={e => e.currentTarget.src = '/media/site_images/blank-profile.png'} />
+                            <FeedPhoto className="small-feed-photo" photo={post?.poster?.feed_photo} />
                             <span>{post?.poster?.feed_name}</span>
                         </div>
                         {post?.title && <p style={{ fontWeight: 600, margin: '0 0 4px' }}>{post.title}</p>}

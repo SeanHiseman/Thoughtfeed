@@ -1,4 +1,5 @@
 import api from "../../api";
+import FeedPhoto from "../../components/common/FeedPhoto";
 import { AuthContext } from "../../components/authContext";
 import { Crown } from 'lucide-react';
 import DeepFeedItem from "../../components/channels/deepFeedItem";
@@ -37,6 +38,9 @@ const getLessonSettings = () => {
 };
 
 const BaseLayout = () => {
+    const [impersonateInput, setImpersonateInput] = useState('');
+    const [impersonateError, setImpersonateError] = useState('');
+    const [isImpersonating] = useState(() => !!localStorage.getItem('impersonating'));
 	const [activeDragItem, setActiveDragItem] = useState(null);
 	const [activeId, setActiveId] = useState(null);
 	const [asideErrorMessage, setAsideErrorMessage] = useState("");
@@ -687,6 +691,29 @@ const BaseLayout = () => {
         }
     }, [isAuthenticated]);
 
+    const handleImpersonate = async (e) => {
+        e.preventDefault();
+        if (!impersonateInput.trim()) return;
+        setImpersonateError('');
+        try {
+            await api.post('/admin/impersonate', { username: impersonateInput.trim() });
+            localStorage.setItem('impersonating', '1');
+            window.location.reload();
+        } catch (err) {
+            setImpersonateError(err.response?.data?.message || 'User not found');
+        }
+    };
+
+    const handleUnimpersonate = async () => {
+        try {
+            await api.post('/admin/unimpersonate');
+            localStorage.removeItem('impersonating');
+            window.location.reload();
+        } catch (err) {
+            console.error('Failed to return to admin account:', err);
+        }
+    };
+
     return (
         <>
             {mobileOpen && (
@@ -698,7 +725,7 @@ const BaseLayout = () => {
                         <>
                             <div className="left-aside-feed-info">
                                 <Link className="feed-link" to={`/u/${feed?.feed_name}`}>
-                                    <img className="small-feed-photo" src={`${feed?.feed_photo}`} onError={(e) => e.currentTarget.src = '/media/site_images/blank-profile.png'} />
+                                    <FeedPhoto className="small-feed-photo" photo={feed?.feed_photo} />
                                     <p className="feed-list-text">{feed?.feed_name}</p>
                                 </Link>
                                 <Link className="small-icon" to={`/settings/${feed?.feed_name}`} title="Settings">
@@ -713,6 +740,30 @@ const BaseLayout = () => {
                                     <p className="small-text faded-text underline">Give feedback</p>
                                 </Link>
                             </div>
+                            {isImpersonating && (
+                                <div className="admin-impersonate-panel">
+                                    <p className="tiny-text faded-text">Viewing as {user?.feed_name}</p>
+                                    <button className="small-icon" onClick={handleUnimpersonate}>
+                                        <p className="icon-text">Return to admin account</p>
+                                    </button>
+                                </div>
+                            )}
+                            {!isImpersonating && user?.site_role === 'admin' && (
+                                <div className="admin-impersonate-panel">
+                                    <form onSubmit={handleImpersonate}>
+                                        <input
+                                            className="name-input"
+                                            onChange={e => { setImpersonateInput(e.target.value); setImpersonateError(''); }}
+                                            placeholder="Username to view as..."
+                                            value={impersonateInput}
+                                        />
+                                        <button className="small-icon" type="submit">
+                                            <p className="icon-text">View as user</p>
+                                        </button>
+                                    </form>
+                                    {impersonateError && <p className="tiny-text" style={{ color: 'var(--color-error)' }}>{impersonateError}</p>}
+                                </div>
+                            )}
                             <div className="sidebar-search-container">
                                 <form className="sidebar-search-form" onSubmit={searchClick}>
                                     <MagnifyingGlassIcon className="sidebar-search-icon" />

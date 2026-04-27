@@ -1,4 +1,5 @@
 import api from '../../../api';
+import FeedPhoto from '../../../components/common/FeedPhoto';
 import { applyTheme, DEFAULT_THEME_COLORS, ThemeContext } from '../../../themeProvider';
 import { AuthContext } from '../../../components/authContext';
 import { FaSignOutAlt } from 'react-icons/fa';
@@ -94,7 +95,7 @@ const FeedSettings = () => {
                 <nav id="channel-list">
                     <ul>
                         <Link id="feed-summary" to={`/${urlPrefix}/${feed_name}/Main`}>
-                            <img className="large-feed-photo" src={`${feed?.feed_photo}`} onError={(e) => e.currentTarget.src = '/media/site_images/blank-profile.png'} />
+                            <FeedPhoto className="large-feed-photo" photo={feed?.feed_photo} />
                             <p className="large-text bold">{feed_name}</p>
                         </Link>
                         <div className="error-message">{errorMessage}</div>

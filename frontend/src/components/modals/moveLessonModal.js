@@ -1,4 +1,5 @@
 import api from '../../api';
+import FeedPhoto from '../common/FeedPhoto';
 import { FaPlus, FaSearch, FaTimes } from 'react-icons/fa';
 import ReactDOM from 'react-dom';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -150,10 +151,9 @@ const MoveLessonModal = ({ isOpen, onClose, onMoved, post }) => {
                                             onClick={() => { setSelectedSubject(s); setSearch(s.feed_name); }}
                                         >
                                             {s.feed_photo && (
-                                                <img
-                                                    src={s.feed_photo}
-                                                    style={{ borderRadius: '50%', height: '24px', marginRight: '8px', objectFit: 'cover', width: '24px' }}
-                                                    onError={e => e.currentTarget.src = '/media/site_images/blank-profile.png'}
+                                                <FeedPhoto
+                                                    photo={s.feed_photo}
+                                                    style={{ borderRadius: '50%', height: '24px', marginRight: '8px', width: '24px' }}
                                                 />
                                             )}
                                             {s.feed_name}

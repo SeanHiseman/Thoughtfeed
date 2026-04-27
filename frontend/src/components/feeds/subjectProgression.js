@@ -1,4 +1,5 @@
 import api from '../../api';
+import FeedPhoto from '../common/FeedPhoto';
 import { FaArrowDown, FaMinus, FaPlus, FaTimes } from 'react-icons/fa';
 import { Link } from 'react-router-dom';
 import { useEffect, useRef, useState } from 'react';
@@ -65,11 +66,10 @@ const SubjectProgression = ({ canEdit, feedId }) => {
     const SubjectCard = ({ onRemove, subject }) => (
         <div className="subject-pathway-card">
             <Link className="subject-pathway-link" to={`/s/${subject.feed_name}/Main`}>
-                <img
+                <FeedPhoto
                     alt={subject.feed_name}
                     className="subject-pathway-photo"
-                    onError={(e) => { e.currentTarget.src = '/media/site_images/blank-profile.png'; }}
-                    src={subject.feed_photo}
+                    photo={subject.feed_photo}
                 />
                 <div className="subject-pathway-info">
                     <p className="small-text">{subject.feed_name}</p>
@@ -139,10 +139,9 @@ const SubjectProgression = ({ canEdit, feedId }) => {
                                 <div className="subject-pathway-results">
                                     {searchResults.map(r => (
                                         <button className="subject-pathway-result" key={r.feed_id} onClick={() => addPrereq(r.feed_id)}>
-                                            <img
+                                            <FeedPhoto
                                                 alt={r.feed_name}
-                                                onError={(e) => { e.currentTarget.src = '/media/site_images/blank-profile.png'; }}
-                                                src={r.feed_photo}
+                                                photo={r.feed_photo}
                                             />
                                             <span className="small-text">{r.feed_name}</span>
                                         </button>

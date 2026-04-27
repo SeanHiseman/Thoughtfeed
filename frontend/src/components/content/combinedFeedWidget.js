@@ -1,4 +1,5 @@
 import api from '../../api';
+import FeedPhoto from '../common/FeedPhoto';
 import { AuthContext } from '../authContext';
 import { FaUsers } from 'react-icons/fa';
 import { Link } from 'react-router-dom';
@@ -113,12 +114,11 @@ const CombinedFeedWidget = ({ feed, onFollowChange }) => {
                             to={`/s/${s.feed_name}/Main`}
                             onClick={e => e.stopPropagation()}
                         >
-                            <img
+                            <FeedPhoto
                                 alt={s.feed_name}
                                 className="small-feed-photo"
                                 loading="lazy"
-                                onError={e => { e.currentTarget.src = '/media/site_images/blank-group-icon.jpg'; }}
-                                src={s.feed_photo || '/media/site_images/blank-group-icon.jpg'}
+                                photo={s.feed_photo}
                             />
                             <span className="small-text">{s.feed_name}</span>
                         </Link>

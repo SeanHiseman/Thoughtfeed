@@ -1,4 +1,5 @@
 import '../../css/modal.css';
+import FeedPhoto from '../common/FeedPhoto';
 import { FaMinus, FaPlus, FaTimes } from 'react-icons/fa';
 import ReactDOM from 'react-dom';
 import { useEffect, useState } from 'react';
@@ -55,11 +56,10 @@ const CreateCombinedFeedModal = ({ isOpen, onConfirm, onCancel, initialFeeds = [
                             {initialFeeds.map(f => (
                                 <div key={f.feed_id} className="modal-list-item" style={{ cursor: 'default', padding: '4px 0' }}>
                                     {f.feed_photo && (
-                                        <img
+                                        <FeedPhoto
                                             alt={f.feed_name}
-                                            src={f.feed_photo}
-                                            style={{ borderRadius: '50%', height: 24, objectFit: 'cover', width: 24 }}
-                                            onError={e => { e.currentTarget.style.display = 'none'; }}
+                                            photo={f.feed_photo}
+                                            style={{ borderRadius: '50%', height: 24, width: 24 }}
                                         />
                                     )}
                                     <span className="tiny-text">{f.feed_name}</span>
@@ -71,11 +71,10 @@ const CreateCombinedFeedModal = ({ isOpen, onConfirm, onCancel, initialFeeds = [
                                 return (
                                     <div key={id} className="modal-list-item" style={{ cursor: 'default', padding: '4px 0' }}>
                                         {f.feed_photo && (
-                                            <img
+                                            <FeedPhoto
                                                 alt={f.feed_name}
-                                                src={f.feed_photo}
-                                                style={{ borderRadius: '50%', height: 24, objectFit: 'cover', width: 24 }}
-                                                onError={e => { e.currentTarget.style.display = 'none'; }}
+                                                photo={f.feed_photo}
+                                                style={{ borderRadius: '50%', height: 24, width: 24 }}
                                             />
                                         )}
                                         <span className="tiny-text">{f.feed_name}</span>
@@ -128,11 +127,10 @@ const CreateCombinedFeedModal = ({ isOpen, onConfirm, onCancel, initialFeeds = [
                                                     style={{ pointerEvents: 'none' }}
                                                 />
                                                 {f.feed_photo && (
-                                                    <img
+                                                    <FeedPhoto
                                                         alt={f.feed_name}
-                                                        src={f.feed_photo}
-                                                        style={{ borderRadius: '50%', height: 24, objectFit: 'cover', width: 24 }}
-                                                        onError={e => { e.currentTarget.style.display = 'none'; }}
+                                                        photo={f.feed_photo}
+                                                        style={{ borderRadius: '50%', height: 24, width: 24 }}
                                                     />
                                                 )}
                                                 <span>{f.feed_name}</span>

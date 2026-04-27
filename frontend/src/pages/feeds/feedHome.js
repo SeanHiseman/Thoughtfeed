@@ -1,4 +1,5 @@
 import api from '../../api';
+import FeedPhoto from '../../components/common/FeedPhoto';
 import '../../css/feed.css';
 import '../../css/modal.css';
 import { AuthContext } from '../../components/authContext';
@@ -716,7 +717,7 @@ if (!channelRender) return null;
                 </div>
                 <SwipeableAside className={computedRightClasses} position="right" isOpen={mobileOpen === "right"} onClose={closeDrawers}>
                     <div id="feed-summary">
-                        <img className="large-feed-photo" src={`${feed?.feed_photo}`} onError={(e) => e.currentTarget.src = '/media/site_images/blank-profile.png'} />
+                        <FeedPhoto className="large-feed-photo" photo={feed?.feed_photo} />
                         <p className="medium-text bold">{feed?.feed_name}</p>
                         <p className="description" >{feed?.description}</p>
                         {viewer && isAuthenticated && (
@@ -751,10 +752,9 @@ if (!channelRender) return null;
             {!loading && isMobile() && mobileOpen !== "right" && (
                 <div className={`mobile-feed-header ${showMobileHeader ? 'visible' : 'hidden'}`}>
                     <Link to={`/${urlPrefix}/${feed_name}/Main`} className="feed-link">
-                        <img
+                        <FeedPhoto
                             className="medium-feed-photo"
-                            src={`${feed?.feed_photo}`}
-                            onError={(e) => e.currentTarget.src = '/media/site_images/blank-profile.png'}
+                            photo={feed?.feed_photo}
                             alt={feed?.feed_name}
                         />
                         <div className="mobile-header-info">
@@ -785,7 +785,7 @@ if (!channelRender) return null;
                 <SwipeableAside className={computedRightClasses} position="right" isOpen={mobileOpen === "right"} onClose={closeDrawers}>
                     <div className="feed-summary">
                         <Link to={`/${urlPrefix}/${feed_name}/Main`}>
-                            <img className="large-feed-photo" src={`${feed?.feed_photo}`} onError={(e) => e.currentTarget.src = '/media/site_images/blank-profile.png'} />
+                            <FeedPhoto className="large-feed-photo" photo={feed?.feed_photo} />
                         </Link>
                         <div className="feed-name">
                             <Link to={`/${urlPrefix}/${feed_name}/Main`}>

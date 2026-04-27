@@ -1,4 +1,5 @@
 import { enrichPosts } from '../functions/enrichPosts.js';
+import randomFeedColor from '../functions/randomFeedColor.js';
 import authenticateCheck from '../functions/checks/authenticateCheck.js';
 import { callGrok } from './lessons.js';
 import { extractImageContent, extractPdfContent, extractPdfText } from '../functions/lessons/pdfExtractor.js';
@@ -470,7 +471,7 @@ router.post('/create_feed', standardLimiter, authenticateCheck, checkProfileStor
                     richContentPromise = null;
                 }
             }
-            let feed_photo = process.env.DEFAULT_GROUP_IMAGE;
+            let feed_photo = randomFeedColor();
             if (photoFile) {
                 const fileSize = calculateFileSize(photoFile);
                 const user = req.currentUser;

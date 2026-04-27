@@ -1,11 +1,8 @@
+import FeedPhoto from '../../../components/common/FeedPhoto';
 import { Link } from 'react-router-dom';
 import { FaMinus, FaMinusCircle, FaPlusCircle, FaShieldAlt } from 'react-icons/fa';
 
 const FollowerWidget = ({ acceptRequest, rejectRequest, follower, feed, user, onRemoveFollower }) => {
-    const imageUrl = follower?.followerFeed?.feed_photo
-        ? `${follower?.followerFeed?.feed_photo}`
-        : "/media/site_images/blank-profile.png";
-
     const siteRole = follower?.followerFeed?.user?.site_role || null;
     const isOwner = follower?.followerFeed?.feed_owner === feed?.feed_owner;
 
@@ -15,7 +12,7 @@ const FollowerWidget = ({ acceptRequest, rejectRequest, follower, feed, user, on
     return (
         <div className="explore-block bg-gray-800 rounded-lg flex flex-col items-center">
             <Link to={`/u/${follower?.followerFeed?.feed_name}`} className="w-20 h-20 rounded-full overflow-hidden mb-2">
-                <img className="w-full h-full object-cover feed-img" src={imageUrl} onError={(e) => e.currentTarget.src = '/media/site_images/blank-profile.png'} />
+                <FeedPhoto photo={follower?.followerFeed?.feed_photo} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
             </Link>
             <p className="text-lg font-bold text-white truncate mt-1 text-center">
                 {follower?.followerFeed?.feed_name}

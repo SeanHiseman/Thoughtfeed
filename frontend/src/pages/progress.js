@@ -1,4 +1,5 @@
 import api from '../api';
+import FeedPhoto from '../components/common/FeedPhoto';
 import { AuthContext } from '../components/authContext';
 import { Link, useOutletContext, useParams } from 'react-router-dom';
 import SwipeableAside from '../components/swipeableAside';
@@ -79,10 +80,9 @@ const ProgressPage = () => {
                             {subjects.map(s => (
                                 <div key={s.feed_id} className="progress-subject-row">
                                     <Link to={`/s/${s.feed_name}/Main`} className="progress-subject-meta">
-                                        <img
+                                        <FeedPhoto
                                             className="progress-subject-photo"
-                                            src={s.feed_photo || '/media/site_images/blank-profile.png'}
-                                            onError={e => e.currentTarget.src = '/media/site_images/blank-profile.png'}
+                                            photo={s.feed_photo}
                                             alt={s.feed_name}
                                         />
                                         <span className="progress-subject-name">{s.feed_name}</span>

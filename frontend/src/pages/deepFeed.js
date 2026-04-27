@@ -1,4 +1,5 @@
 import api from '../api';
+import FeedPhoto from '../components/common/FeedPhoto';
 import { AuthContext } from '../components/authContext';
 import '../css/feed.css';
 import '../css/knowledgeGraph.css';
@@ -27,11 +28,10 @@ const SubjectCard = ({ item, idx, isOwner, onRemove }) => {
         <div className="subject-path-card">
             <div className="subject-path-index">{idx + 1}</div>
             <Link className="subject-path-link" to={`/s/${feed.feed_name}/Main`}>
-                <img
+                <FeedPhoto
                     alt={feed.feed_name}
                     className="small-feed-photo"
-                    onError={(e) => { e.currentTarget.src = '/media/site_images/blank-profile.png'; }}
-                    src={feed.feed_photo}
+                    photo={feed.feed_photo}
                 />
                 <div className="subject-path-info">
                     <p className="small-text bold">{feed.feed_name}</p>

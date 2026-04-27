@@ -1,4 +1,5 @@
 import api from '../../../api';
+import FeedPhoto from '../../../components/common/FeedPhoto';
 import '../../../css/modal.css';
 import { useState, useEffect, useCallback } from 'react';
 import { useNavigate, useOutletContext } from 'react-router-dom';
@@ -194,7 +195,7 @@ const FeedInfoView = () => {
         <div className="feed-settings">
             <div className="name-photo-area">
                 <div className="feed-header-photo">
-                    <img className="settings-feed-photo" src={`${feed?.feed_photo}`} onError={(e) => e.currentTarget.src = '/media/site_images/blank-profile.png'} />
+                    <FeedPhoto className="settings-feed-photo" photo={feed?.feed_photo} />
                     <button className="small-icon" onClick={togglePhotoForm} title={isPhotoFormVisible ? "Close" : "Change feed photo"}>
                         {isPhotoFormVisible ? <><FaRegWindowClose /><p className="icon-text">Close</p></> : <><FaEdit /><p className="icon-text">Change photo</p></>}
                     </button>

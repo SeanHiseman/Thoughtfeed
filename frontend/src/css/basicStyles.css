@@ -248,7 +248,6 @@ h1, h2, h3, h4, h5, h6 {
 .progress-subject-photo {
     border-radius: 4px;
     height: 32px;
-    object-fit: cover;
     width: 32px;
 }
 .progress-subject-xp {

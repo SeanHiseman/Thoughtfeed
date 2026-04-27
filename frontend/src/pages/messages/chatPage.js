@@ -1,4 +1,5 @@
 import api from '../../api';
+import FeedPhoto from '../../components/common/FeedPhoto';
 import { AuthContext } from '../../components/authContext';
 import ChannelList from '../../components/channels/channelList';
 import ChatChannel from '../../components/channels/chatChannel';
@@ -303,7 +304,7 @@ const ChatPage = () => {
                 {connection && (
                     <div className="feed-summary">
                         <Link className="chat-feed-link" to={`/u/${connection_name}`}>
-                            <img className="small-feed-photo" src={`${connection?.feed_photo}`} onError={(e) => e.currentTarget.src = '/media/site_images/blank-profile.png'} />
+                            <FeedPhoto className="small-feed-photo" photo={connection?.feed_photo} />
                             <p className="feed-list-text">{connection_name}</p>
                         </Link>
                         <div className="channel-name-section">

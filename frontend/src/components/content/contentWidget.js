@@ -1,4 +1,5 @@
 import api from '../../api';
+import FeedPhoto from '../common/FeedPhoto';
 import { AuthContext } from '../authContext';
 import ContentDisplay from './contentDisplay';
 import ConfirmModal from '../modals/confirmModal';
@@ -483,7 +484,7 @@ const ContentWidget = ({ canRemove = false, collapsed = false, display = false, 
 			<div className="tree-reply-content">
 				<div className="feed-info">
 					<Link className="feed-link" to={`/u/${reply?.poster?.feed_name}`}>
-						<img className="medium-feed-photo" src={`/${reply?.poster?.feed_photo}`} alt="Feed" loading="lazy" />
+						<FeedPhoto className="medium-feed-photo" photo={reply?.poster?.feed_photo} alt="Feed" loading="lazy" />
 						<p className="feed-list-text">{reply?.poster?.feed_name}</p>
 					</Link>
 				</div>
@@ -687,7 +688,7 @@ const ContentWidget = ({ canRemove = false, collapsed = false, display = false, 
 					<div className="metadata-top-row">
 						<div className="feed-info">
 							<Link className="feed-link" onClick={() => incrementViews(post?.post_id)} to={display ? '/welcome' : `/u/${post?.poster?.feed_name}`}>
-								<img className="medium-feed-photo" src={`${post?.poster?.feed_photo}`} onError={(e) => e.currentTarget.src = '/media/site_images/blank-profile.png'} loading="lazy" />
+								<FeedPhoto className="medium-feed-photo" photo={post?.poster?.feed_photo} loading="lazy" />
 								<p className="feed-list-text" title={post?.poster?.feed_name}>{post?.poster?.feed_name ?? 'Anonymous'}</p>
 							</Link>
 						</div>
@@ -697,7 +698,7 @@ const ContentWidget = ({ canRemove = false, collapsed = false, display = false, 
 					<div className="metadata-top-row">
 						<div className="feed-info">
 							<Link className="feed-link" onClick={() => incrementViews(post?.post_id)} to={display ? '/welcome' : `/${urlPrefix}/${parentFeed?.feed_name}`}>
-								<img className={`medium-feed-photo${parentFeed?.is_group ? '' : ' circle'}`} src={`${parentFeed?.feed_photo}`} onError={(e) => e.currentTarget.src = '/media/site_images/blank-profile.png'} loading="lazy" />
+								<FeedPhoto className={`medium-feed-photo${parentFeed?.is_group ? '' : ' circle'}`} photo={parentFeed?.feed_photo} loading="lazy" />
 								<p className="feed-list-text" title={parentFeed?.feed_name}>{parentFeed?.feed_name}</p>
 							</Link>
 							{!display && isAuthenticated && viewer?.feed_id !== parentFeed?.feed_id && (

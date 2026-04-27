@@ -1,5 +1,7 @@
 import authenticateCheck from '../functions/checks/authenticateCheck.js';
 import { compare, hash } from 'bcrypt';
+import { getSiteRole, isSiteAdmin } from '../functions/checks/permissionCheck.js';
+import randomFeedColor from '../functions/randomFeedColor.js';
 import { Chats, Connections, ConnectRequests, DeepFeedContent, DeepFeedFollowers, DeepFeeds, Feeds, FeedChannels, FeedChannelViews, Followers, FeedChats, Messages, Posts, PostDrafts, PostVotes, SavedPostChannels, Users, ViewedPosts } from '../models/relationships.js';
 import crypto from 'crypto';
 import { decrypt } from '../functions/encryptionUtil.js';
@@ -79,7 +81,7 @@ passport.use(new GoogleStrategy({
             if (googlePhoto) {
                 googlePhoto = googlePhoto.replace(/=s\d+-c/, '=s400-c'); //400px version
             }
-            const feed_photo = googlePhoto || process.env.DEFAULT_USER_IMAGE;
+            const feed_photo = googlePhoto || randomFeedColor();
             const feed_id = v4();
             await Feeds.create({
                 feed_id,
@@ -481,7 +483,7 @@ router.post('/join', loginLimiter, async (req, res) => {
             email, user_id, username, password: hashedPassword, UserSince, email_verified: false, verification_token: verificationToken, verification_token_expires: verificationTokenExpires, has_membership: false
         }, { transaction });
         //Add initial user feed
-        const default_photo = process.env.DEFAULT_USER_IMAGE;
+        const default_photo = randomFeedColor();
         const feed_id = v4();
         await Feeds.create({
             feed_id, feed_name: username, description: "", feed_photo: default_photo, type: 'public', is_group: false, feed_owner: user_id
@@ -832,6 +834,69 @@ router.get('/verify-email', resendLimiter, async (req, res) => {
         console.error(new Date().toISOString(), '/verify-email error:', error);
 		return res.status(500).json({ message: 'Server error' });
 	}
+});
+
+router.post('/admin/impersonate', authenticateCheck, async (req, res) => {
+    try {
+        const callerRole = await getSiteRole(req.session.user_id);
+        if (!isSiteAdmin(callerRole)) {
+            return res.status(403).json({ success: false, message: 'Admin access required' });
+        }
+        const { username } = req.body;
+        const target = await Users.findOne({ where: { username } });
+        if (!target) {
+            return res.status(404).json({ success: false, message: 'User not found' });
+        }
+        const adminUserId = req.session.admin_user_id || req.session.user_id;
+        await new Promise((resolve, reject) => {
+            req.session.regenerate(err => err ? reject(err) : resolve());
+        });
+        const feed = await Feeds.findOne({ where: { feed_owner: target.user_id, is_group: false } });
+        req.session.user_id = target.user_id;
+        req.session.username = target.username;
+        req.session.email = target.email;
+        req.session.has_membership = target.has_membership;
+        req.session.viewer_id = feed.feed_id;
+        req.session.last_active_at = new Date();
+        req.session.admin_user_id = adminUserId;
+        await new Promise((resolve, reject) => {
+            req.session.save(err => err ? reject(err) : resolve());
+        });
+        return res.status(200).json({ success: true });
+    } catch (error) {
+        console.error(new Date().toISOString(), '/admin/impersonate error:', error);
+        return res.status(500).json({ success: false });
+    }
+});
+
+router.post('/admin/unimpersonate', authenticateCheck, async (req, res) => {
+    try {
+        const adminUserId = req.session.admin_user_id;
+        if (!adminUserId) {
+            return res.status(400).json({ success: false, message: 'Not currently impersonating' });
+        }
+        const admin = await Users.findByPk(adminUserId);
+        if (!admin) {
+            return res.status(404).json({ success: false, message: 'Admin user not found' });
+        }
+        await new Promise((resolve, reject) => {
+            req.session.regenerate(err => err ? reject(err) : resolve());
+        });
+        const feed = await Feeds.findOne({ where: { feed_owner: admin.user_id, is_group: false } });
+        req.session.user_id = admin.user_id;
+        req.session.username = admin.username;
+        req.session.email = admin.email;
+        req.session.has_membership = admin.has_membership;
+        req.session.viewer_id = feed.feed_id;
+        req.session.last_active_at = new Date();
+        await new Promise((resolve, reject) => {
+            req.session.save(err => err ? reject(err) : resolve());
+        });
+        return res.status(200).json({ success: true });
+    } catch (error) {
+        console.error(new Date().toISOString(), '/admin/unimpersonate error:', error);
+        return res.status(500).json({ success: false });
+    }
 });
 
 export default router;

@@ -1,4 +1,5 @@
 import ConfirmModal from '../modals/confirmModal';
+import FeedPhoto from '../common/FeedPhoto';
 import ContentWidget from '../content/contentWidget';
 import { FaEdit, FaTrash, FaEllipsisV } from 'react-icons/fa';
 import { Link } from 'react-router-dom';
@@ -58,7 +59,7 @@ const Message = ({ canRemove, deleteMessage, editMessage, editingMessageId, setE
             <div className="message-content">
                 {!isOutgoing && message?.feed && isGroup && (
                     <Link to={`/u/${message?.feed?.feed_name}`}>
-                        <img className="small-feed-photo" src={`${message?.feed?.feed_photo}`} onError={(e) => e.currentTarget.src = '/media/site_images/blank-profile.png'} />
+                        <FeedPhoto className="small-feed-photo" photo={message?.feed?.feed_photo} />
                     </Link>
                 )}
                 {canRemove && editingMessageId !== message?.message_id && (

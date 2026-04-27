@@ -1,4 +1,5 @@
 import api from '../../api';
+import FeedPhoto from '../common/FeedPhoto';
 import ConversationWidget from './conversationWidget';
 import DiscussionWidget from './discussionWidget';
 import ProblemSolvingWidget from './problemSolvingWidget';
@@ -72,11 +73,7 @@ const WidgetCard = ({ widget }) => {
         <div className={`widget-card ${showSuccess ? 'widget-completed' : showIncorrect ? 'widget-incorrect' : ''}`}>
             <div className="widget-card-header">
                 {widget.feed_photo && (
-                    <img
-                        className="small-feed-photo"
-                        src={widget.feed_photo}
-                        onError={e => e.currentTarget.src = '/media/site_images/blank-profile.png'}
-                    />
+                    <FeedPhoto className="small-feed-photo" photo={widget.feed_photo} />
                 )}
                 <div className="widget-card-meta">
                     <span className="widget-card-subject">{widget.feed_name}</span>

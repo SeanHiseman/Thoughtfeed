@@ -1,5 +1,14 @@
 /*This sheet is for styles that are used across the site*/
 @import url("variables.css");
+.admin-impersonate-panel {
+  border-top: 1px solid var(--light);
+  display: flex;
+  flex-direction: column;
+  gap: var(--small-margin);
+  margin-top: var(--small-margin);
+  padding: var(--small-margin) var(--medium-margin);
+  width: 90%;
+}
 .add-channel-form, #create-feed-form {
   align-items: center;
   background-color: var(--dark);
@@ -790,7 +799,6 @@ main {
 }
 .small-feed-photo {
   aspect-ratio: 1 / 1;
-  background-color: white;
   border-radius: clamp(3px, 0.8vw, 8px);
   width: clamp(22px, 4vw, 36px);
 }

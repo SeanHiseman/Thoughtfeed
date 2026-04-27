@@ -1,19 +1,17 @@
+import { AuthContext } from "../authContext";
+import FeedPhoto from "../common/FeedPhoto";
+import FollowerChangeButton from "../followerChangeButton";
 import { Link } from "react-router-dom";
 import { useContext } from "react";
-import { AuthContext } from "../authContext";
-import FollowerChangeButton from "../followerChangeButton";
 
 const FeedWidget = ({ feed, updateFeeds }) => {
 	const { viewer } = useContext(AuthContext);
-	const imageUrl = feed?.feed_photo
-		? `${feed?.feed_photo}`
-		: "/media/site_images/blank-group-icon.jpg";
 
 	return (
 		<div className="explore-block bg-gray-800 rounded-lg flex flex-col items-flex-start feed-widget-container">
 			<div className="feed-widget-info">
 				<Link className="feed-widget-link" to={`/${feed?.is_group ? "s" : "u"}/${feed?.feed_name}/Main`}>
-					<img className="small-feed-photo" src={imageUrl} onError={(e) => (e.currentTarget.src = "/media/site_images/blank-profile.png")} loading="lazy" />
+					<FeedPhoto className="small-feed-photo" photo={feed?.feed_photo} loading="lazy" />
 					<p className="feed-list-text feed-widget-name">{feed?.feed_name || "(Unknown Feed)"}</p>
 				</Link>
 				<p className="small-text faded-text feed-widget-type">{feed?.is_group ? "Subject" : "User"}</p>

@@ -1,4 +1,5 @@
 import ChannelList from './channelList';
+import FeedPhoto from '../common/FeedPhoto';
 import { CSS } from '@dnd-kit/utilities';
 import { FaChevronDown, FaChevronUp } from 'react-icons/fa';
 import { hasUnreadMessages } from '../../functions/channelViewTracking';
@@ -156,7 +157,7 @@ const FeedItem = ({ dragged, feed, isChat, parentDeepFeedId, unreadCount }) => {
                             onClick: handleClick
                         } : {})}
                     >
-                        <img className="small-feed-photo" src={feed?.feed_photo} onError={(e) => e.currentTarget.src = '/media/site_images/blank-profile.png'} draggable={false} />
+                        <FeedPhoto className="small-feed-photo" photo={feed?.feed_photo} draggable={false} />
                         <p className={`small-text ${feed?.feed_name ? '' : 'faded-text'}`}>
                             {feed?.feed_name || '(Feed not found)'}
                         </p>

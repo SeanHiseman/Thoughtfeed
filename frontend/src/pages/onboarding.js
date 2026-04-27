@@ -1,4 +1,5 @@
 import api from '../api';
+import FeedPhoto from '../components/common/FeedPhoto';
 import { AuthContext } from '../components/authContext';
 import CreateSubjectModal from '../components/modals/createSubjectModal';
 import MembershipModal from '../components/modals/membershipModal';
@@ -218,10 +219,9 @@ const Onboarding = () => {
                                                     className={`onboarding-subject-card ${followedIds.has(feed.feed_id) ? 'selected' : ''}`}
                                                     onClick={() => toggleFollow(feed)}
                                                 >
-                                                    <img
+                                                    <FeedPhoto
                                                         className="small-feed-photo"
-                                                        src={feed.feed_photo}
-                                                        onError={(e) => e.currentTarget.src = '/media/site_images/blank-profile.png'}
+                                                        photo={feed.feed_photo}
                                                         loading="lazy"
                                                     />
                                                     <div className="onboarding-subject-info">

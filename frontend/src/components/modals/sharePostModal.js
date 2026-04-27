@@ -1,4 +1,5 @@
 import api from '../../api';
+import FeedPhoto from '../common/FeedPhoto';
 import '../../css/modal.css';
 import { AuthContext } from '../authContext';
 import { FaChevronDown, FaChevronUp, FaTimes } from 'react-icons/fa';
@@ -176,7 +177,7 @@ const SharePostModal = ({ post, onClose }) => {
                             filteredConnections.map(connection => (
                                 <div key={connection.feed_id}>
                                     <div className="modal-list-item" onClick={e => toggleConnection(connection, e)}>
-                                        <img className="small-feed-photo" src={connection.feed_photo} onError={e => e.currentTarget.src = '/media/site_images/blank-profile.png'} />
+                                        <FeedPhoto className="small-feed-photo" photo={connection.feed_photo} />
                                         <span>{connection.feed_name}</span>
                                         <span className="modal-expand-icon">
                                             {expandedConnection === connection.feed_id ? <FaChevronUp /> : <FaChevronDown />}
