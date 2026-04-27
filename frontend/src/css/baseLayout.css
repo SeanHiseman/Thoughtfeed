@@ -105,8 +105,10 @@
   overflow-x: hidden;
   overflow-y: auto;
   margin-top: var(--header-height);
+  margin-left: calc(2 * var(--large-margin));
   padding-top: var(--large-margin);
   padding-bottom: var(--large-margin);
+  padding-right: calc(2 * var(--large-margin));
   overscroll-behavior-y: contain;
   -webkit-overflow-scrolling: touch;
 }
