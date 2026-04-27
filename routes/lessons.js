@@ -172,7 +172,7 @@ further_learning: include 3-5 topics the learner could explore next to deepen or
                 log(`Image attached: ${req.file.originalname} (${(req.file.buffer.length / 1024).toFixed(0)}KB)`);
             }
         }
-        log(`START "${prompt?.slice(0, 60)}"${attachmentType ? ` +${attachmentType}` : ''}`);
+        log(`START "${prompt?.slice(0, 60)}"${attachmentType ? ` +${attachmentType}` : ''} — body keys: ${Object.keys(raw).join(', ')}`);
         if (!prompt || !prompt.trim()) {
             clearTimeout(timeout);
             return res.status(400).json({ success: false, error: 'Prompt is required' });
@@ -225,8 +225,10 @@ further_learning: include 3-5 topics the learner could explore next to deepen or
             log(`Graph node resolved: feed=${effectiveFeedId} channel=${effectiveChannelId} node=${matchedNodeId}`);
         } else if (feed_id && channel_id) {
             // Direct path: caller explicitly provides feed/channel (subject managers creating lessons)
+            log(`Direct path entered — feed_id=${feed_id} channel_id=${channel_id}`);
             const targetFeed = await Feeds.findByPk(feed_id, { attributes: ['feed_id', 'feed_owner', 'is_group'] });
             if (!targetFeed || !targetFeed.is_group) {
+                log(`Invalid subject — feed_id=${feed_id} targetFeed=${JSON.stringify(targetFeed)}`);
                 clearTimeout(timeout);
                 return res.status(400).json({ success: false, error: 'Invalid subject' });
             }
