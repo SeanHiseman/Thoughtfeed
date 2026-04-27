@@ -537,7 +537,7 @@ router.post("/create_post", standardLimiter, authenticateCheck, checkStorageLimi
             //Emit socket event for new reply notification
             if (parent_id) {
                 const parentPost = await Posts.findOne({ where: { post_id: parent_id } });
-                if (parentPost && parentPost.poster_id !== poster_id) {
+                if (parentPost?.poster_id && parentPost.poster_id !== poster_id) {
                     const io = req.app.get('io');
                     if (io) {
                         io.to(parentPost.poster_id.toString()).emit('new_reply_notification', {
@@ -593,7 +593,7 @@ router.post("/create_post", standardLimiter, authenticateCheck, checkStorageLimi
                     parentPost.replies += 1;
                     await parentPost.save();
                     //Emit socket event for new reply notification
-                    if (parentPost.poster_id !== poster_id) {
+                    if (parentPost.poster_id && parentPost.poster_id !== poster_id) {
                         const io = req.app.get('io');
                         if (io) {
                             io.to(parentPost.poster_id.toString()).emit('new_reply_notification', {

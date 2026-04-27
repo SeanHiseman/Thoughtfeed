@@ -88,33 +88,111 @@ const LAST_NAMES = [
     'west', 'white', 'wilde', 'wilkins', 'williams', 'wilson', 'wolf', 'wood', 'wright', 'young',
 ];
 
+const ADJECTIVES = [
+    'ancient', 'arctic', 'atomic', 'autumn', 'bare', 'bitter', 'blazing', 'blind', 'blue', 'bold',
+    'broken', 'calm', 'cardinal', 'clever', 'coastal', 'cold', 'cosmic', 'crimson', 'crystal', 'curious',
+    'daily', 'dark', 'dawn', 'dead', 'deep', 'digital', 'dim', 'distant', 'double', 'drifting',
+    'dry', 'dusk', 'dusty', 'early', 'east', 'electric', 'empty', 'endless', 'faint', 'falling',
+    'far', 'fast', 'feral', 'final', 'first', 'flat', 'floating', 'foggy', 'frosty', 'frozen',
+    'gentle', 'ghost', 'golden', 'grand', 'green', 'grey', 'grim', 'half', 'hidden', 'hollow',
+    'honest', 'humid', 'hungry', 'icy', 'idle', 'inland', 'inner', 'invisible', 'iron', 'jade',
+    'keen', 'kind', 'known', 'large', 'last', 'late', 'lazy', 'lean', 'left', 'light',
+    'local', 'lone', 'long', 'loose', 'lost', 'loud', 'low', 'lunar', 'mad', 'marble',
+    'mild', 'minor', 'misty', 'modern', 'narrow', 'neat', 'neon', 'new', 'next', 'night',
+    'noble', 'north', 'odd', 'old', 'open', 'outer', 'pale', 'plain', 'polar', 'prime',
+    'pure', 'quick', 'quiet', 'raw', 'real', 'red', 'remote', 'rogue', 'rough', 'round',
+    'rural', 'rusty', 'sad', 'sharp', 'silent', 'silver', 'simple', 'slow', 'small', 'smart',
+    'smooth', 'soft', 'solar', 'solid', 'sombre', 'south', 'spare', 'stale', 'static', 'steady',
+    'steep', 'still', 'stone', 'strange', 'swift', 'tall', 'thin', 'tidal', 'tired', 'true',
+    'twilight', 'vast', 'violet', 'warm', 'west', 'wild', 'winter', 'wise', 'yellow', 'young',
+];
+
+const NOUNS = [
+    'anchor', 'arc', 'arch', 'arrow', 'atom', 'axe', 'bay', 'beacon', 'bear', 'bird',
+    'blade', 'bloom', 'bone', 'book', 'branch', 'bridge', 'brook', 'canyon', 'cave', 'cedar',
+    'cliff', 'clock', 'cloud', 'coast', 'code', 'comet', 'cove', 'crane', 'creek', 'crest',
+    'crow', 'current', 'dawn', 'deer', 'delta', 'den', 'depth', 'dew', 'door', 'drift',
+    'drum', 'dune', 'dust', 'echo', 'edge', 'elk', 'ember', 'eye', 'fang', 'field',
+    'fire', 'flame', 'flare', 'flash', 'flight', 'flood', 'flow', 'flux', 'fog', 'fold',
+    'forge', 'fork', 'fox', 'frost', 'gate', 'glade', 'glow', 'gorge', 'grove', 'gulf',
+    'haze', 'hill', 'horn', 'hound', 'isle', 'ivy', 'jade', 'jay', 'key', 'kite',
+    'lake', 'lance', 'lark', 'leaf', 'ledge', 'lens', 'line', 'lion', 'loch', 'log',
+    'loop', 'lore', 'lynx', 'mark', 'marsh', 'mast', 'mesa', 'mist', 'moon', 'moth',
+    'mound', 'mouse', 'muse', 'node', 'oak', 'orbit', 'owl', 'path', 'peak', 'pine',
+    'pit', 'pixel', 'plain', 'pulse', 'range', 'raven', 'reed', 'reef', 'ridge', 'rift',
+    'rim', 'ring', 'river', 'road', 'rock', 'root', 'rose', 'run', 'sage', 'shard',
+    'shore', 'signal', 'slope', 'smoke', 'snow', 'spark', 'spine', 'spring', 'star', 'stem',
+    'step', 'stone', 'storm', 'stream', 'sun', 'surge', 'tide', 'timber', 'torch', 'trail',
+    'tree', 'vale', 'vault', 'veil', 'vine', 'void', 'wake', 'wave', 'wind', 'wolf',
+];
+
 function pick(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
+
+// Randomly transform case of a username segment
+function applyCase(str) {
+    const r = Math.random();
+    if (r < 0.45) return str;                                                               // all lowercase
+    if (r < 0.62) return str[0].toUpperCase() + str.slice(1);                              // Sentence case
+    if (r < 0.76) return str.split(/([_.])/g)                                              // Title_Case
+        .map(s => (s === '_' || s === '.') ? s : (s[0]?.toUpperCase() + s.slice(1) || s))
+        .join('');
+    if (r < 0.86) return str.toUpperCase();                                                // ALLCAPS
+    return str.split('_').map((w, i) => i === 0 ? w : (w[0]?.toUpperCase() + w.slice(1))).join(''); // camelCase
+}
 
 function randomUsername() {
     const first = pick(FIRST_NAMES);
-    const last = pick(LAST_NAMES);
-    const num2 = () => Math.floor(Math.random() * 99) + 1;
-    const num4 = () => 1970 + Math.floor(Math.random() * 36); // birth year feel
-    const num3 = () => Math.floor(Math.random() * 999) + 1;
-    const roll = Math.random();
+    const last  = pick(LAST_NAMES);
+    const adj   = pick(ADJECTIVES);
+    const noun  = pick(NOUNS);
+    const num2  = () => Math.floor(Math.random() * 99) + 1;
+    const num4  = () => 1970 + Math.floor(Math.random() * 36);
+    const roll  = Math.random();
 
-    if (roll < 0.18) return `${first}_${last}`;                         // maya_chen
-    if (roll < 0.30) return `${first}.${last}`;                         // maya.chen
-    if (roll < 0.40) return `${first}${last}`;                          // mayachen
-    if (roll < 0.48) return `${first}_${last}${num2()}`;                // maya_chen7
-    if (roll < 0.54) return `${first}${last}${num2()}`;                 // mayachen42
-    if (roll < 0.60) return `${first}${num2()}`;                        // maya91
-    if (roll < 0.64) return `${first}_${num4()}`;                       // maya_1994
-    if (roll < 0.68) return `${last}_${first}`;                         // chen_maya
-    if (roll < 0.72) return `${first[0]}${last}`;                       // mchen
-    if (roll < 0.76) return `${first[0]}_${last}`;                      // m_chen
-    if (roll < 0.80) return `${first[0]}${last}${num2()}`;              // mchen17
-    if (roll < 0.83) return `${first}${last[0]}`;                       // mayac
-    if (roll < 0.86) return `its${first}`;                              // itsmaya
-    if (roll < 0.89) return `the${first}`;                              // themaya
-    if (roll < 0.92) return `${first}hq`;                               // mayahq
-    if (roll < 0.95) return `${first}_${pick(LAST_NAMES)}${num3()}`;    // maya_ross201
-    return `${first}${last}${num4()}`;                                   // mayachen1998
+    // Occasionally wrap with decorative underscores e.g. _name_ or __name__
+    const wrap  = (s) => {
+        const r = Math.random();
+        if (r < 0.08) return `_${s}_`;
+        if (r < 0.12) return `__${s}__`;
+        if (r < 0.16) return `_${s}`;
+        return s;
+    };
+
+    let base;
+
+    // ~50% real-name styles
+    if      (roll < 0.07) base = `${first}_${last}`;                  // maya_chen
+    else if (roll < 0.14) base = `${first}.${last}`;                  // maya.chen
+    else if (roll < 0.20) base = `${first}${last}`;                   // mayachen
+    else if (roll < 0.25) base = `${first}_${last}${num2()}`;         // maya_chen7
+    else if (roll < 0.29) base = `${first}${last}${num4()}`;          // mayachen1998
+    else if (roll < 0.33) base = `${first[0]}${last}`;                // mchen
+    else if (roll < 0.37) base = `${first[0]}.${last}`;               // m.chen
+    else if (roll < 0.41) base = `${first[0]}_${last}`;               // m_chen
+    else if (roll < 0.45) base = `${last}_${first}`;                  // chen_maya
+    else if (roll < 0.50) base = `${first[0].toUpperCase()}${last[0].toUpperCase()}${pick(LAST_NAMES).slice(0,3)}`; // MChe
+
+    // ~25% first name + something
+    else if (roll < 0.55) base = `${first}${num2()}`;                 // maya91
+    else if (roll < 0.58) base = `${first}_${num4()}`;                // maya_1994
+    else if (roll < 0.61) base = `its${first}`;                       // itsmaya
+    else if (roll < 0.64) base = `the${first}`;                       // themaya
+    else if (roll < 0.66) base = `${first}hq`;                        // mayahq
+    else if (roll < 0.68) base = `real${first}`;                      // realmaya
+    else if (roll < 0.70) base = `${first}irl`;                       // mayairl
+    else if (roll < 0.72) base = `x${first}x`;                        // xmayax
+    else if (roll < 0.75) base = `${first}`;                          // maya (just a first name)
+
+    // ~25% word-combo styles
+    else if (roll < 0.80) base = `${adj}_${noun}`;                    // silent_storm
+    else if (roll < 0.84) base = `${adj}${noun}`;                     // silentstorm
+    else if (roll < 0.87) base = `${adj}_${noun}${num2()}`;           // silent_storm4
+    else if (roll < 0.90) base = `${noun}_${adj}`;                    // storm_silent
+    else if (roll < 0.93) base = `${noun}${num2()}`;                  // storm42
+    else if (roll < 0.96) base = `${adj}_${first}`;                   // silent_maya
+    else                   base = `${noun}_${noun}`;                   // storm_ember
+
+    return wrap(applyCase(base));
 }
 
 function pickRandom(arr, n) {
@@ -151,6 +229,7 @@ async function createUser(_index, transaction) {
         last_active_at: lastActive,
         email_verified: true,
         has_membership: false,
+        has_onboarded: true,
     }, { transaction });
 
     await Feeds.create({
@@ -161,6 +240,7 @@ async function createUser(_index, transaction) {
         type: 'public',
         is_group: false,
         feed_owner: user_id,
+        category: 'test',
     }, { transaction });
 
     await FeedChannels.create({

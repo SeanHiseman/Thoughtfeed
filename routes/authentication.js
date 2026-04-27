@@ -90,7 +90,8 @@ passport.use(new GoogleStrategy({
                 feed_photo: feed_photo,
                 type: 'public',
                 is_group: false,
-                feed_owner: user_id
+                feed_owner: user_id,
+                category: 'user',
             }, { transaction });
             //Create main channel
             const channel_id = v4();
@@ -486,7 +487,7 @@ router.post('/join', loginLimiter, async (req, res) => {
         const default_photo = randomFeedColor();
         const feed_id = v4();
         await Feeds.create({
-            feed_id, feed_name: username, description: "", feed_photo: default_photo, type: 'public', is_group: false, feed_owner: user_id
+            feed_id, feed_name: username, description: "", feed_photo: default_photo, type: 'public', is_group: false, feed_owner: user_id, category: 'user',
         }, { transaction });
         //Add main channel
         const channel_id = v4();
