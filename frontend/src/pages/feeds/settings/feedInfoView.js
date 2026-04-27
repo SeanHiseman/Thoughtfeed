@@ -229,10 +229,11 @@ const FeedInfoView = () => {
                             <textarea className="change-name-area large-text" value={newName} placeholder="Feed name..."
                                 onChange={(e) => {
                                     const input = e.target.value;
-                                    if (input.length <= 60) {
+                                    const maxLen = feed?.is_group ? 60 : 32;
+                                    if (input.length <= maxLen) {
                                         setName(input);
                                         if (input) {
-                                            const result = ValidateTextInput(input, 0, 60);
+                                            const result = ValidateTextInput(input, 0, maxLen);
                                             if (result.valid) {
                                                 setErrorMessage("");
                                                 setIsNewNameValid(true);
@@ -245,7 +246,7 @@ const FeedInfoView = () => {
                                             setIsNewNameValid(false);
                                         }
                                     } else {
-                                        setErrorMessage("No more than 60 characters");
+                                        setErrorMessage(`No more than ${maxLen} characters`);
                                         setIsNewNameValid(false);
                                     }
                                 }}

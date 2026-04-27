@@ -95,7 +95,7 @@ router.post('/change_lesson_settings', standardLimiter, authenticateCheck, async
 router.post('/change_username', standardLimiter, authenticateCheck, async (req, res) => {
     try {
         const { feed_id, newName, user_id } = req.body;
-        const usernameCheck = ValidateTextInput(newName, 3, 60);
+        const usernameCheck = ValidateTextInput(newName, 3, 32);
         if (!usernameCheck.valid) {
             return res.status(400).json({ message: usernameCheck.error });
         }

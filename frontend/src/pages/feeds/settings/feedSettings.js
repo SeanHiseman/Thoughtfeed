@@ -3,6 +3,7 @@ import FeedPhoto from '../../../components/common/FeedPhoto';
 import { applyTheme, DEFAULT_THEME_COLORS, ThemeContext } from '../../../themeProvider';
 import { AuthContext } from '../../../components/authContext';
 import { FaSignOutAlt } from 'react-icons/fa';
+import feedNameFontSize from '../../../functions/feedNameFontSize';
 import { FormatNumber } from '../../../functions/formatNumber';
 import { Link, Outlet, useNavigate, useOutletContext, useParams } from 'react-router-dom';
 import SwipeableAside from '../../../components/swipeableAside';
@@ -96,7 +97,7 @@ const FeedSettings = () => {
                     <ul>
                         <Link id="feed-summary" to={`/${urlPrefix}/${feed_name}/Main`}>
                             <FeedPhoto className="large-feed-photo" photo={feed?.feed_photo} />
-                            <p className="large-text bold">{feed_name}</p>
+                            <p className="large-text bold" style={feedNameFontSize(feed_name)}>{feed_name}</p>
                         </Link>
                         <div className="error-message">{errorMessage}</div>
                         {!feed?.is_group && (

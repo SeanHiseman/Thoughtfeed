@@ -396,12 +396,13 @@ router.post('/change_description', standardLimiter, authenticateCheck, async (re
 router.post('/change_feed_name', standardLimiter, authenticateCheck, async (req, res) => {
     try {
         const { feed_id, newName } = req.body;
-        const nameCheck = ValidateTextInput(newName, 2, 60);
+        const feed = await Feeds.findOne({ where: { feed_id } });
+        if (!feed) return res.status(404).json({ success: false, message: 'Feed not found' });
+        const maxNameLen = feed.is_group ? 60 : 32;
+        const nameCheck = ValidateTextInput(newName, 2, maxNameLen);
         if (!nameCheck.valid) {
             return res.status(400).json({ message: nameCheck.error });
         }
-        const feed = await Feeds.findOne({ where: { feed_id } });
-        if (!feed) return res.status(404).json({ success: false, message: 'Feed not found' });
         const siteRole = await getSiteRole(req.session.user_id);
         if (req.session.user_id !== feed.feed_owner && !(isSiteAdmin(siteRole) && feed.is_group)) {
             return res.status(403).json({ success: false, message: 'Not authorized' });

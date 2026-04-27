@@ -300,6 +300,42 @@
   margin-top: var(--medium-margin);
   width: 90%;
 }
+.left-aside-feed-info .feed-link {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+}
+.left-aside-feed-info .feed-list-text {
+  overflow: hidden;
+  white-space: nowrap;
+}
+/* Feed name in right-aside sidebar (feedHome, feedSettings) */
+.feed-summary .feed-name > a {
+  min-width: 0;
+  overflow: hidden;
+}
+.feed-summary .feed-name > a > p,
+#feed-summary > p {
+  overflow: hidden;
+  white-space: nowrap;
+}
+#feed-summary {
+  overflow: hidden;
+}
+/* Feed name in content widgets */
+.feed-info .feed-link {
+  min-width: 0;
+  overflow: hidden;
+}
+.feed-info .feed-list-text {
+  overflow: hidden;
+  white-space: nowrap;
+}
+/* Feed name in mobile header */
+.mobile-header-info .feed-list-text {
+  overflow: hidden;
+  white-space: nowrap;
+}
 .left-aside, .right-aside {
   align-items: center;
   background-color: var(--darkest);

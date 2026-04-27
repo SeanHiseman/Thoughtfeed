@@ -12,6 +12,7 @@ import LessonCreationModal from '../../components/lessons/lessonCreationModal';
 import { FormatNumber } from '../../functions/formatNumber';
 import FollowerChangeButton from '../../components/followerChangeButton';
 import { hasUnreadMessages } from '../../functions/channelViewTracking';
+import feedNameFontSize from '../../functions/feedNameFontSize';
 import { Link, useLocation, useNavigate, useOutletContext, useParams } from 'react-router-dom';
 import ManageConnectionButton from '../../components/messages/manageConnectionButton';
 import GraphViewer from '../knowledgeGraph/graphViewer';
@@ -758,7 +759,7 @@ if (!channelRender) return null;
                             alt={feed?.feed_name}
                         />
                         <div className="mobile-header-info">
-                            <p className="feed-list-text">{feed?.feed_name}</p>
+                            <p className="feed-list-text" style={feedNameFontSize(feed?.feed_name, 30, 100)}>{feed?.feed_name}</p>
                             <p className="small-text faded-text">{feed?.is_group ? 'Group' : 'User'}</p>
                         </div>
                     </Link>
@@ -789,7 +790,7 @@ if (!channelRender) return null;
                         </Link>
                         <div className="feed-name">
                             <Link to={`/${urlPrefix}/${feed_name}/Main`}>
-                                <p className="medium-text bold">{feed?.feed_name}</p>
+                                <p className="medium-text bold" style={feedNameFontSize(feed?.feed_name)}>{feed?.feed_name}</p>
                             </Link>
                             {!feed?.is_group && feed?.ownerLevel && (
                                 <span className="level-badge" title={`Level ${feed.ownerLevel}`}>Lv.{feed.ownerLevel}</span>

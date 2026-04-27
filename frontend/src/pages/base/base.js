@@ -18,6 +18,7 @@ import XPToast from "../../components/xpToast";
 import { Tooltip } from "react-tooltip";
 import { UnreadContext } from "../../components/messages/unreadContext";
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
+import feedNameFontSize from "../../functions/feedNameFontSize";
 import { ValidateTextInput } from "../../functions/validateTextInput";
 import "../../css/baseLayout.css";
 import "../../css/basicStyles.css";
@@ -191,8 +192,6 @@ const BaseLayout = () => {
 			if (learnFile) {
 				const form = new FormData();
 				form.append('prompt', learnPrompt.trim());
-				form.append('feed_id', feedId);
-				form.append('channel_id', channelId);
 				form.append('is_private_subject', 'true');
 				form.append('attachment', learnFile);
 				({ data } = await api.post('/generate_lesson', form, {
@@ -202,8 +201,6 @@ const BaseLayout = () => {
 			} else {
 				({ data } = await api.post('/generate_lesson', {
 					prompt: learnPrompt.trim(),
-					feed_id: feedId,
-					channel_id: channelId,
 					is_private_subject: isPrivateSubject,
 				}, { timeout: reqTimeout }));
 			}
@@ -726,7 +723,7 @@ const BaseLayout = () => {
                             <div className="left-aside-feed-info">
                                 <Link className="feed-link" to={`/u/${feed?.feed_name}`}>
                                     <FeedPhoto className="small-feed-photo" photo={feed?.feed_photo} />
-                                    <p className="feed-list-text">{feed?.feed_name}</p>
+                                    <p className="feed-list-text" style={feedNameFontSize(feed?.feed_name)}>{feed?.feed_name}</p>
                                 </Link>
                                 <Link className="small-icon" to={`/settings/${feed?.feed_name}`} title="Settings">
                                     <FaCog />

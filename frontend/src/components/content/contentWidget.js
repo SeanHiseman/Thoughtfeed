@@ -6,6 +6,7 @@ import ConfirmModal from '../modals/confirmModal';
 import LessonContent from '../lessons/lessonViewer';
 import LessonEditor from '../lessons/lessonEditor';
 import { FaArrowDown, FaArrowLeft, FaArrowRight, FaArrowUp, FaArrowsAlt, FaBookmark, FaChevronDown, FaChevronUp, FaComments, FaCommentSlash, FaEdit, FaEllipsisV, FaCompress, FaExpand, FaGlobe, FaLock, FaQuoteRight, FaRegBookmark, FaReply, FaRetweet, FaShare, FaSync, FaTrash } from 'react-icons/fa';
+import feedNameFontSize from '../../functions/feedNameFontSize';
 import { FormatNumber } from '../../functions/formatNumber';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import LoginModal from '../modals/loginModal';
@@ -485,7 +486,7 @@ const ContentWidget = ({ canRemove = false, collapsed = false, display = false, 
 				<div className="feed-info">
 					<Link className="feed-link" to={`/u/${reply?.poster?.feed_name}`}>
 						<FeedPhoto className="medium-feed-photo" photo={reply?.poster?.feed_photo} alt="Feed" loading="lazy" />
-						<p className="feed-list-text">{reply?.poster?.feed_name}</p>
+						<p className="feed-list-text" style={feedNameFontSize(reply?.poster?.feed_name, 35, 80)}>{reply?.poster?.feed_name}</p>
 					</Link>
 				</div>
 				<ContentDisplay isAuthenticated={isAuthenticated} content={reply?.content} onCodeAppChange={setHasCodeOrApp} showFullContent={false} showScrollBar={false} />
@@ -699,7 +700,7 @@ const ContentWidget = ({ canRemove = false, collapsed = false, display = false, 
 						<div className="feed-info">
 							<Link className="feed-link" onClick={() => incrementViews(post?.post_id)} to={display ? '/welcome' : `/${urlPrefix}/${parentFeed?.feed_name}`}>
 								<FeedPhoto className={`medium-feed-photo${parentFeed?.is_group ? '' : ' circle'}`} photo={parentFeed?.feed_photo} loading="lazy" />
-								<p className="feed-list-text" title={parentFeed?.feed_name}>{parentFeed?.feed_name}</p>
+								<p className="feed-list-text" title={parentFeed?.feed_name} style={feedNameFontSize(parentFeed?.feed_name, 35, 80)}>{parentFeed?.feed_name}</p>
 							</Link>
 							{!display && isAuthenticated && viewer?.feed_id !== parentFeed?.feed_id && (
 								<button className="follow-button" onClick={toggleFeedFollow}>
