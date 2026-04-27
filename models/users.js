@@ -42,7 +42,7 @@ const Users = sequelize.define('users', {
     reset_token_expires: { type: DataTypes.DATE(3), allowNull: true },
     google_id: { type: STRING(255), unique: true, allowNull: true },
     has_onboarded: { type: BOOLEAN, defaultValue: false },
-    lesson_settings: { type: DataTypes.JSON, allowNull: true, defaultValue: { difficulty: 'Intermediate', lessonLength: 'Medium', sectionLength: 'Medium', courseLength: 'Medium', includeQuiz: true, includeWritten: true } },
+    lesson_settings: { type: DataTypes.JSON, allowNull: true, defaultValue: { addToSubject: true, includeQuiz: true, includeVideo: true, includeWritten: true } },
     level: { type: INTEGER, allowNull: false, defaultValue: 1 },
     site_role: { type: STRING(10), allowNull: true, defaultValue: null },
     total_xp: { type: INTEGER, allowNull: false, defaultValue: 0 }

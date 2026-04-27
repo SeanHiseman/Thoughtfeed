@@ -265,7 +265,7 @@ router.get('/auth/google/callback', (req, res, next) => {
                 connections: feed.connections,
                 connect_requests: feed.connect_requests,
                 is_new_user: isNewUser,
-                lesson_settings: user.lesson_settings || { difficulty: 'Intermediate', lessonLength: 'Medium', sectionLength: 'Medium', courseLength: 'Medium', includeQuiz: true, includeWritten: true }
+                lesson_settings: user.lesson_settings || { addToSubject: true, includeQuiz: true, includeVideo: true, includeWritten: true }
             },
             deepFeeds,
             deepFeedContentsMap,
@@ -687,7 +687,7 @@ router.post('/login', loginLimiter, async (req, res) => {
                     follow_requests: feed.follow_requests,
                     connections: feed.connections,
                     connect_requests: feed.connect_requests, //Connect request count
-                    lesson_settings: user.lesson_settings || { difficulty: 'Intermediate', lessonLength: 'Medium', sectionLength: 'Medium', courseLength: 'Medium', includeQuiz: true, includeWritten: true }
+                    lesson_settings: user.lesson_settings || { addToSubject: true, includeQuiz: true, includeVideo: true, includeWritten: true }
                 },
                 connections: connectionFeeds, //Users that have been connected with
                 connectionChats: connectionChatsMap, //Chats with other users

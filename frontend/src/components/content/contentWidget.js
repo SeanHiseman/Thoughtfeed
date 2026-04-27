@@ -939,7 +939,7 @@ const ContentWidget = ({ canRemove = false, collapsed = false, display = false, 
 								)}
 							</div>
 						)}
-						{!display && (
+						{!display && !post?.is_lesson && (
 							<div className="date-container">
 								<p className="small-text faded-text" style={{ margin: '0px', textAlign: 'right' }}>
 									{post_id ? new Date(post?.created_at).toLocaleDateString() : timeAgo}
