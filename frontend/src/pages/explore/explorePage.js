@@ -158,11 +158,11 @@ const ExplorePage = () => {
 				) : (
 					<div className="flex flex-col w-99">
 						{filterView === "all" && combinedItems.map((item, idx) => item?.type === "lesson" ? (
-							<div key={`lesson-${item?.data?.post_id}`}>
+							<div key={`lesson-${item?.data?.post_id}`} className="large-mar-bottom">
 								<ContentWidget post={item.data} collapsed />
 							</div>
 						) : (
-							<div key={`feedtriplet-${idx}`} className="grid grid-cols-3 gap-3 w-full med-mar-bottom">
+							<div key={`feedtriplet-${idx}`} className="grid grid-cols-3 gap-3 w-full large-mar-bottom">
 								{item.data.map(feed => feed?.is_combined_feed ? (
 									<CombinedFeedWidget key={feed.feed_id} feed={feed} onFollowChange={updateFeeds} />
 								) : (
@@ -174,7 +174,7 @@ const ExplorePage = () => {
 							lessons.length === 0 && !isLoading
 								? <span className="large-text faded-text">No matches for this filter</span>
 								: lessons.map(lesson => (
-									<div key={`lesson-${lesson?.post_id}`}>
+									<div key={`lesson-${lesson?.post_id}`} className="large-mar-bottom">
 										<ContentWidget post={lesson} collapsed />
 									</div>
 								))
@@ -184,7 +184,7 @@ const ExplorePage = () => {
 							return subjectFeeds.length === 0 && !isLoading
 								? <span className="large-text faded-text">No matches for this filter</span>
 								: (
-									<div className="grid grid-cols-3 gap-3 w-full med-mar-bottom">
+									<div className="grid grid-cols-3 gap-3 w-full large-mar-bottom">
 										{subjectFeeds.map(feed => feed?.is_combined_feed ? (
 											<CombinedFeedWidget key={feed.feed_id} feed={feed} onFollowChange={updateFeeds} />
 										) : (
@@ -198,7 +198,7 @@ const ExplorePage = () => {
 							return userFeeds.length === 0 && !isLoading
 								? <span className="large-text faded-text">No matches for this filter</span>
 								: (
-									<div className="grid grid-cols-3 gap-3 w-full med-mar-bottom">
+									<div className="grid grid-cols-3 gap-3 w-full large-mar-bottom">
 										{userFeeds.map(feed => (
 											<FeedWidget key={feed?.feed_id} feed={feed} isAuthenticated={isAuthenticated} updateFeeds={updateFeeds} viewerId={viewer?.feed_id} />
 										))}

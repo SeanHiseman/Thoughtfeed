@@ -139,7 +139,7 @@ const SearchResults = () => {
 	}, [loadMore, isLoading]);
 
 	const renderPostWidget = (post) => (
-		<div key={`post-${post?.post_id}`}>
+		<div key={`post-${post?.post_id}`} className="large-mar-bottom">
 			{post?.parentPost && <ContentWidget post={post.parentPost} showAsParent />}
 			<ContentWidget onPostRemoved={handlePostRemoved} post={post} parent={post?.parentPost || null} />
 		</div>
@@ -228,7 +228,7 @@ const SearchResults = () => {
 									item.type === 'post' ? (
 										renderPostWidget(item.data)
 									) : (
-										<div key={`feedtriplet-${idx}`} className="grid grid-cols-3 gap-3 w-full med-mar-bottom">
+										<div key={`feedtriplet-${idx}`} className="grid grid-cols-3 gap-3 w-full large-mar-bottom">
 											{item.data.map(feed => feed?.is_combined_feed ? (
 												<CombinedFeedWidget key={feed.feed_id} feed={feed} onFollowChange={updateFeeds} />
 											) : (
@@ -250,7 +250,7 @@ const SearchResults = () => {
 								? <span className="large-text faded-text">No matches for this filter</span>
 								: (
 									<div className="flex flex-col w-99">
-										<div className="grid grid-cols-3 gap-3 w-full">
+										<div className="grid grid-cols-3 gap-3 w-full large-mar-bottom">
 											{subjectFeeds.map(feed => feed?.is_combined_feed ? (
 												<CombinedFeedWidget key={feed.feed_id} feed={feed} onFollowChange={updateFeeds} />
 											) : (
@@ -265,7 +265,7 @@ const SearchResults = () => {
 								? <span className="large-text faded-text">No matches for this filter</span>
 								: (
 									<div className="flex flex-col w-99">
-										<div className="grid grid-cols-3 gap-3 w-full">
+										<div className="grid grid-cols-3 gap-3 w-full large-mar-bottom">
 											{visibleFeeds.map(feed => (
 												<FeedWidget key={feed.feed_id} feed={feed} isAuthenticated={isAuthenticated} updateFeeds={updateFeeds} viewerId={viewer?.feed_id} />
 											))}

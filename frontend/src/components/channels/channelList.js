@@ -24,22 +24,21 @@ const SortableFeedChannelItem = ({ channel, id, onChannelClick, url }) => {
 	const hasUnread = hasUnreadMessages(channel?.channel_id, channel?.updated_at, channel?.is_chat);
 
 	return (
-		<li
+		<Link
 			ref={setNodeRef}
-			style={style}
-			className={`channel-item ${isDragging ? 'dragging-active' : ''} ${isSelected ? 'selected' : ''}`}
+			style={{ ...style, pointerEvents: isDragging ? 'none' : 'auto' }}
+			to={url}
+			onClick={onChannelClick}
 			{...attributes}
 			{...listeners}
 		>
-			<Link to={url} style={{ pointerEvents: isDragging ? 'none' : 'auto' }} onClick={onChannelClick}>
-				<div className={`channel-link ${isSelected ? 'selected' : ''}`}>
-					{channel?.channel_name}
-					{hasUnread && !isSelected && (
-						<span style={{ marginLeft: '8px', color: '#ff4444', fontWeight: 'bold', fontSize: '20px' }}>•</span>
-					)}
-				</div>
-			</Link>
-		</li>
+			<div className={`channel-link ${isSelected ? 'selected' : ''}`}>
+				{channel?.channel_name}
+				{hasUnread && !isSelected && (
+					<span style={{ marginLeft: '8px', color: '#ff4444', fontWeight: 'bold', fontSize: '20px' }}>•</span>
+				)}
+			</div>
+		</Link>
 	);
 };
 
@@ -185,13 +184,11 @@ const ChannelList = ({ canReorder = false, channels, feedId, feedName, isChat, i
 										: `/${urlLetter}/${feedName}/${mainChannel?.channel_name}`;
 									const isSelected = location.pathname === url;
 									return (
-										<li key={mainChannel?.channel_id} className={`channel-item ${isSelected ? 'selected' : ''}`}>
-											<Link to={url} onClick={onChannelClick}>
-												<div className={`channel-link ${isSelected ? 'selected' : ''}`}>
-													{mainChannel.channel_name}
-												</div>
-											</Link>
-										</li>
+										<Link key={mainChannel?.channel_id} to={url} onClick={onChannelClick}>
+											<div className={`channel-link ${isSelected ? 'selected' : ''}`}>
+												{mainChannel.channel_name}
+											</div>
+										</Link>
 									);
 								})()}
 								{validFeedChannels.map(channel => (
@@ -218,16 +215,14 @@ const ChannelList = ({ canReorder = false, channels, feedId, feedName, isChat, i
 						const isSelected = location.pathname === url;
 						const hasUnread = hasUnreadMessages(channel?.channel_id, channel?.updated_at, channel?.is_chat);
 						return (
-							<li key={channel?.channel_id || channel?.channelId} className={`channel-item ${isSelected ? 'selected' : ''}`}>
-								<Link to={url} onClick={onChannelClick}>
-									<div className={`channel-link ${isSelected ? 'selected' : ''}`}>
-										{channel?.channel_name}
-										{hasUnread && !isSelected && (
-											<span style={{ marginLeft: '8px', color: '#ff4444', fontWeight: 'bold', fontSize: '20px' }}>•</span>
-										)}
-									</div>
-								</Link>
-							</li>
+							<Link key={channel?.channel_id || channel?.channelId} to={url} onClick={onChannelClick}>
+								<div className={`channel-link ${isSelected ? 'selected' : ''}`}>
+									{channel?.channel_name}
+									{hasUnread && !isSelected && (
+										<span style={{ marginLeft: '8px', color: '#ff4444', fontWeight: 'bold', fontSize: '20px' }}>•</span>
+									)}
+								</div>
+							</Link>
 						);
 					})}
 				</ul>
@@ -239,20 +234,21 @@ const ChannelList = ({ canReorder = false, channels, feedId, feedName, isChat, i
 			<p className="channel-header-text" style={{ margin: 0 }}>Chats</p>
 			{errorMessage && <div className="error-message">{errorMessage}</div>}
 			<ul>
-				{orderedChannels.map(channel => (
-					<li key={channel?.chat_id} className="channel-item">
-						<Link to={`/connections/${feedName}/${channel?.chat_id}`}>
-							<div className="channel-link">
-								{channel?.title}
-								{unreadState.chatCounts[channel?.chat_id] > 0 && (
-									<span className="unread-count">
-										{unreadState.chatCounts[channel?.chat_id]}
-									</span>
-								)}
-							</div>
-						</Link>
-					</li>
-				))}
+				{orderedChannels.map(channel => {
+					const chatUrl = `/connections/${feedName}/${channel?.chat_id}`;
+					const isSelected = location.pathname === chatUrl;
+					return (
+					<Link key={channel?.chat_id} to={chatUrl}>
+						<div className={`channel-link ${isSelected ? 'selected' : ''}`}>
+							{channel?.title}
+							{unreadState.chatCounts[channel?.chat_id] > 0 && (
+								<span className="unread-count">
+									{unreadState.chatCounts[channel?.chat_id]}
+								</span>
+							)}
+						</div>
+					</Link>
+				); })}
 			</ul>
 		</nav>
 	);

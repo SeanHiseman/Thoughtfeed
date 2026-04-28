@@ -1,6 +1,7 @@
 import api from '../../api';
 import FeedPhoto from '../common/FeedPhoto';
 import { AuthContext } from '../authContext';
+import feedNameFontSize from '../../functions/feedNameFontSize';
 import { FaUsers } from 'react-icons/fa';
 import { Link } from 'react-router-dom';
 import { useCallback, useContext, useRef, useState } from 'react';
@@ -79,10 +80,9 @@ const CombinedFeedWidget = ({ feed, onFollowChange }) => {
             <div className="feed-widget-info">
                 <Link className="feed-widget-link" to={`/c/${feed?.deep_feed_id}`}>
                     <FaUsers className="combined-feed-icon" />
-                    <p className="feed-list-text feed-widget-name">{feed?.feed_name || '(Unknown)'}</p>
+                    <p className="feed-list-text feed-widget-name" style={feedNameFontSize(feed?.feed_name || '', 12, 50)}>{feed?.feed_name || '(Unknown)'}</p>
                 </Link>
                 <div className="combined-feed-meta">
-                    <p className="small-text faded-text feed-widget-type">Subject Path</p>
                     <button
                         className="combined-feed-subjects-btn small-text faded-text"
                         onClick={e => { e.preventDefault(); setDropdownOpen(o => !o); }}

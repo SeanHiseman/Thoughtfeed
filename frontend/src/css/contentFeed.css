@@ -17,10 +17,9 @@
     justify-content: space-between;
 }
 .content-item {
-    border: 1px solid var(--light);
-    border-radius: calc(var(--medium-margin) + clamp(3px, 0.8vw, 8px));
+    background: var(--dark);
+    border-radius: calc(8px + var(--medium-margin));
     cursor: pointer;
-    margin-bottom: var(--large-margin);
 }
 .content-item.private-post {
     border-color: var(--color-accent-purple);
@@ -52,12 +51,6 @@
 .content-item, .content-list {
     box-sizing: border-box;
 }
-.content-item.lesson:last-child {
-    border-bottom: 1px solid var(--light);
-}
-.content-item.lesson + .content-item.lesson {
-    border-top: 1px solid var(--light);
-}
 .content-item.thread-top {
 	border-bottom-left-radius: 0;
 	border-bottom-right-radius: 0;
@@ -67,11 +60,12 @@
 	border-top-right-radius: 0;
 }
 .content-metadata {
+    align-items: center;
     display: flex;
-    flex-direction: column;
+    flex-direction: row;
     font-size: var(--medium-text);
-    gap: 0;
-    margin: var(--small-margin);
+    gap: var(--medium-margin);
+    padding: var(--medium-margin);
 }
 .content-metadata p,
 .content-metadata .feed-list-text,
@@ -82,7 +76,13 @@
     white-space: nowrap;
 }
 .content-metadata .feed-info {
+    flex: 1;
     gap: 8px;
+    min-width: 0;
+}
+.content-metadata .feed-info .feed-link {
+    flex: 1;
+    min-width: 0;
 }
 .content-metadata .feed-info .follow-button {
     flex-shrink: 0;
@@ -95,14 +95,13 @@
 .metadata-right-group {
     align-items: center;
     display: flex;
-    gap: 1rem;
     margin-left: auto;
 }
 .metadata-top-row {
     align-items: center;
     display: flex;
-    gap: 1rem;
-    padding-bottom: var(--small-margin);
+    flex: 1;
+    min-width: 0;
 }
 .metadata-top-row .metadata-posted-by {
     margin-left: auto;
@@ -110,7 +109,8 @@
 .metadata-bottom-row {
     align-items: center;
     display: flex;
-    gap: 1rem;
+    flex: 1;
+    min-width: 0;
 }
 .metadata-bottom-row .reply-buttons {
     margin: 0 auto;
@@ -126,7 +126,7 @@
     white-space: nowrap;
 }
 .feed-channel-link:hover {
-    border: 1px solid var(--light);
+    border: 1px solid var(--medium);
 }
 .feed-photo {
     width: var(--xl-margin);
@@ -409,18 +409,21 @@
 /* Mobile Styles */
 @media (max-width: 768px) {
     .content-metadata {
+        flex-direction: column;
         gap: var(--small-margin);
-        margin-bottom: 0;
+        padding: var(--medium-margin)
+    }
+    .metadata-top-row {
+        width: 100%;
     }
     .content-metadata .feed-info {
-        min-width: 0;
+        flex: 1;
         flex-wrap: nowrap;
+        min-width: 0;
         overflow: hidden;
     }
-    .content-metadata .feed-info .feed-link {
-        flex-shrink: 1;
-        min-width: 0;
-        overflow: hidden;
+    .content-metadata .feed-info .follow-button {
+        margin-left: auto;
     }
     .content-metadata .feed-list-text {
         overflow: hidden;

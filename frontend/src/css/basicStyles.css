@@ -89,12 +89,12 @@ label {
     align-items: center;
     background: none;
     border: none;
-    border-radius: clamp(2px, 0.6vw, 5px);
+    border-radius: 4px;
     color: var(--lightest);
     display: flex;
     justify-content: center;
-    margin: clamp(3px, 1vw, 5px);
-    padding: clamp(3px, 1vw, 5px);
+    margin: var(--medium-margin);
+    margin-bottom: 0;
 }
 .large-icon {
     font-size: var(--medium-text);
@@ -133,7 +133,6 @@ h1, h2, h3, h4, h5, h6 {
     background-color: var(--light);
     cursor: pointer;
 }
-
 .tiny-text {
     font-size: var(--tiny-text);
 }

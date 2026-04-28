@@ -330,7 +330,7 @@ ${STRUCTURE_RULES}
 ${SECTION_TYPES_DOC}
 For video search_query fields: use 2-4 specific words that uniquely identify the subject. Include disambiguating context (e.g. "minesweeper video game" not just "minesweeper"). Avoid generic descriptive phrases.
 further_learning: include 3-5 topics the learner could explore next to deepen or broaden their understanding. Each needs a short title and a 1-2 sentence description of what it covers and why it follows naturally from this lesson.
-SECTION ORDER: Generate all "content" type sections first, then quiz/written/video sections, then takeaways last.${attachmentInstruction}`;
+SECTION ORDER: Generate all "content" type sections first, then quiz/written/video sections, then 2 takeaways last.${attachmentInstruction}`;
         const tokenBudget = estimateTokenBudget(sectionCount, 'Medium');
         // === Create placeholder post and respond immediately ===
         const postId = v4();

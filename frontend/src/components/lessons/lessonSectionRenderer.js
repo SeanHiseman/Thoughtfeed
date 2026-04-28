@@ -276,7 +276,6 @@ const SectionRenderer = ({ sections, lessonTitle, postId, answers, setAnswers, w
                             )}
                         </div>
                     )}
-
                     {/* chart sections disabled
                     {section.type === 'chart' && (() => { ... })()}
                     */}
@@ -290,7 +289,6 @@ const SectionRenderer = ({ sections, lessonTitle, postId, answers, setAnswers, w
                         </div>
                     )}
                     */}
-
                     {section.type === 'video' && section.videoId && (
                         <div className="lesson-content-section">
                             <h2 className="lesson-section-title">{section.title}</h2>
@@ -311,7 +309,6 @@ const SectionRenderer = ({ sections, lessonTitle, postId, answers, setAnswers, w
                             )}
                         </div>
                     )}
-
                     {/* diagram sections disabled
                     {section.type === 'diagram' && (
                         <div className="lesson-content-section">
@@ -338,12 +335,11 @@ const SectionRenderer = ({ sections, lessonTitle, postId, answers, setAnswers, w
                         </div>
                     )}
                     */}
-
                     {!section._loading && section.type === 'takeaways' && Array.isArray(section.items) && (
                         <div className="lesson-takeaways">
                             <h3 className="lesson-takeaways-title">Key Takeaways</h3>
                             <div className="lesson-takeaways-list">
-                                {section.items.map((item, i) => (
+                                {section.items.slice(0, 2).map((item, i) => (
                                     <div key={i} className="lesson-takeaway-item">
                                         <span className="lesson-takeaway-num">{i + 1}</span>
                                         <span><MathText text={item} /></span>

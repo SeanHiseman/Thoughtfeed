@@ -485,7 +485,7 @@ const ContentWidget = ({ canRemove = false, collapsed = false, display = false, 
 			<div className="tree-reply-content">
 				<div className="feed-info">
 					<Link className="feed-link" to={`/u/${reply?.poster?.feed_name}`}>
-						<FeedPhoto className="medium-feed-photo" photo={reply?.poster?.feed_photo} alt="Feed" loading="lazy" />
+						<FeedPhoto className="small-feed-photo" photo={reply?.poster?.feed_photo} alt="Feed" loading="lazy" />
 						<p className="feed-list-text" style={feedNameFontSize(reply?.poster?.feed_name, 35, 80)}>{reply?.poster?.feed_name}</p>
 					</Link>
 				</div>
@@ -689,7 +689,7 @@ const ContentWidget = ({ canRemove = false, collapsed = false, display = false, 
 					<div className="metadata-top-row">
 						<div className="feed-info">
 							<Link className="feed-link" onClick={() => incrementViews(post?.post_id)} to={display ? '/welcome' : `/u/${post?.poster?.feed_name}`}>
-								<FeedPhoto className="medium-feed-photo" photo={post?.poster?.feed_photo} loading="lazy" />
+								<FeedPhoto className="small-feed-photo" photo={post?.poster?.feed_photo} loading="lazy" />
 								<p className="feed-list-text" title={post?.poster?.feed_name}>{post?.poster?.feed_name ?? 'Anonymous'}</p>
 							</Link>
 						</div>
@@ -698,19 +698,14 @@ const ContentWidget = ({ canRemove = false, collapsed = false, display = false, 
 				{!isDraft && !isReply && !!parentFeed?.feed_id && (
 					<div className="metadata-top-row">
 						<div className="feed-info">
-							<Link className="feed-link" onClick={() => incrementViews(post?.post_id)} to={display ? '/welcome' : `/${urlPrefix}/${parentFeed?.feed_name}`}>
-								<FeedPhoto className={`medium-feed-photo${parentFeed?.is_group ? '' : ' circle'}`} photo={parentFeed?.feed_photo} loading="lazy" />
+							<Link className="feed-link" onClick={() => incrementViews(post?.post_id)} to={display ? '/welcome' : `/${urlPrefix}/${feedName}/${channelName}`}>
+								<FeedPhoto className={`small-feed-photo${parentFeed?.is_group ? '' : ' circle'}`} photo={parentFeed?.feed_photo} loading="lazy" />
 								<p className="feed-list-text" title={parentFeed?.feed_name} style={feedNameFontSize(parentFeed?.feed_name, 35, 80)}>{parentFeed?.feed_name}</p>
 							</Link>
 							{!display && isAuthenticated && viewer?.feed_id !== parentFeed?.feed_id && (
 								<button className="follow-button" onClick={toggleFeedFollow}>
 									{isFollowingFeed ? 'Unfollow' : 'Follow'}
 								</button>
-							)}
-							{channelName && !display && (
-								<Link className="small-text faded-text" to={`/${urlPrefix}/${feedName}/${channelName}`} style={{ margin: 0, textDecoration: 'none' }}>
-									{channelName}
-								</Link>
 							)}
 						</div>
 						{!!post?.poster_id && !isViewingOwnPost && (
@@ -726,11 +721,11 @@ const ContentWidget = ({ canRemove = false, collapsed = false, display = false, 
 							) : (isAuthenticated || display) ? (
 								!isViewingOwnPost ? (
 									<div className="post-button-group">
-										<button className={`large-icon ${hasUpvoted ? 'vote-disabled' : 'vote-enabled'}`} onClick={() => postVote(post?.post_id, 'upvote')} title={hasUpvoted ? 'Remove upvote' : 'Upvote'}>
+										<button className={`large-icon ${hasUpvoted ? 'vote-disabled' : 'vote-enabled'} no-mar`} onClick={() => postVote(post?.post_id, 'upvote')} title={hasUpvoted ? 'Remove upvote' : 'Upvote'}>
 											<FaArrowUp />
 										</button>
 										<p className="small-text">{FormatNumber(upvotes - downvotes)}</p>
-										<button className={`large-icon ${hasDownvoted ? 'vote-disabled' : 'vote-enabled'}`} onClick={() => postVote(post?.post_id, 'downvote')} title={hasDownvoted ? 'Remove downvote' : 'Downvote'}>
+										<button className={`large-icon ${hasDownvoted ? 'vote-disabled' : 'vote-enabled'} no-mar`} onClick={() => postVote(post?.post_id, 'downvote')} title={hasDownvoted ? 'Remove downvote' : 'Downvote'}>
 											<FaArrowDown />
 										</button>
 									</div>

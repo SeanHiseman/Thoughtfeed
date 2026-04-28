@@ -6,12 +6,12 @@ export const ThemeContext = createContext();
 const DEFAULT_THEME = 'dark';
 const DEFAULT_THEMES = ['dark','blue','green','white','purple','red'];
 const DEFAULT_THEME_COLORS = {
-	dark: { dark: '#1b1b1b', darkest: '#0f0f0f', medium: '#333333', light: '#737484', lightest: '#dddddd' },
-    blue: { dark: '#273049', darkest: '#0b132b', medium: '#dddddd', light: '#3d52a0', lightest: '#8da2cdff' },
-    green: { dark: '#003325', medium: '#dddddd', darkest: '#001a0c', light: '#5a8a6c', lightest: '#a1e8a2ff' },
-    red: { dark: '#312626', medium: '#dddddd', darkest: '#210303', light: '#873333', lightest: '#f1b7b7ff' },
-    purple: { dark: '#240343', medium: '#dddddd', darkest: '#13001c', light: '#5b1e7a', lightest: '#e2a4daff' },
-    white: { dark: '#e1e1e1', darkest: '#c7c7c7', medium: '#2f2f2f', light: '#717171ff', lightest: '#383838ff' }
+	dark: { dark: '#1b1b1b', darkest: '#0f0f0f', medium: '#333333', light: '#737484', lightest: '#ffffff' },
+	blue: { dark: '#273049', darkest: '#0b132b', medium: '#303a5a', light: '#3d52a0', lightest: '#ffffff' },
+	green: { dark: '#003325', darkest: '#001a0c', medium: '#034c38', light: '#5a8a6c', lightest: '#ffffff' },
+	purple: { dark: '#240343', darkest: '#13001c', medium: '#35085e', light: '#5b1e7a', lightest: '#ffffff' },
+	red: { dark: '#312626', darkest: '#210303', medium: '#463a3a', light: '#873333', lightest: '#dddddd' },
+	white: { dark: '#e1e1e1', darkest: '#c7c7c7', medium: '#f8f8f8', light: '#ffffff', lightest: '#5b5b5b' }
 };
 
 const applyTheme = (theme) => {

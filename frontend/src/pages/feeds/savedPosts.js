@@ -247,7 +247,7 @@ const SavedPosts = () => {
 						<>
 							<ul className="content-list">
 								{posts.map((post) => (
-									<div className="med-mar-bottom">
+									<div className="large-mar-top large-mar-bottom">
 										<ContentWidget
 											canRemove={false}
 											feed={post.parentChannel?.feed}

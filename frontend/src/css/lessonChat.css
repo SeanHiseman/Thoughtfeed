@@ -7,8 +7,7 @@
     align-items: center;
     gap: 6px;
     padding: 8px 16px;
-    background: var(--dark);
-    border: 1px solid var(--lightest);
+    background: var(--medium);
     border-radius: 8px;
     color: var(--lightest);
     font-size: var(--small-text);

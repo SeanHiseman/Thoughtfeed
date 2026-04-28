@@ -666,10 +666,10 @@ const LessonsFeed = () => {
                             if (!item) return null;
                             const itemId = getItemId(item);
                             const isWidget = item.feed_item_type === 'widget';
-
                             return (
                                 <div
                                     key={itemId || idx}
+                                    className="large-mar-bottom"
                                     ref={el => { itemRefs.current[idx] = el; }}
                                     data-index={idx}
                                     data-item-id={itemId}

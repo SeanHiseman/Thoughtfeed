@@ -584,7 +584,7 @@ const DeepFeed = () => {
         const isLesson = item.feed_item_type === 'lesson';
         const key = isWidget ? item.widget_id : item.post_id;
         return (
-            <div key={key || Math.random()}>
+            <div key={key || Math.random()} className="large-mar-top large-mar-bottom">
                 {isWidget ? (
                     <WidgetCard widget={item} />
                 ) : (

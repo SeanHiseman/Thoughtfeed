@@ -7,7 +7,7 @@ import { useContext, useEffect, useRef, useState } from 'react';
 
 const SUBJECT_FOLLOW_LIMIT = 20;
 
-const FollowerChangeButton = ({ feed, showFollowers = true, showName, showVertical, updateFeeds, viewerId }) => {
+const FollowerChangeButton = ({ feed, showFollowers = true, showIcon = true, showName, showVertical, updateFeeds, viewerId }) => {
     const { user } = useContext(AuthContext);
     const [errorMessage, setErrorMessage] = useState('');
     const [follower, setFollower] = useState(false);
@@ -92,11 +92,11 @@ const FollowerChangeButton = ({ feed, showFollowers = true, showName, showVertic
 
     return (
         <><div className={showVertical ? "follow-container vertical" : "follow-container horizontal"}>
-            {showName && <p className="font-bold text-white text-lg truncate">{feed.feed_name}</p>}
+            {showName && <p className="font-bold text-white text-lg truncate">{feed?.feed_name}</p>}
             {showFollowers && <p className="small-text faded-text">{FormatNumber(followerCount)} {followerCount === 1 ? 'follower' : 'followers'}</p>}
             <button className="follow-button" onClick={handleFollowerChange}>
-                {follower ? <FaMinusCircle /> : request && isPrivate ? <FaMinus /> : <FaPlusCircle />}
-                <p className="icon-text">
+                {showIcon && (follower ? <FaMinusCircle /> : request && isPrivate ? <FaMinus /> : <FaPlusCircle />)}
+                <p className={showIcon ? "icon-text" : "icon-text no-mar"}>
                     {follower
                         ? 'Unfollow'
                         : isPrivate

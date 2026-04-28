@@ -726,7 +726,7 @@ const BaseLayout = () => {
                                     {impersonateError && <p className="tiny-text" style={{ color: 'var(--color-error)' }}>{impersonateError}</p>}
                                 </div>
                             )}
-                            <div className="sidebar-search-container">
+                            {/*<div className="sidebar-search-container">
                                 <form className="sidebar-search-form" onSubmit={searchClick}>
                                     <MagnifyingGlassIcon className="sidebar-search-icon" />
                                     <input
@@ -742,9 +742,9 @@ const BaseLayout = () => {
                                         }}
                                     />
                                 </form>
-                            </div>
+                            </div>*/}
                             <DndContext sensors={sensors} collisionDetection={customCollisionDetection} onDragStart={dragStart} onDragEnd={dragEnd}>
-                                <nav id="personal-feeds">
+                                <nav className="personal-feeds">
                                     <ul>
                                         <Link to="/notifications">
                                             <div className={`channel-link ${location.pathname.startsWith('/notifications') ? 'selected' : ''}`}>
@@ -775,7 +775,6 @@ const BaseLayout = () => {
                                 )}
                                 {deepFeeds?.some(df => df?.feed_type !== 'subjects') && (
                                     <div className="deep-feeds-container">
-                                        <p className="channel-header-text">Combined feeds</p>
                                         {deepFeeds.filter(df => df?.feed_type !== 'subjects').map(deepFeed => (
                                             <DeepFeedItem key={deepFeed?.deep_feed_id} deepFeed={deepFeed} onFeedAdded={registerFeedCallback} showHeader={true} />
                                         ))}
@@ -798,7 +797,6 @@ const BaseLayout = () => {
                                     {feeds?.some(f => f?.is_group || f?.link_type === 's') && (
                                         <>
                                             <p className="channel-header-text">Subjects</p>
-                                            <p className="tiny-text faded-text">Drag and drop to combine subjects</p>
                                             <ul className="feeds-list">
                                                 {feeds?.filter(f => f?.is_group || f?.link_type === 's').map(feed => (
                                                     <FeedItem key={feed?.feed_id} dragged={true} feed={feed} isChat={false} />

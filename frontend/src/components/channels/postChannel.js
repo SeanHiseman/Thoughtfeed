@@ -194,7 +194,7 @@ const PostChannel = ({ channelId, channelName, feed, isDraft, isEditMode, isGrou
 				<p className="large-text faded-text">{channelMessage}</p>
 			) : (post_id && !isEditMode) ? (
 				<div className="flex flex-col w-99">
-					<div>
+					<div className="large-mar-bottom">
 						{singlePost?.parent && (
 							<ContentWidget
 								feed={feed}
@@ -218,7 +218,7 @@ const PostChannel = ({ channelId, channelName, feed, isDraft, isEditMode, isGrou
 				<div className="flex flex-col w-99">
 					<p className="large-text">Drafts</p>
 					{draftsData?.pages.flat().map((post) => (
-						<div key={post?.draft_id || Math.random()}>
+						<div key={post?.draft_id || Math.random()} className="large-mar-bottom">
 							<ContentWidget feed={feed} isDraft={isDraft} onPostRemoved={handlePostRemoved} post={post} />
 						</div>
 					))}
@@ -227,7 +227,7 @@ const PostChannel = ({ channelId, channelName, feed, isDraft, isEditMode, isGrou
 				<div className="flex flex-col w-99">
 					{filteredPosts.map((post) => {
 						return (
-							<div key={post?.post_id || Math.random()}>
+							<div key={post?.post_id || Math.random()} className="large-mar-bottom">
 								{post?.is_repost && (
 									<RepostIndicator
 										reposter={{ feed_id: post?.reposted_by, feed_name: post?.reposted_by_name || 'Unknown' }}

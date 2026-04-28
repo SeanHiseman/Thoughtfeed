@@ -226,7 +226,6 @@ const Onboarding = () => {
                                                     />
                                                     <div className="onboarding-subject-info">
                                                         <p className="onboarding-subject-name">{feed.feed_name}</p>
-                                                        {feed.description && <p className="onboarding-subject-desc">{feed.description}</p>}
                                                         <p className="onboarding-subject-followers">{FormatNumber(feed.follower_count)} {feed.follower_count === 1 ? 'follower' : 'followers'}</p>
                                                     </div>
                                                     {followedIds.has(feed.feed_id) && (
