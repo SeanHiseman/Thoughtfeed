@@ -149,7 +149,8 @@ h1, h2, h3, h4, h5, h6 {
     font-size: var(--xl-text);
 }
 .tiny-text, .small-text, .medium-text, .large-text, .xl-text {
-    margin: clamp(2px, 1vw, 4px);
+    margin: 3px;
+    margin-bottom: 0;
 }
 /* Level badge — used on feed profile and progress page */
 .level-badge {

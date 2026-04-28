@@ -734,11 +734,11 @@ const ContentWidget = ({ canRemove = false, collapsed = false, display = false, 
 								)
 							) : (
 								<div className="post-button-group">
-									<button className="large-icon" onClick={handleLoginRedirect} style={{ padding: 0 }} title="Login to vote">
+									<button className="large-icon no-mar" onClick={handleLoginRedirect} style={{ padding: 0 }} title="Login to vote">
 										<FaArrowUp />
 									</button>
-									<p className="small-text" style={{ margin: 0 }}>{FormatNumber(upvotes - downvotes)}</p>
-									<button className="large-icon" onClick={handleLoginRedirect} style={{ padding: 0 }} title="Login to vote">
+									<p className="small-text no-mar">{FormatNumber(upvotes - downvotes)}</p>
+									<button className="large-icon no-mar" onClick={handleLoginRedirect} style={{ padding: 0 }} title="Login to vote">
 										<FaArrowDown />
 									</button>
 								</div>

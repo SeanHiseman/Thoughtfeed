@@ -903,6 +903,10 @@ ul {
     padding-top: 10px;
     padding-bottom: 10px;
   }
+  .channel-feed {
+    margin-left: var(--medium-margin);
+    padding-right: var(--medium-margin);
+  }
   .sidebar-toggle {
     flex-shrink: 0;
     margin-top: 6px;
