@@ -95,7 +95,7 @@ const GraphView = ({ graphId, navigate }) => {
     const [channels, setChannels] = useState([]);
     const [loading, setLoading] = useState(true);
     const { user } = useContext(AuthContext);
-    const canEdit = user?.site_role === 'admin' || user?.site_role === 'mod';
+    const canEdit = graph?.is_owner || user?.site_role === 'admin' || user?.site_role === 'mod';
 
     useEffect(() => {
         const fetchGraph = async () => {

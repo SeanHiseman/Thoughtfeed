@@ -411,6 +411,14 @@
     gap: 6px;
     z-index: 10;
 }
+.graph-generate-status {
+    font-size: var(--tiny-text);
+    color: var(--light);
+    padding: 6px 10px;
+    background: var(--darkest);
+    border-radius: 6px;
+    white-space: nowrap;
+}
 .edit-toggle-btn {
     padding: 6px 14px;
     border: 1px solid var(--light);

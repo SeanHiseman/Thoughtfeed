@@ -147,6 +147,7 @@ function computeLayout(nodes) {
 const GraphViewer = ({ graph, setGraph, progress, setProgress, feedName: feedNameProp, channelName: channelNameProp, highlightTopicId, onNavigate, canEdit, channels, deepFeedId }) => {
     const [selectedNode, setSelectedNode] = useState(null);
     const [generating, setGenerating] = useState(false);
+    const [generateAllStatus, setGenerateAllStatus] = useState(null);
     const [lessonPreview, setLessonPreview] = useState(null);
     const [previewLoading, setPreviewLoading] = useState(false);
     const [camera, setCamera] = useState(null);
@@ -405,6 +406,23 @@ const GraphViewer = ({ graph, setGraph, progress, setProgress, feedName: feedNam
         const id = lessonId || postId;
         return id ? `/s/${fn}/${cn}/${id}` : null;
     };
+
+    const ungeneratedCount = (graph?.nodes || []).filter(n => !n.post_id && !n.is_generating).length;
+
+    const handleGenerateAll = useCallback(async () => {
+        if (generating) return;
+        setGenerating(true);
+        setGenerateAllStatus(null);
+        try {
+            const res = await api.post(`/knowledge/${graph.graph_id}/generate_all`);
+            setGenerateAllStatus(res.data.queued > 0 ? `Creating ${res.data.queued} lesson${res.data.queued !== 1 ? 's' : ''} in the background` : 'All lessons already created');
+        } catch (err) {
+            console.error('Failed to queue lesson generation:', err);
+            setGenerateAllStatus('Failed to start lesson creation');
+        } finally {
+            setGenerating(false);
+        }
+    }, [generating, graph]);
 
     const handleStartLesson = useCallback(async (node) => {
         if (generating) return;
@@ -782,6 +800,17 @@ const GraphViewer = ({ graph, setGraph, progress, setProgress, feedName: feedNam
 
             {canEdit && (
                 <div className="graph-edit-controls">
+                    {!editMode && ungeneratedCount > 0 && (
+                        <button
+                            className="edit-action-btn"
+                            onClick={handleGenerateAll}
+                            disabled={generating}
+                            title={`Create lessons for ${ungeneratedCount} ungenerated node${ungeneratedCount !== 1 ? 's' : ''}`}
+                        >
+                            {generating ? 'Queuing...' : `Create All (${ungeneratedCount})`}
+                        </button>
+                    )}
+                    {generateAllStatus && <span className="graph-generate-status">{generateAllStatus}</span>}
                     <button className={`edit-toggle-btn${editMode ? ' active' : ''}`} onClick={() => { setEditMode(!editMode); setSelectedNode(null); setAddingNode(false); setEditingGraph(false); }}>
                         {editMode ? 'Exit Edit Mode' : 'Edit'}
                     </button>

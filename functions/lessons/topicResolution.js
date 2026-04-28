@@ -225,7 +225,7 @@ Return JSON: {"subject":"exact subject name or new","topic":"exact topic name or
             return {
                 feed_id: bestMatch.feed_id, channel_id: bestMatch.channel_id,
                 feed_name: subject?.feed_name, channel_name: bestMatch.channel_name,
-                node_id, is_subject: true, _classifyUsage, _totalCostTicks
+                node_id, graph_id: graph?.graph_id || null, is_subject: true, _classifyUsage, _totalCostTicks
             };
         }
     }
@@ -448,7 +448,9 @@ Return JSON: {"subject":"specific name max 60 chars","topics":["Topic 1","Topic 
         ;(async () => {
             try {
                 const createGraph = await getCreateGraphForFeed();
-                await createGraph(_bgFeedId, _bgFeedName, _bgTopicChannels, grok, hasMembership, _bgAttachmentHint);
+                const graphResult = await createGraph(_bgFeedId, _bgFeedName, _bgTopicChannels, grok, hasMembership, _bgAttachmentHint);
+                const generateGraphLessons = await getGenerateGraphLessons();
+                generateGraphLessons(graphResult.graph_id, _bgFeedId, grok, [], _bgAttachmentHint || '');
             } catch (err) {
                 console.error(`[resolve] Graph generation failed for "${_bgFeedName}":`, err.message);
             }

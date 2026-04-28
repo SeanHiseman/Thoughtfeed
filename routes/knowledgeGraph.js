@@ -103,9 +103,11 @@ function buildNodeRecords(graphId, parsedNodes, topicIdResolver) {
 // ============================================================
 async function buildGraphWithProgress(graph, userId) {
     let feed_name = null;
+    let feed_owner = null;
     if (graph.feed_id) {
-        const subjectFeed = await Feeds.findByPk(graph.feed_id, { attributes: ['feed_name'] });
+        const subjectFeed = await Feeds.findByPk(graph.feed_id, { attributes: ['feed_name', 'feed_owner'] });
         feed_name = subjectFeed?.feed_name || null;
+        feed_owner = subjectFeed?.feed_owner || null;
     }
     const topicIds = [...new Set(graph.nodes.map(n => n.topic_id).filter(Boolean))];
     const topicNameMap = {};
@@ -144,6 +146,7 @@ async function buildGraphWithProgress(graph, userId) {
         deep_feed_id: graph.deep_feed_id || null,
         creator_id: graph.creator_id,
         creator_username: graph.creator?.username || null,
+        is_owner: userId && feed_owner ? userId === feed_owner : false,
         node_count: graph.node_count,
         is_public: graph.is_public,
         created_at: graph.created_at,
@@ -248,9 +251,10 @@ Rules:
 // ============================================================
 // Generate lessons for all ungenerated nodes in a graph (background)
 // Pass excludeNodeIds to skip nodes already being handled by the main lesson flow
+// Pass force=true to bypass the production-only guard (used by the manual generate_all endpoint)
 // ============================================================
-export async function generateGraphLessons(graphId, feedId, grokClient, excludeNodeIds = [], attachmentContent = '') {
-    if (process.env.NODE_ENV !== 'production') return;
+export async function generateGraphLessons(graphId, feedId, grokClient, excludeNodeIds = [], attachmentContent = '', force = false) {
+    if (!force && process.env.NODE_ENV !== 'production') return;
     setImmediate(async () => {
         try {
             const feed = await Feeds.findByPk(feedId, { attributes: ['type', 'feed_name'], raw: true });
@@ -1529,6 +1533,30 @@ router.post('/widget/dismiss', authenticateCheck, async (req, res) => {
 // ============================================================
 // GET /knowledge/:graphId — Full graph + user progress
 // ============================================================
+// ============================================================
+// POST /knowledge/:graphId/generate_all — Kick off background generation for all ungenerated nodes
+// ============================================================
+router.post('/knowledge/:graphId/generate_all', authenticateCheck, async (req, res) => {
+    try {
+        const { graphId } = req.params;
+        const userId = req.session.user_id;
+        const graph = await KnowledgeGraphs.findByPk(graphId, { attributes: ['graph_id', 'feed_id'] });
+        if (!graph) return res.status(404).json({ success: false, error: 'Graph not found' });
+        const feed = await Feeds.findByPk(graph.feed_id, { attributes: ['feed_owner'] });
+        const siteRole = await getSiteRole(userId);
+        if (feed?.feed_owner !== userId && !isSiteMod(siteRole)) {
+            return res.status(403).json({ success: false, error: 'Not authorized' });
+        }
+        const ungenerated = await KnowledgeNodes.count({ where: { graph_id: graphId, post_id: null, is_generating: false } });
+        if (ungenerated === 0) return res.json({ success: true, queued: 0 });
+        generateGraphLessons(graphId, graph.feed_id, grok, [], '', true);
+        res.json({ success: true, queued: ungenerated });
+    } catch (error) {
+        console.error('/knowledge/:graphId/generate_all error:', error);
+        res.status(500).json({ success: false, error: error.message });
+    }
+});
+
 router.get('/knowledge/:graphId', async (req, res) => {
     try {
         const { graphId } = req.params;
