@@ -18,6 +18,7 @@ import FeedHome from './pages/feeds/feedHome';
 import FeedSettings from './pages/feeds/settings/feedSettings';
 import FeedWrapper from './pages/feeds/feedWrapper';
 import FollowRequests from './pages/feeds/settings/followRequests';
+import LessonSettings from './pages/feeds/settings/lessonSettings';
 import ForgotPassword from './pages/site_entrance/forgotPassword';
 import GoogleAuthSuccess from './pages/site_entrance/googleAuthSuccess';
 import Help from './pages/base/help';
@@ -104,6 +105,7 @@ const App = () => {
 									<Route path="followers" element={<FeedFollowers />} />
 									<Route path="follow_requests" element={<FollowRequests />} />
 									<Route path="info" element={<FeedInfoView />} />
+									<Route path="lessons" element={<LessonSettings />} />
 									<Route path="membership" element={<MembershipSettings />} />
 									<Route path="account" element={<Account />} />
 									<Route path="theme" element={<Theme />} />

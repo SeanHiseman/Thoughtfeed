@@ -132,6 +132,11 @@ const FeedSettings = () => {
                         )}
                         {!feed?.is_group && (
                             <li className="channel-link">
+                                <Link to={`/settings/${feed_name}/lessons`}>Lesson settings</Link>
+                            </li>
+                        )}
+                        {!feed?.is_group && (
+                            <li className="channel-link">
                                 <Link to={`/settings/${feed_name}/membership`}>Membership</Link>
                             </li>
                         )}

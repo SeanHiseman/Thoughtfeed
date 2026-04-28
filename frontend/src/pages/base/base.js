@@ -4,7 +4,7 @@ import { AuthContext } from "../../components/authContext";
 import { Crown } from 'lucide-react';
 import DeepFeedItem from "../../components/channels/deepFeedItem";
 import { DndContext, PointerSensor, pointerWithin, rectIntersection, TouchSensor, useSensor, useSensors } from "@dnd-kit/core";
-import { FaArrowRight, FaCog, FaInfoCircle, FaMicrophone, FaMinus, FaPaperclip, FaPlus, FaPlusCircle, FaSignInAlt, FaStop, FaTimes } from "react-icons/fa";
+import { FaArrowRight, FaMicrophone, FaPaperclip, FaPlusCircle, FaSignInAlt, FaStop, FaTimes } from "react-icons/fa";
 import { FcGoogle } from 'react-icons/fc';
 import FeedItem from "../../components/channels/feedItem";
 import CreateCombinedFeedModal from "../../components/modals/createCombinedFeedModal";
@@ -97,10 +97,6 @@ const BaseLayout = () => {
 	const [showAttachMembershipModal, setShowAttachMembershipModal] = useState(false);
 	const [membershipModalMessage, setMembershipModalMessage] = useState('');
 	const showMembershipModal = (message) => { setMembershipModalMessage(message); setShowAttachMembershipModal(true); };
-	// Lesson settings state
-	const [lessonSettings, setLessonSettings] = useState(getLessonSettings);
-	const [showSettings, setShowSettings] = useState(false);
-	const settingsRef = useRef(null);
 
     useEffect(() => {
 		const userAgent = navigator.userAgent || '';
@@ -126,18 +122,6 @@ const BaseLayout = () => {
         return () => window.removeEventListener('xpEarned', handler);
     }, []);
 
-	// Close settings dropdown when clicking outside (but not when a modal is open)
-	useEffect(() => {
-		const handleClickOutside = (e) => {
-			if (showAttachMembershipModal) return;
-			if (settingsRef.current && !settingsRef.current.contains(e.target)) {
-				setShowSettings(false);
-			}
-		};
-		if (showSettings) document.addEventListener('mousedown', handleClickOutside);
-		return () => document.removeEventListener('mousedown', handleClickOutside);
-	}, [showSettings, showAttachMembershipModal]);
-
 	// Auto-resize learn textarea
 	useEffect(() => {
 		if (learnRef.current) {
@@ -145,24 +129,6 @@ const BaseLayout = () => {
 			learnRef.current.style.height = learnRef.current.scrollHeight + 'px';
 		}
 	}, [learnPrompt]);
-
-	// Sync lesson settings from localStorage when user changes
-	useEffect(() => {
-		setLessonSettings(getLessonSettings());
-	}, [user]);
-
-	const updateLessonSetting = (key, value) => {
-		const updated = { ...lessonSettings, [key]: value };
-		setLessonSettings(updated);
-		// Update localStorage
-		try {
-			const stored = JSON.parse(localStorage.getItem("user")) || {};
-			stored.lesson_settings = updated;
-			localStorage.setItem("user", JSON.stringify(stored));
-		} catch {}
-		// Persist to DB (fire and forget)
-		api.post('/change_lesson_settings', { lessonSettings: updated }).catch(() => {});
-	};
 
 	const handleLearnSubmit = async (e) => {
 		e.preventDefault();
@@ -188,7 +154,7 @@ const BaseLayout = () => {
 			} catch {}
 			let data;
 			const reqTimeout = 310000;
-			const isPrivateSubject = learnFile ? true : lessonSettings.addToSubject === false; //'addToSubject is old term for public/private
+			const isPrivateSubject = learnFile ? true : getLessonSettings().addToSubject === false; //'addToSubject is old term for public/private
 			if (learnFile) {
 				const form = new FormData();
 				form.append('prompt', learnPrompt.trim());
@@ -721,12 +687,11 @@ const BaseLayout = () => {
                     {isAuthenticated ? (
                         <>
                             <div className="left-aside-feed-info">
-                                <Link className="feed-link" to={`/u/${feed?.feed_name}`}>
+                                <Link to={`/settings/${feed?.feed_name}`} title="Feed settings">
                                     <FeedPhoto className="small-feed-photo" photo={feed?.feed_photo} />
-                                    <p className="feed-list-text" style={feedNameFontSize(feed?.feed_name)}>{feed?.feed_name}</p>
                                 </Link>
-                                <Link className="small-icon" to={`/settings/${feed?.feed_name}`} title="Settings">
-                                    <FaCog />
+                                <Link className="feed-link" to={`/u/${feed?.feed_name}`}>
+                                    <p className="feed-list-text" style={feedNameFontSize(feed?.feed_name)}>{feed?.feed_name}</p>
                                 </Link>
                             </div>
                             <div className="text-left w-90">
@@ -1021,93 +986,6 @@ const BaseLayout = () => {
                                         </div>
                                     </Link>
                                 )}
-                                {isAuthenticated && <div className="learn-settings-wrapper" ref={settingsRef}>
-                                    <button type="button" className="learn-settings-btn" onClick={() => setShowSettings(!showSettings)} title="Content filters">
-                                        <FaCog />
-                                    </button>
-                                    {showSettings && (
-                                        <div className="learn-settings-dropdown">
-                                                <div className="learn-content-types">
-                                                <div className="learn-setting-row">
-                                                    <label>Quiz questions</label>
-                                                    <button
-                                                        type="button"
-                                                        className={`learn-toggle ${lessonSettings.includeQuiz ? 'active' : ''}`}
-                                                        onClick={() => updateLessonSetting('includeQuiz', !lessonSettings.includeQuiz)}
-                                                    >
-                                                        {lessonSettings.includeQuiz ? 'On' : 'Off'}
-                                                    </button>
-                                                </div>
-                                                <div className="learn-setting-row">
-                                                    <label>Written answers</label>
-                                                    <button
-                                                        type="button"
-                                                        className={`learn-toggle ${lessonSettings.includeWritten ? 'active' : ''}`}
-                                                        onClick={() => updateLessonSetting('includeWritten', !lessonSettings.includeWritten)}
-                                                    >
-                                                        {lessonSettings.includeWritten ? 'On' : 'Off'}
-                                                    </button>
-                                                </div>
-                                                {/*<div className="learn-setting-row">
-                                                    <label>Images</label>
-                                                    <button
-                                                        type="button"
-                                                        className={`learn-toggle ${(lessonSettings.includeImages ?? true) ? 'active' : ''}`}
-                                                        onClick={() => updateLessonSetting('includeImages', !(lessonSettings.includeImages ?? true))}
-                                                    >
-                                                        {(lessonSettings.includeImages ?? true) ? 'On' : 'Off'}
-                                                    </button>
-                                                </div>*/}
-                                                {/* Charts & diagrams setting — disabled for now
-                                                <div className="learn-setting-row">
-                                                    <label>Charts &amp; diagrams</label>
-                                                    <button
-                                                        type="button"
-                                                        className={`learn-toggle ${hasMembership && (lessonSettings.includeCharts ?? true) ? 'active' : ''}`}
-                                                        onClick={() => hasMembership ? updateLessonSetting('includeCharts', !(lessonSettings.includeCharts ?? true)) : showMembershipModal('Get membership to include charts and diagrams in your lessons.')}
-                                                    >
-                                                        {hasMembership && (lessonSettings.includeCharts ?? true) ? 'On' : 'Off'}
-                                                    </button>
-                                                </div>
-                                                */}
-                                                <div className="learn-setting-row">
-                                                    <label>YouTube videos</label>
-                                                    <button
-                                                        type="button"
-                                                        className={`learn-toggle ${(lessonSettings.includeVideo ?? true) ? 'active' : ''}`}
-                                                        onClick={() => updateLessonSetting('includeVideo', !(lessonSettings.includeVideo ?? true))}
-                                                    >
-                                                        {(lessonSettings.includeVideo ?? true) ? 'On' : 'Off'}
-                                                    </button>
-                                                </div>
-                                                {/* Interactive apps toggle — temporarily disabled
-                                                <div className="learn-setting-row">
-                                                    <label>Interactive apps</label>
-                                                    <button
-                                                        type="button"
-                                                        className={`learn-toggle ${hasMembership && (lessonSettings.includeInteractive ?? true) ? 'active' : ''}`}
-                                                        onClick={() => hasMembership ? updateLessonSetting('includeInteractive', !(lessonSettings.includeInteractive ?? true)) : showMembershipModal('Get membership to include interactive apps in your lessons.')}
-                                                    >
-                                                        {hasMembership && (lessonSettings.includeInteractive ?? true) ? 'On' : 'Off'}
-                                                    </button>
-                                                </div>
-                                                */}
-                                                <div className="learn-setting-row learn-setting-divider">
-                                                    <label>
-                                                        Public
-                                                    </label>
-                                                    <button
-                                                        type="button"
-                                                        className={`learn-toggle ${(lessonSettings.addToSubject ?? true) ? 'active' : ''}`}
-                                                        onClick={() => updateLessonSetting('addToSubject', !(lessonSettings.addToSubject ?? true))}
-                                                    >
-                                                        {(lessonSettings.addToSubject ?? true) ? 'On' : 'Off'}
-                                                    </button>
-                                                </div>
-                                                </div>
-                                            </div>
-                                        )}
-                                </div>}
                             </div>
                             {learnFile && (
                                 <div className="learn-file-chip">
