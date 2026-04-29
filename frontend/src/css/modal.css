@@ -18,7 +18,6 @@
 /* ── Panel ── */
 .modal-panel {
     background: var(--dark);
-    border: 1px solid var(--medium);
     border-radius: 10px;
     display: flex;
     flex-direction: column;
@@ -33,7 +32,6 @@
 /* ── Header ── */
 .modal-head {
     align-items: center;
-    border-bottom: 1px solid var(--medium);
     display: flex;
     flex-shrink: 0;
     justify-content: space-between;
@@ -74,7 +72,6 @@
 
 /* ── Footer ── */
 .modal-foot {
-    border-top: 1px solid var(--medium);
     display: flex;
     flex-shrink: 0;
     gap: var(--small-margin);
@@ -99,15 +96,13 @@
     opacity: 0.45;
 }
 .modal-btn-ghost {
-    background: transparent;
-    border: 1px solid var(--medium);
+    background: none;
     color: var(--lightest);
 }
 .modal-btn-ghost:hover:not(:disabled) {
     border-color: var(--light);
 }
 .modal-btn-primary {
-    background: var(--color-accent-purple);
     color: var(--color-white);
 }
 .modal-btn-primary:hover:not(:disabled) {
@@ -124,23 +119,19 @@
 /* ── Inputs ── */
 .modal-input {
     background: var(--darkest);
-    border: 1px solid var(--medium);
     border-radius: 6px;
     color: var(--lightest);
     font-family: inherit;
     font-size: var(--tiny-text);
     outline: none;
-    padding: 7px 10px;
+    padding: 10px 12px;
     width: 100%;
-}
-.modal-input:focus {
-    border-color: var(--color-accent-purple);
 }
 .modal-input::placeholder {
     color: var(--light);
 }
 textarea.modal-input {
-    resize: vertical;
+    resize: none;
 }
 .modal-label {
     color: var(--lightest);
@@ -175,9 +166,9 @@ textarea.modal-input {
     cursor: pointer;
     flex: 1;
     font-family: inherit;
-    font-size: var(--small-text);
+    font-size: var(--tiny-text);
     font-weight: 500;
-    padding: 10px 0;
+    padding: 8px 0;
     text-align: center;
 }
 .modal-toggle button.active {
@@ -243,12 +234,10 @@ textarea.modal-input {
 .modal-list-item.selected {
     background: var(--dark);
     border-radius: 6px;
-    color: var(--color-accent-purple);
     font-weight: 600;
     padding: var(--small-margin) var(--medium-margin);
 }
 .modal-list-item input[type="checkbox"] {
-    accent-color: var(--color-accent-purple);
     flex-shrink: 0;
 }
 .modal-chats-sub {
@@ -267,7 +256,6 @@ textarea.modal-input {
 .modal-tag {
     align-items: center;
     background: var(--darkest);
-    border: 1px solid var(--medium);
     border-radius: 4px;
     color: var(--lightest);
     display: inline-flex;

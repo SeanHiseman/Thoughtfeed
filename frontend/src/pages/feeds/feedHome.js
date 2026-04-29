@@ -759,7 +759,7 @@ if (!channelRender) return null;
                             alt={feed?.feed_name}
                         />
                         <div className="mobile-header-info">
-                            <p className="feed-list-text" style={feedNameFontSize(feed?.feed_name, 30, 100)}>{feed?.feed_name}</p>
+                            <p className="feed-list-text" style={feedNameFontSize(feed?.feed_name, 50)}>{feed?.feed_name}</p>
                             <p className="small-text faded-text">{feed?.is_group ? 'Group' : 'User'}</p>
                         </div>
                     </Link>
@@ -788,7 +788,7 @@ if (!channelRender) return null;
                         <Link to={`/${urlPrefix}/${feed_name}/Main`}>
                             <FeedPhoto className="large-feed-photo" photo={feed?.feed_photo} />
                         </Link>
-                        <div className="feed-name">
+                        <div className="feed-name med-mar-bottom med-mar-top">
                             <Link to={`/${urlPrefix}/${feed_name}/Main`}>
                                 <p className="medium-text bold" style={feedNameFontSize(feed?.feed_name)}>{feed?.feed_name}</p>
                             </Link>
@@ -842,9 +842,6 @@ if (!channelRender) return null;
                     {feedErrorMessage && <div className="small-text faded-text">{feedErrorMessage}</div>}
                     {channelRender &&  (
                         <div className="channel-name-section">
-                            <Link to={`/${urlPrefix}/${feed_name}/${channel_name}`} className="channel-header-text" style={{ margin: 0, width: '100%' }}>
-                                {channel_name}
-                            </Link>
                             {isEditingChannelName ? (
                                 <div className="change-name">
                                     <textarea
@@ -1008,7 +1005,7 @@ if (!channelRender) return null;
                         </button>
                     )}
                     {channelRender && channelRender.is_posts && channelRender.is_chat && feed?.is_group &&(
-                        <div className="modal-toggle">
+                        <div className="modal-toggle med-mar-top">
                             <button
                                 className={channelMode === 'post' ? 'active' : ''}
                                 onClick={() => navigate(`/${urlPrefix}/${feed_name}/${channel_name}`)}
@@ -1028,11 +1025,11 @@ if (!channelRender) return null;
                     )}
                     {feed?.is_group && channelRender && (
                         knowledgeGraph ? (
-                            <button className="small-icon" onClick={toggleKnowledgeGraph} title={showKnowledgeGraph ? 'Hide Knowledge Graph' : 'Show Knowledge Graph'}>
+                            <button className="small-icon med-mar-top" onClick={toggleKnowledgeGraph} title={showKnowledgeGraph ? 'Hide Knowledge Graph' : 'Show Knowledge Graph'}>
                                 <FaSitemap /><p className="icon-text">{showKnowledgeGraph ? 'Hide Graph' : 'Knowledge Graph'}</p>
                             </button>
                         ) : isAuthenticated && (
-                            <button className="small-icon" onClick={generateTopicGraph} disabled={topicGraphLoading} title="Create knowledge graph for this subject">
+                            <button className="small-icon med-mar-top" onClick={generateTopicGraph} disabled={topicGraphLoading} title="Create knowledge graph for this subject">
                                 <FaSitemap /><p className="icon-text">{topicGraphLoading ? 'Creating...' : 'Create Knowledge Graph'}</p>
                             </button>
                         )

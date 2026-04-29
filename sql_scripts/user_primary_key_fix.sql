@@ -1,0 +1,1 @@
+ALTER TABLE viewed_posts DROP PRIMARY KEY, ADD PRIMARY KEY (post_id, viewer_id);

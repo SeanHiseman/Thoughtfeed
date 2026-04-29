@@ -27,7 +27,6 @@
 }
 .hum-widget-input::placeholder { color: var(--light); }
 .hum-widget-input:focus {
-    border-color: var(--color-accent-purple);
     outline: none;
 }
 
@@ -126,7 +125,6 @@
 }
 
 .hum-widget-submit-btn {
-    background: var(--color-accent-purple);
     border: none;
     border-radius: 8px;
     color: #fff;

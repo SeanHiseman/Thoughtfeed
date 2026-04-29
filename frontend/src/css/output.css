@@ -336,17 +336,35 @@
   .large-mar-top {
     margin-top: var(--large-margin);
   }
+  .large-mar-left {
+    margin-left: var(--large-margin);
+  }  
+  .large-mar-right {
+    margin-right: var(--large-margin);
+  }
   .med-mar-bottom {
     margin-bottom: var(--medium-margin);
   }
   .med-mar-top {
     margin-top: var(--medium-margin);
+  }  
+  .med-mar-left {
+    margin-left: var(--medium-margin);
+  }  
+  .med-mar-right {
+    margin-right: var(--medium-margin);
   }
   .small-mar-bottom {
     margin-bottom: var(--small-margin);
   }
   .small-mar-top {
     margin-top: var(--small-margin);
+  }
+  .small-mar-left {
+    margin-left: var(--small-margin);
+  }  
+  .small-mar-right {
+    margin-right: var(--small-margin);
   }
   .flex-1 {
     flex: 1;

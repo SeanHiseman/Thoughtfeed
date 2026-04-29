@@ -215,7 +215,7 @@ const ExplorePage = () => {
 			</div>
 			<SwipeableAside className={computedRightClasses} position="right" isOpen={mobileOpen === "right"} onClose={closeDrawers}>
 				<p className="large-text bold">Explore</p>
-				<nav className="channel-list">
+				<nav className="channel-list large-mar-top">
 					<ul>
 						{FILTER_OPTIONS.map(opt => (
 							<li key={opt.key} className={`channel-link ${filterView === opt.key ? 'selected' : ''}`} onClick={() => setFilterView(opt.key)}>

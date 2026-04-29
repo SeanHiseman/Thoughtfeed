@@ -28,10 +28,12 @@ Use the app.js component for all frontend api calls.
 
 Styling:
 
-Do not use timed transitions, they should be instant. Do not use colour gradients, especially purple.
+Do not use:
+-Timed transitions, they should be instant. 
+-Colour gradients.
+-Borders.
+-Purple
 
 When styling css, try to use variables in variables.css. Add your own if needed.
 
-Do not describe things in the frontend as 'generating', but rather as 'creating'. Do not describe anything as being 'AI'.
-
-Don't use borders
+Don't describe things in the frontend as 'generating', but rather as 'creating'. Do not describe anything as being 'AI'.

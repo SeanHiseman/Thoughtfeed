@@ -54,6 +54,7 @@ const ContentWidget = ({ canRemove = false, collapsed = false, display = false, 
 	const [showShareModal, setShowShareModal] = useState(false);
 	const [showQuoteModal, setShowQuoteModal] = useState(false);
 	const [showOptionsDropdown, setShowOptionsDropdown] = useState(false);
+	const [showRepostDropdown, setShowRepostDropdown] = useState(false);
 	const [showFullLesson, setShowFullLesson] = useState(!collapsed);
 	const [collapsedNextLessons, setCollapsedNextLessons] = useState(post?.next_lessons || []);
 	const [collapsedGeneratingNode, setCollapsedGeneratingNode] = useState(null);
@@ -92,6 +93,7 @@ const ContentWidget = ({ canRemove = false, collapsed = false, display = false, 
 		return () => clearInterval(interval);
 	}, [effectiveLessonContent?._streaming, post?.post_id]);
 	const dropdownRef = useRef(null);
+	const repostDropdownRef = useRef(null);
 	const [upvotes, setUpvotes] = useState(post?.upvotes);
 	const [views, setViews] = useState(post?.views);
     const channelName = post?.parentChannel?.channel_name;
@@ -414,11 +416,14 @@ const ContentWidget = ({ canRemove = false, collapsed = false, display = false, 
 		}
 	}, [getReplies, hasViewed, incrementViews, post?.post_id, showReplies]);
 
-	// Close dropdown when clicking outside
+	// Close dropdowns when clicking outside
 	useEffect(() => {
 		const handleClickOutside = (event) => {
 			if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
 				setShowOptionsDropdown(false);
+			}
+			if (repostDropdownRef.current && !repostDropdownRef.current.contains(event.target)) {
+				setShowRepostDropdown(false);
 			}
 		};
 		document.addEventListener('mousedown', handleClickOutside);
@@ -576,7 +581,6 @@ const ContentWidget = ({ canRemove = false, collapsed = false, display = false, 
 						title={showFullLesson ? 'Show less' : 'Show more'}
 					>
 						{showFullLesson ? <FaChevronUp /> : <FaChevronDown />}
-						<span>{showFullLesson ? 'Show less' : 'Show more'}</span>
 					</button>
 					<div className={`lesson-clip ${showFullLesson ? 'lesson-clip-expanded' : ''}`}>
 						<LessonContent lessonContent={effectiveLessonContent} openNextIds={openNextIds} openPrevIds={openPrevIds} postId={post.post_id} channelId={post.channel_id} feedId={post.poster_id} hideNextLessons={collapsed} hidePrevLessons={collapsed} initialChatMessages={post.chat_messages} nextLessons={post.next_lessons} onNextLesson={onNextLesson} onNextLessonsUpdate={collapsed ? setCollapsedNextLessons : undefined} onPrevLesson={onPrevLesson} onPrevLessonsUpdate={collapsed ? setCollapsedPrevLessons : undefined} prevLessons={prevLessons ?? post?.prev_lessons} />
@@ -700,7 +704,7 @@ const ContentWidget = ({ canRemove = false, collapsed = false, display = false, 
 						<div className="feed-info">
 							<Link className="feed-link" onClick={() => incrementViews(post?.post_id)} to={display ? '/welcome' : `/${urlPrefix}/${feedName}/${channelName}`}>
 								<FeedPhoto className={`small-feed-photo${parentFeed?.is_group ? '' : ' circle'}`} photo={parentFeed?.feed_photo} loading="lazy" />
-								<p className="feed-list-text" title={parentFeed?.feed_name} style={feedNameFontSize(parentFeed?.feed_name, 35, 80)}>{parentFeed?.feed_name}</p>
+								<p className="feed-list-text" title={parentFeed?.feed_name}>{parentFeed?.feed_name}</p>
 							</Link>
 							{!display && isAuthenticated && viewer?.feed_id !== parentFeed?.feed_id && (
 								<button className="follow-button" onClick={toggleFeedFollow}>
@@ -708,9 +712,6 @@ const ContentWidget = ({ canRemove = false, collapsed = false, display = false, 
 								</button>
 							)}
 						</div>
-						{!!post?.poster_id && !isViewingOwnPost && (
-							<p className="small-text faded-text metadata-posted-by">posted by {post?.poster?.feed_name}</p>
-						)}
 					</div>
 				)}
 				<div className="metadata-bottom-row">
@@ -907,21 +908,36 @@ const ContentWidget = ({ canRemove = false, collapsed = false, display = false, 
 									{isSaved ? <FaBookmark /> : <FaRegBookmark />}
 								</button>
 								{!isLessonPrivate && (
-									<button
-										className="large-icon"
-										style={{
-											color: hasReposted ? '#17bf63' : undefined
-										}}
-										title={hasReposted ? 'Remove repost' : 'Repost'}
-										onClick={toggleRepost}
-									>
-										<FaRetweet />
-									</button>
-								)}
-								{!isLessonPrivate && (
-									<button className="large-icon" title={isLesson ? 'Quote lesson' : 'Quote post'} onClick={async () => { await incrementViews(post?.post_id); setShowQuoteModal(true); }}>
-										<FaQuoteRight />
-									</button>
+									<div style={{ position: 'relative' }} ref={repostDropdownRef}>
+										<button
+											className="large-icon"
+											style={{ color: hasReposted ? '#17bf63' : undefined }}
+											title="Repost / Quote"
+											onClick={() => setShowRepostDropdown(prev => !prev)}
+										>
+											<FaRetweet />
+										</button>
+										{showRepostDropdown && (
+											<div className="dropdown-menu dropdown-above">
+												<button
+													style={{ display: 'flex', alignItems: 'center', gap: '8px', width: '100%', padding: '12px 16px', border: 'none', background: 'none', color: 'var(--lightest)', cursor: 'pointer', fontSize: '14px', textAlign: 'left' }}
+													onClick={() => { setShowRepostDropdown(false); toggleRepost(); }}
+													onMouseEnter={(e) => e.currentTarget.style.backgroundColor = 'var(--bg-hover)'}
+													onMouseLeave={(e) => e.currentTarget.style.backgroundColor = 'transparent'}
+												>
+													<FaRetweet /> {hasReposted ? 'Remove repost' : 'Repost'}
+												</button>
+												<button
+													style={{ display: 'flex', alignItems: 'center', gap: '8px', width: '100%', padding: '12px 16px', border: 'none', background: 'none', color: 'var(--lightest)', cursor: 'pointer', fontSize: '14px', textAlign: 'left' }}
+													onClick={async () => { setShowRepostDropdown(false); await incrementViews(post?.post_id); setShowQuoteModal(true); }}
+													onMouseEnter={(e) => e.currentTarget.style.backgroundColor = 'var(--bg-hover)'}
+													onMouseLeave={(e) => e.currentTarget.style.backgroundColor = 'transparent'}
+												>
+													<FaQuoteRight /> Quote
+												</button>
+											</div>
+										)}
+									</div>
 								)}
 								{!isLessonPrivate && (
 									<button className="large-icon" title={isLesson ? 'Share lesson' : 'Share post'} onClick={async () => { await incrementViews(post?.post_id); setShowShareModal(true); }}>
@@ -938,7 +954,7 @@ const ContentWidget = ({ canRemove = false, collapsed = false, display = false, 
 						{!display && !post?.is_lesson && (
 							<div className="date-container">
 								<p className="small-text faded-text" style={{ margin: '0px', textAlign: 'right' }}>
-									{post_id ? new Date(post?.created_at).toLocaleDateString() : timeAgo}
+									{!isReply && post_id ? new Date(post?.created_at).toLocaleDateString() : timeAgo}
 								</p>
 							</div>
 						)}

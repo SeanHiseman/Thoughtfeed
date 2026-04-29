@@ -56,22 +56,18 @@
 }
 .conv-widget-input::placeholder { color: var(--light); }
 .conv-widget-input:focus {
-    border-color: var(--color-accent-purple);
     outline: none;
 }
-
 .conv-widget-input-area {
     border-top: 1px solid var(--medium);
     margin-top: var(--medium-margin);
     padding-top: var(--medium-margin);
 }
-
 .conv-widget-input-row {
     align-items: flex-end;
     display: flex;
     gap: 6px;
 }
-
 .conv-widget-messages {
     display: flex;
     flex-direction: column;
@@ -80,7 +76,6 @@
     overflow-y: auto;
     padding: var(--small-margin) 0;
 }
-
 .conv-widget-msg {
     border-radius: 10px;
     font-size: var(--tiny-text);
@@ -97,14 +92,12 @@
 }
 .conv-widget-msg.user {
     align-self: flex-end;
-    background: var(--color-accent-purple);
     border-bottom-right-radius: 4px;
     color: #fff;
 }
 .conv-widget-msg-text {
     white-space: pre-wrap;
 }
-
 .conv-widget-recording {
     align-items: center;
     color: var(--light);
@@ -195,7 +188,6 @@
 
 .conv-widget-send-btn {
     align-items: center;
-    background: var(--color-accent-purple);
     border: none;
     border-radius: 8px;
     color: #fff;

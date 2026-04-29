@@ -1,4 +1,4 @@
-@import url('variables.css');
+﻿@import url('variables.css');
 
 .onboarding-page {
     display: flex;
@@ -18,12 +18,13 @@
     padding-bottom: var(--large-margin);
 }
 .onboarding-header {
+    margin-bottom: var(--large-margin);
     text-align: center;
 }
 .onboarding-title {
     color: var(--lightest);
-    font-size: var(--xl-text);
-    margin: 0 0 var(--small-margin);
+    font-size: calc(1.5 * var(--xl-text));
+    margin: 0 0 var(--large-margin);
 }
 .onboarding-subtitle {
     color: var(--light);
@@ -31,32 +32,6 @@
     margin: 0;
 }
 
-/* Search */
-.onboarding-search {
-    align-items: center;
-    background: linear-gradient(145deg, #2a2c2e, #1f2123);
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    border-radius: var(--medium-margin);
-    display: flex;
-    gap: var(--small-margin);
-    padding: var(--small-margin) var(--medium-margin);
-}
-.onboarding-search-icon {
-    color: var(--light);
-    flex-shrink: 0;
-    font-size: var(--small-text);
-}
-.onboarding-search-input {
-    background: none;
-    border: none;
-    color: var(--lightest);
-    font-size: var(--small-text);
-    outline: none;
-    width: 100%;
-}
-.onboarding-search-input::placeholder {
-    color: var(--light);
-}
 
 /* Subject cards */
 .onboarding-subjects-grid {
@@ -67,10 +42,8 @@
 }
 .onboarding-subject-card {
     align-items: center;
-    background: linear-gradient(145deg, #2a2c2e, #1f2123);
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    border-radius: calc(var(--medium-margin) + clamp(3px, 0.8vw, 8px));
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+    background: var(--dark);
+    border-radius: calc(var(--medium-margin) + 8px);
     cursor: pointer;
     display: flex;
     gap: var(--medium-margin);
@@ -79,10 +52,7 @@
     text-align: left;
 }
 .onboarding-subject-card:hover {
-    border-color: rgba(255, 255, 255, 0.2);
-}
-.onboarding-subject-card.selected {
-    border-color: var(--color-accent-purple);
+    background-color: var(--medium);
 }
 .onboarding-subject-info {
     min-width: 0;
@@ -121,7 +91,7 @@
     font-size: var(--small-text);
 }
 .onboarding-check {
-    color: var(--color-accent-purple);
+    color: var(--color-accent-blue);
     flex-shrink: 0;
     font-size: 16px;
     margin-left: auto;
@@ -135,7 +105,7 @@
 }
 .onboarding-tutorial-step {
     align-items: flex-start;
-    background: linear-gradient(145deg, #2a2c2e, #1f2123);
+    background: var(--dark);
     border: 1px solid rgba(255, 255, 255, 0.08);
     border-radius: var(--medium-margin);
     box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2);
@@ -145,9 +115,9 @@
 }
 .onboarding-step-icon {
     align-items: center;
-    background: rgba(168, 85, 247, 0.15);
+    background: var(--dark);
     border-radius: 50%;
-    color: var(--color-accent-purple);
+    color: var(--light);
     display: flex;
     flex-shrink: 0;
     font-size: 20px;
@@ -183,7 +153,7 @@
 }
 .onboarding-next-btn {
     align-items: center;
-    background: var(--color-accent-purple);
+    background: var(--color-accent-blue);
     border: none;
     border-radius: var(--medium-margin);
     color: var(--color-white);

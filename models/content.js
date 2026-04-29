@@ -110,8 +110,8 @@ const CourseProgress = sequelize.define('course_progress', {
 });
 
 const ViewedPosts = sequelize.define('viewed_posts', {
-    post_id: { type: STRING(36), primaryKey: true, references: { model: Posts, key: 'post_id' }},
-    viewer_id: { type: STRING(36), allowNull: false, references: { model: Feeds, key: 'feed_id' }},
+    post_id: { type: STRING(36), primaryKey: true, references: { model: Posts, key: 'post_id' } },
+    viewer_id: { type: STRING(36), primaryKey: true, references: { model: Feeds, key: 'feed_id' } },
     views: { type: INTEGER, allowNull: false, defaultValue: 1 },
     created_at: { type: DataTypes.DATE(3), defaultValue: sequelize.literal('CURRENT_TIMESTAMP(3)') },
     updated_at: { type: DataTypes.DATE(3), defaultValue: sequelize.literal('CURRENT_TIMESTAMP(3)') },

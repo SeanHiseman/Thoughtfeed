@@ -14,7 +14,6 @@
     font-size: 1.2rem;
     justify-content: center;
     padding: var(--small-margin);
-    transition: background-color 0.2s;
 }
 .attach-media-button:disabled {
     cursor: not-allowed;
@@ -37,7 +36,6 @@
 }
 .chat-message-bar {
     background-color: var(--dark);
-    border: 1px solid var(--medium);
     border-radius: var(--large-margin);
     color: var(--lightest);
     flex: 1;

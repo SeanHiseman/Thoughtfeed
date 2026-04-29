@@ -36,19 +36,27 @@ const QuizQuestion = ({ concepts, correct, explanation, onAnswer, options, quest
                     </button>
                     {showContext && (
                         <p className="quiz-context-text">
-                            {sourceContent.split(/(https?:\/\/[^\s]+)/g).map((part, i) => {
-                                if (!/^https?:\/\//.test(part)) {
-                                    return <MathText key={i} text={part} />;
+                            {sourceContent.split(/(\[[^\]]+\]\([^)]+\)|https?:\/\/[^\s]+)/g).map((part, i) => {
+                                const mdMatch = part.match(/^\[([^\]]+)\]\(([^)]+)\)$/);
+                                if (mdMatch) {
+                                    const [, linkText, target] = mdMatch;
+                                    const href = /^https?:\/\//.test(target)
+                                        ? target
+                                        : `https://en.wikipedia.org/wiki/${encodeURIComponent(target.replace(/ /g, '_'))}`;
+                                    return <a key={i} href={href} target="_blank" rel="noopener noreferrer" className="lesson-wiki-link">{linkText}</a>;
                                 }
-                                let label = part;
-                                try {
-                                    const u = new URL(part);
-                                    const segment = u.pathname.split('/').filter(Boolean).pop();
-                                    label = segment
-                                        ? decodeURIComponent(segment).replace(/[_-]+/g, ' ').replace(/\.\w+$/, '')
-                                        : u.hostname.replace(/^www\./, '');
-                                } catch {}
-                                return <a key={i} href={part} target="_blank" rel="noopener noreferrer">{label}</a>;
+                                if (/^https?:\/\//.test(part)) {
+                                    let label = part;
+                                    try {
+                                        const u = new URL(part);
+                                        const segment = u.pathname.split('/').filter(Boolean).pop();
+                                        label = segment
+                                            ? decodeURIComponent(segment).replace(/[_-]+/g, ' ').replace(/\.\w+$/, '')
+                                            : u.hostname.replace(/^www\./, '');
+                                    } catch {}
+                                    return <a key={i} href={part} target="_blank" rel="noopener noreferrer">{label}</a>;
+                                }
+                                return <MathText key={i} text={part} />;
                             })}
                         </p>
                     )}

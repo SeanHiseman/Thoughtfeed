@@ -93,8 +93,7 @@ label {
     color: var(--lightest);
     display: flex;
     justify-content: center;
-    margin: var(--medium-margin);
-    margin-bottom: 0;
+    padding: var(--small-margin);
 }
 .large-icon {
     font-size: var(--medium-text);
@@ -102,14 +101,13 @@ label {
 .main-button {
     align-items: center;
 	background: var(--dark);
-	border: 1px solid var(--light);
 	border-radius: var(--medium-margin);
 	color: var(--lightest);
 	cursor: pointer;
     display: flex;
 	font-size: var(--small-text);
     margin: var(--medium-margin);
-	padding: var(--small-margin);
+	padding: var(--medium-margin);
 }
 p, .channel-link {
 	font-size: var(--small-text);
@@ -257,7 +255,6 @@ h1, h2, h3, h4, h5, h6 {
 
 /* XP panel in lessons aside (desktop) */
 .lessons-xp-panel {
-    border-top: 1px solid var(--medium);
     display: flex;
     flex-direction: column;
     gap: var(--small-margin);

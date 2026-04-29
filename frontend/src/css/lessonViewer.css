@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300..700;1,300..700&display=swap');
+﻿@import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300..700;1,300..700&display=swap');
 
 /* ============================================================
    LESSON CONTENT — inline embeddable component
@@ -30,7 +30,7 @@
     align-items: center;
     gap: 6px;
     padding: 6px 14px;
-    background: var(--dark);
+    background: var(--medium);
     border-radius: 8px;
     color: var(--lightest);
     cursor: pointer;
@@ -118,7 +118,7 @@
 .lesson-section--written { border-left-color: var(--color-accent-orange); }
 .lesson-section--chart { border-left-color: var(--color-accent-green); }
 .lesson-section--image { border-left-color: var(--color-accent-cyan); }
-.lesson-section--diagram { border-left-color: var(--color-accent-purple); }
+.lesson-section--diagram { border-left-color: var(--light); }
 .lesson-section--video { border-left-color: var(--color-error); }
 .lesson-section--interactive { border-left-color: var(--color-accent-yellow); }
 .lesson-section--takeaways { border-left-color: var(--color-accent-green); background: var(--color-accent-green-a5); }
@@ -577,7 +577,7 @@
     align-items: flex-start;
     gap: 4px;
     padding: 10px 12px;
-    background: var(--dark);
+    background: var(--medium);
     border-radius: 8px;
     cursor: pointer;
     text-align: left;
@@ -585,8 +585,7 @@
     min-width: 0;
 }
 .lesson-next-item:hover:not(:disabled) {
-    background: var(--dark);
-    border-color: var(--color-accent-purple);
+    background: var(--light);
 }
 .lesson-next-item:disabled {
     opacity: 0.6;
@@ -606,23 +605,17 @@
 }
 .lesson-next-desc {
     font-size: var(--tiny-text);
-    color: var(--light);
+    color: var(--lightest);
     word-break: break-word;
 }
 .lesson-next-arrow {
-    color: var(--light);
+    color: var(--lightest);
     font-size: 11px;
     margin-top: 2px;
-}
-.lesson-next-item:hover:not(:disabled) .lesson-next-arrow {
-    color: var(--color-accent-purple);
 }
 .lesson-next-item.open {
     background: var(--color-accent-blue-a8);
     border-color: var(--color-accent-blue);
-}
-.lesson-next-item.open .lesson-next-arrow {
-    color: var(--color-accent-blue);
 }
 .lesson-next-generate {
     border-color: var(--color-accent-orange-a20);
@@ -881,9 +874,7 @@
    DIAGRAM SECTION
    ============================================================ */
 .lesson-section-label.diagram-label {
-    color: var(--color-accent-purple);
-    background: var(--color-accent-purple-a8);
-    border: 1px solid var(--color-accent-purple-a12);
+    color: var(--light);
 }
 .lesson-diagram-wrapper {
     display: flex;
@@ -948,12 +939,12 @@
     padding: 8px 10px;
     background: var(--dark);
     border-radius: 6px;
-    border-left: 2px solid var(--color-accent-purple-a40);
+    border-left: 2px solid var(--light);
 }
 .diagram-note-label {
     font-size: var(--small-text);
     font-weight: 700;
-    color: #c084fc;
+    color: var(--lightest);
     margin-bottom: 3px;
 }
 .diagram-note-detail {
@@ -1485,7 +1476,7 @@
         padding: var(--small-margin);
     }
     .lesson-next-list {
-        grid-template-columns: repeat(3, 1fr);
+        grid-template-columns: 1fr;
     }
 }
 
@@ -1526,8 +1517,8 @@
     font-size: var(--small-text);
 }
 .lesson-editor-save-btn {
-    background: var(--color-accent-purple);
-    border-color: var(--color-accent-purple);
+    background: var(--color-accent-blue);
+    border-color: var(--color-accent-blue);
     color: var(--color-white);
 }
 
@@ -1571,7 +1562,7 @@
 .lesson-editor-input:focus,
 .lesson-editor-textarea:focus {
     outline: none;
-    border-color: var(--color-accent-purple);
+    border-color: var(--color-accent-blue);
 }
 .lesson-editor-part-tabs {
     display: flex;
@@ -1589,8 +1580,8 @@
     font-size: var(--small-text);
 }
 .lesson-editor-part-tab.active {
-    background: var(--color-accent-purple);
-    border-color: var(--color-accent-purple);
+    background: var(--color-accent-blue);
+    border-color: var(--color-accent-blue);
     color: var(--color-white);
 }
 .lesson-editor-part {
@@ -1614,7 +1605,7 @@
     font-size: var(--tiny-text);
     text-transform: uppercase;
     letter-spacing: 0.5px;
-    color: var(--color-accent-purple);
+    color: var(--light);
     font-weight: 600;
 }
 .lesson-editor-block-actions {
@@ -1664,7 +1655,7 @@
     gap: var(--small-margin);
 }
 .lesson-editor-option-row input[type="radio"] {
-    accent-color: var(--color-accent-purple);
+    accent-color: var(--color-accent-blue);
     flex-shrink: 0;
 }
 .lesson-editor-option-row .lesson-editor-input {
@@ -1683,8 +1674,8 @@
     font-size: var(--tiny-text);
 }
 .lesson-editor-add-btn:hover {
-    border-color: var(--color-accent-purple);
-    color: var(--color-accent-purple);
+    border-color: var(--color-accent-blue);
+    color: var(--color-accent-blue);
 }
 .lesson-editor-add-section {
     display: flex;
@@ -1717,7 +1708,7 @@
     color: var(--lightest);
 }
 .lesson-editor-dragging .lesson-editor-block {
-    border-color: var(--color-accent-purple);
+    border-color: var(--color-accent-blue);
 }
 .lesson-editor-video-preview {
     width: 100%;

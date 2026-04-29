@@ -34,7 +34,7 @@
   height: var(--header-height);
   margin-left: var(--left-width);
   margin-right: var(--right-width);
-  padding: var(--small-margin);
+  padding: var(--medium-margin);
   position: fixed;
   width: calc(100vw - var(--left-width) - var(--right-width));
   top: 0;
@@ -127,6 +127,7 @@
   background-color: var(--dark);
 }
 .channel-list {
+  margin-top: var(--medium-margin);
   width: 90%;
 }
 .channel-list-link, .channel-list-link:visited {
@@ -482,9 +483,9 @@ main {
   min-width: 0;
   display: flex;
   align-items: center;
-  border-radius: calc(8px + var(--small-margin));
+  border-radius: calc(8px + var(--medium-margin));
   background: var(--dark);
-  padding: 4px;
+  padding: var(--medium-margin);
 }
 .learn-attach-btn {
   display: flex;
@@ -498,8 +499,7 @@ main {
   color: var(--light);
   cursor: pointer;
   flex-shrink: 0;
-  margin-top: 2px;
-  transition: color 0.15s, background 0.15s;
+  margin-right: var(--small-margin);
 }
 .learn-attach-btn:hover {
   color: var(--lightest);
@@ -568,6 +568,7 @@ main {
   resize: none;
   overflow: hidden;
   max-height: 120px;
+  margin-left: var(--medium-margin);
 }
 .learn-input::placeholder {
   color: var(--light);
@@ -620,6 +621,7 @@ main {
   background: none;
   color: var(--light);
   cursor: pointer;
+  margin-right: var(--small-margin);
 }
 .learn-voice-btn:hover {
   color: var(--lightest);

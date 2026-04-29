@@ -197,12 +197,12 @@ const CreateSubjectModal = ({
 
                     <label className="modal-label">Topics</label>
                     <div className="modal-toggle">
-                        <button type="button" className={topicMode === 'auto' ? 'active' : ''} onClick={() => setTopicMode('auto')}>Auto-generate</button>
+                        <button type="button" className={topicMode === 'auto' ? 'active' : ''} onClick={() => setTopicMode('auto')}>Auto-create</button>
                         <button type="button" className={topicMode === 'manual' ? 'active' : ''} onClick={() => setTopicMode('manual')}>Manual</button>
                     </div>
 
                     {topicMode === 'auto' ? (
-                        <p className="modal-hint">Topics and knowledge graphs will be created automatically from the subject name and description.</p>
+                        <p className="modal-hint">Topics and knowledge graphs will be created automatically.</p>
                     ) : (
                         <div className="modal-topics">
                             {manualTopics.map((t, i) => (

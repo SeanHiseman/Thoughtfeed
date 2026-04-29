@@ -3,7 +3,7 @@ import FeedPhoto from '../components/common/FeedPhoto';
 import { AuthContext } from '../components/authContext';
 import CreateSubjectModal from '../components/modals/createSubjectModal';
 import MembershipModal from '../components/modals/membershipModal';
-import { FaArrowRight, FaBookOpen, FaCheck, FaGraduationCap, FaPlus, FaRoute, FaSearch } from 'react-icons/fa';
+import { FaArrowRight, FaBookOpen, FaCheck, FaGraduationCap, FaPlus, FaRoute } from 'react-icons/fa';
 import { FormatNumber } from '../functions/formatNumber';
 import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { useNavigate, useOutletContext } from 'react-router-dom';
@@ -19,13 +19,10 @@ const Onboarding = () => {
     const [hasMore, setHasMore] = useState(true);
     const [loading, setLoading] = useState(true);
     const [loadingMore, setLoadingMore] = useState(false);
-    const [searchQuery, setSearchQuery] = useState('');
-    const [searchResults, setSearchResults] = useState([]);
     const [showCreateModal, setShowCreateModal] = useState(false);
     const [showMembershipModal, setShowMembershipModal] = useState(false);
     const [subjects, setSubjects] = useState([]);
     const [step, setStep] = useState('subjects');
-    const searchTimerRef = useRef(null);
     const sentinelRef = useRef(null);
 
     const hasMembership = user?.has_membership;
@@ -57,7 +54,7 @@ const Onboarding = () => {
 
     // Infinite scroll via IntersectionObserver
     useEffect(() => {
-        if (!sentinelRef.current || !hasMore || step !== 'subjects' || searchQuery) return;
+        if (!sentinelRef.current || !hasMore || step !== 'subjects') return;
         const observer = new IntersectionObserver(async ([entry]) => {
             if (entry.isIntersecting && !loadingMore && hasMore) {
                 setLoadingMore(true);
@@ -67,7 +64,7 @@ const Onboarding = () => {
         }, { threshold: 0.1 });
         observer.observe(sentinelRef.current);
         return () => observer.disconnect();
-    }, [fetchSubjects, hasMore, loadingMore, searchQuery, step, subjects.length]);
+    }, [fetchSubjects, hasMore, loadingMore, step, subjects.length]);
 
     const SUBJECT_FOLLOW_LIMIT = 20;
 
@@ -94,7 +91,6 @@ const Onboarding = () => {
                     ? { ...f, follower_count: (f.follower_count || 0) + (isFollowing ? -1 : 1) }
                     : f
             ));
-            // Update localStorage
             const cached = JSON.parse(localStorage.getItem('followedFeeds') || '[]');
             if (isFollowing) {
                 localStorage.setItem('followedFeeds', JSON.stringify(cached.filter(f => f.feed_id !== feed.feed_id)));
@@ -147,39 +143,6 @@ const Onboarding = () => {
         navigate((storedPath && !isExcluded) ? storedPath : '/lessons', { replace: true });
     };
 
-    // Debounced backend search
-    const handleSearch = (query) => {
-        setSearchQuery(query);
-        if (searchTimerRef.current) clearTimeout(searchTimerRef.current);
-        if (!query.trim()) {
-            setSearchResults([]);
-            return;
-        }
-        searchTimerRef.current = setTimeout(async () => {
-            try {
-                const { data } = await api.post('/explore_feeds', { subjectsOnly: true, search: query.trim(), limit: BATCH_SIZE });
-                if (data.success) {
-                    setSearchResults(data.feeds || []);
-                    // Sync follow state for search results
-                    setFollowedIds(prev => {
-                        const next = new Set(prev);
-                        (data.feeds || []).filter(f => f.isFollower).forEach(f => next.add(f.feed_id));
-                        return next;
-                    });
-                }
-            } catch {}
-        }, 400);
-    };
-
-    // Merge local filter with backend search results (deduplicated)
-    const filteredSubjects = (() => {
-        if (!searchQuery) return subjects;
-        const localMatches = subjects.filter(f => f.feed_name?.toLowerCase().includes(searchQuery.toLowerCase()));
-        const localIds = new Set(localMatches.map(f => f.feed_id));
-        const remoteOnly = searchResults.filter(f => !localIds.has(f.feed_id));
-        return [...localMatches, ...remoteOnly];
-    })();
-
     document.title = 'Get started';
     return (
         <div className="standard-container">
@@ -191,15 +154,6 @@ const Onboarding = () => {
                                 <div className="onboarding-header">
                                     <h1 className="onboarding-title">What do you want to learn?</h1>
                                     <p className="onboarding-subtitle">Follow subjects you're interested in. You can always change these later.</p>
-                                </div>
-                                <div className="onboarding-search">
-                                    <FaSearch className="onboarding-search-icon" />
-                                    <input
-                                        className="onboarding-search-input"
-                                        placeholder="Search subjects..."
-                                        value={searchQuery}
-                                        onChange={e => handleSearch(e.target.value)}
-                                    />
                                 </div>
                                 {loading ? (
                                     <p className="faded-text">Loading subjects...</p>
@@ -213,7 +167,7 @@ const Onboarding = () => {
                                                     <p className="onboarding-subject-desc">Can't find what you're looking for?</p>
                                                 </div>
                                             </button>
-                                            {filteredSubjects.map(feed => (
+                                            {subjects.map(feed => (
                                                 <button
                                                     key={feed.feed_id}
                                                     className={`onboarding-subject-card ${followedIds.has(feed.feed_id) ? 'selected' : ''}`}
@@ -234,7 +188,7 @@ const Onboarding = () => {
                                                 </button>
                                             ))}
                                         </div>
-                                        {!searchQuery && hasMore && <div ref={sentinelRef} style={{ height: 1 }} />}
+                                        {hasMore && <div ref={sentinelRef} style={{ height: 1 }} />}
                                         {loadingMore && <p className="faded-text">Loading more...</p>}
                                     </>
                                 )}
@@ -307,7 +261,6 @@ const Onboarding = () => {
                 isOpen={showCreateModal}
                 onClose={() => setShowCreateModal(false)}
                 onCreated={handleSubjectCreated}
-                initialName={searchQuery}
                 hasMembership={hasMembership}
                 onMembershipRequired={() => {}}
                 user={user}

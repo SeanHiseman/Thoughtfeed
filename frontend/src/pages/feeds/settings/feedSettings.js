@@ -95,13 +95,13 @@ const FeedSettings = () => {
             <SwipeableAside className={computedRightClasses} position="right" isOpen={mobileOpen === "right"} onClose={closeDrawers}>
                 <nav id="channel-list">
                     <ul>
-                        <Link id="feed-summary" to={`/${urlPrefix}/${feed_name}/Main`}>
+                        <Link className="feed-summary" to={`/${urlPrefix}/${feed_name}/Main`}>
                             <FeedPhoto className="large-feed-photo" photo={feed?.feed_photo} />
                             <p className="large-text bold" style={feedNameFontSize(feed_name)}>{feed_name}</p>
                         </Link>
                         <div className="error-message">{errorMessage}</div>
                         {!feed?.is_group && (
-                            <form id="logout-form" action="/api/logout" method="post" onSubmit={handleLogout}>
+                            <form className="logout-form" action="/api/logout" method="post" onSubmit={handleLogout}>
                                 <button className="small-icon" type="submit">
                                     <FaSignOutAlt />
                                     <p className="icon-text">Logout</p>

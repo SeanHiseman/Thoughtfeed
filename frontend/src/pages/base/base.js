@@ -4,7 +4,7 @@ import { AuthContext } from "../../components/authContext";
 import { Crown } from 'lucide-react';
 import DeepFeedItem from "../../components/channels/deepFeedItem";
 import { DndContext, PointerSensor, pointerWithin, rectIntersection, TouchSensor, useSensor, useSensors } from "@dnd-kit/core";
-import { FaArrowRight, FaMicrophone, FaPaperclip, FaPlusCircle, FaSignInAlt, FaStop, FaTimes } from "react-icons/fa";
+import { FaArrowRight, FaMicrophone, FaPaperclip, FaPlusCircle, FaSearch, FaSignInAlt, FaStop, FaTimes } from "react-icons/fa";
 import { FcGoogle } from 'react-icons/fc';
 import FeedItem from "../../components/channels/feedItem";
 import CreateCombinedFeedModal from "../../components/modals/createCombinedFeedModal";
@@ -46,6 +46,7 @@ const BaseLayout = () => {
 	const [activeId, setActiveId] = useState(null);
 	const [asideErrorMessage, setAsideErrorMessage] = useState("");
 	const [currentQuery, setCurrentQuery] = useState("");
+	const [showSearchMode, setShowSearchMode] = useState(false);
 	const [deepFeedCallbacks, setDeepFeedCallbacks] = useState({});
 	const [deepFeeds, setDeepFeeds] = useState([]);
 	const [desk, setDesk] = useState({ left: false, right: false });
@@ -761,9 +762,6 @@ const BaseLayout = () => {
                                         <Link to="/saved/Main" className={`channel-link ${location.pathname.startsWith('/saved') ? 'selected' : ''}`}>
                                             Saved
                                         </Link>
-                                        <Link to="/progress" className={`channel-link ${location.pathname.startsWith('/progress') ? 'selected' : ''}`}>
-                                            Progress
-                                        </Link>
                                     </ul>
                                 </nav>
                                 {deepFeeds?.some(df => df?.feed_type === 'subjects') && (
@@ -796,7 +794,6 @@ const BaseLayout = () => {
                                 <nav className="feed-list">
                                     {feeds?.some(f => f?.is_group || f?.link_type === 's') && (
                                         <>
-                                            <p className="channel-header-text">Subjects</p>
                                             <ul className="feeds-list">
                                                 {feeds?.filter(f => f?.is_group || f?.link_type === 's').map(feed => (
                                                     <FeedItem key={feed?.feed_id} dragged={true} feed={feed} isChat={false} />
@@ -818,11 +815,11 @@ const BaseLayout = () => {
                             </DndContext>
                         </>
                     ) : (
-                        <div style={{ alignItems: "center", display: "flex", flexDirection: "column", justifyContent: "space-between", height: "80%" }}>
+                        <div style={{ alignItems: "center", display: "flex", flexDirection: "column", justifyContent: "space-between", height: "80%", marginTop: "var(--large-margin)" }}>
                             <Link to="/welcome">
                                 <p className="large-text faded-text" style={{ fontWeight: '700' }}>Thoughtfeed</p>
                             </Link>
-                            <p className="small-text faded-text" style={{ fontWeight: '500', textAlign: 'center' }}>Personalised social learning</p>
+                            <p className="small-text faded-text" style={{ fontWeight: '500', textAlign: 'center' }}>Scroll smarter</p>
                             <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "10px" }}>
                                 {isLinkedInInApp ? (
                                     <div className="tiny-text">
@@ -858,10 +855,9 @@ const BaseLayout = () => {
                 <main>
                     <header className={"base-header" + (desk.left ? " hide-left" : "") + (desk.right ? " hide-right" : "")}>
                         <button className="sidebar-toggle" onClick={toggleLeft} title={desk.left ? "Open sidebar" : "Close sidebar"}>
-                            {(isMobile() && mobileOpen === "left") ||
-                            (!isMobile() && !desk.left) ? (
+                            {(isMobile() && mobileOpen === "left") || (!isMobile() && !desk.left) ? (
                                 <svg width="24" height="24" viewBox="0 0 24 24" fill="none" strokeWidth="2">
-                                	<>
+                                    <>
                                         <line x1="21" y1="12" x2="7" y2="12" />
                                         <polyline points="11 8 7 12 11 16" />
                                         <line x1="3" y1="6" x2="3" y2="18" />
@@ -882,125 +878,177 @@ const BaseLayout = () => {
                                 </>
                             )}
                         </button>
-                        <form className="learn-form" onSubmit={handleLearnSubmit}>
-                            <input
-                                ref={learnFileRef}
-                                type="file"
-                                accept="application/pdf,image/png,image/jpeg,image/jpg,image/webp"
-                                hidden
-                                onChange={e => {
-                                    const file = e.target.files[0];
-                                    if (file) {
-                                        const allowed = ['application/pdf', 'image/png', 'image/jpeg', 'image/webp'];
-                                        if (!allowed.includes(file.type)) {
-                                            setLearnError('Supported: PDF, PNG, JPG, WebP');
-                                            e.target.value = '';
-                                            return;
-                                        }
-                                        if (file.size > 10 * 1024 * 1024) {
-                                            setLearnError('File must be under 10MB');
-                                            e.target.value = '';
-                                            return;
-                                        }
-                                        setLearnFile(file);
-                                        setLearnError('');
-                                    }
-                                }}
-                            />
-                            <div className="learn-input-wrapper">
-                                {isAuthenticated && <button
+                        {(() => {
+                            const HeaderToggle = ({ mobile = false }) => (
+                                <button
                                     type="button"
-                                    className={`learn-attach-btn learn-desktop-only${learnFile ? ' has-file' : ''}`}
-                                    onClick={() => hasMembership ? learnFileRef.current?.click() : showMembershipModal('Get membership to attach files as context when creating lessons.')}
-                                    disabled={learnLoading}
-                                    title={learnFile ? learnFile.name : 'Attach file (PDF or image)'}
+                                    className={`small-icon${mobile ? ' learn-mobile-only' : ' learn-desktop-only'} med-mar-left`}
+                                    onClick={() => setShowSearchMode(prev => !prev)}
+                                    title={showSearchMode ? 'Close search' : 'Search'}
                                 >
-                                    <FaPaperclip />
-                                </button>}
-                                <textarea
-                                    ref={learnRef}
-                                    className="learn-input"
-                                    placeholder={isTranscribing ? "Transcribing..." : isRecording ? "Listening..." : isAuthenticated ? "What do you want to learn?" : "Log in to generate lessons"}
-                                    value={learnPrompt}
-                                    onChange={e => {
-                                        if (isAuthenticated && e.target.value.length <= 500) {
-                                            setLearnPrompt(e.target.value);
-                                            setLearnError('');
-                                        }
-                                    }}
-                                    onKeyDown={e => {
-                                        if (e.key === 'Enter' && !e.shiftKey) {
-                                            e.preventDefault();
-                                            handleLearnSubmit(e);
-                                        }
-                                    }}
-                                    rows={1}
-                                    disabled={learnLoading || !isAuthenticated}
-                                />
-                                {isAuthenticated && <button
-                                    type="button"
-                                    className={`learn-voice-btn learn-desktop-only${isRecording ? ' recording' : ''}`}
-                                    onClick={() => hasMembership ? toggleVoiceRecording() : showMembershipModal('Get membership to use voice input.')}
-                                    disabled={learnLoading}
-                                    title={isRecording ? 'Stop recording' : 'Voice input'}
-                                >
-                                    {isRecording ? <FaStop /> : <FaMicrophone />}
-                                </button>}
-                                <button type="submit" className="learn-submit-btn" disabled={learnLoading || !learnPrompt.trim() || !isAuthenticated} title="Create lesson">
-                                    {learnLoading ? (
-                                        <>
-                                            <div className="learn-spinner" />
-                                            <span className="learn-loading-text">Building lesson</span>
-                                        </>
-                                    ) : (
-                                        <FaArrowRight />
-                                    )}
+                                    {showSearchMode ? <FaTimes /> : <FaSearch />}
                                 </button>
-                            </div>
-                            <div className="learn-toolbar">
-                                {isAuthenticated && <button
-                                    type="button"
-                                    className={`learn-attach-btn learn-mobile-only${learnFile ? ' has-file' : ''}`}
-                                    onClick={() => hasMembership ? learnFileRef.current?.click() : showMembershipModal('Get membership to attach files as context when creating lessons.')}
-                                    disabled={learnLoading}
-                                    title={learnFile ? learnFile.name : 'Attach file (PDF or image)'}
-                                >
-                                    <FaPaperclip />
-                                </button>}
-                                {isAuthenticated && <button
-                                    type="button"
-                                    className={`learn-voice-btn learn-mobile-only${isRecording ? ' recording' : ''}`}
-                                    onClick={() => hasMembership ? toggleVoiceRecording() : showMembershipModal('Get membership to use voice input.')}
-                                    disabled={learnLoading}
-                                    title={isRecording ? 'Stop recording' : 'Voice input'}
-                                >
-                                    {isRecording ? <FaStop /> : <FaMicrophone />}
-                                </button>}
-                                {headerXP && (
-                                    <Link to="/progress" className="toolbar-xp learn-mobile-only">
-                                        <span className="level-badge">Lv.{headerXP.level}</span>
-                                        <div className="toolbar-xp-bar">
-                                            <div className="toolbar-xp-fill" style={{ width: `${Math.min(100, Math.round((((headerXP.totalXp || 0) - (headerXP.level - 1) ** 2 * 25) / (headerXP.level ** 2 * 25 - (headerXP.level - 1) ** 2 * 25)) * 100))}%` }} />
-                                        </div>
-                                    </Link>
-                                )}
-                            </div>
-                            {learnFile && (
-                                <div className="learn-file-chip">
-                                    <span className="learn-file-name">{learnFile.name}</span>
-                                    <button type="button" className="learn-file-remove" onClick={() => { setLearnFile(null); if (learnFileRef.current) learnFileRef.current.value = ''; }}>
-                                        <FaTimes />
+                            );
+                            const HeaderSearchMode = () => (
+                                <div className="learn-input-wrapper">
+                                    <input
+                                        autoFocus
+                                        className="learn-input"
+                                        onChange={e => setCurrentQuery(e.target.value)}
+                                        placeholder="Search..."
+                                        type="search"
+                                        value={currentQuery}
+                                    />
+                                    <button type="submit" className="learn-submit-btn med-mar-left" disabled={!currentQuery.trim()} title="Search">
+                                        <FaSearch />
                                     </button>
                                 </div>
-                            )}
-                            {learnError && <p className="learn-error">{learnError}</p>}
-                        </form>
-                        {headerErrorMessage && (
-                            <p className="error-message">{headerErrorMessage}</p>
-                        )}
+                            );
+                            const HeaderLearnMode = () => (
+                                <>
+                                    <input
+                                        ref={learnFileRef}
+                                        type="file"
+                                        accept="application/pdf,image/png,image/jpeg,image/jpg,image/webp"
+                                        hidden
+                                        onChange={e => {
+                                            const file = e.target.files[0];
+                                            if (file) {
+                                                const allowed = ['application/pdf', 'image/png', 'image/jpeg', 'image/webp'];
+                                                if (!allowed.includes(file.type)) {
+                                                    setLearnError('Supported: PDF, PNG, JPG, WebP');
+                                                    e.target.value = '';
+                                                    return;
+                                                }
+                                                if (file.size > 10 * 1024 * 1024) {
+                                                    setLearnError('File must be under 10MB');
+                                                    e.target.value = '';
+                                                    return;
+                                                }
+                                                setLearnFile(file);
+                                                setLearnError('');
+                                            }
+                                        }}
+                                    />
+                                    <div className="learn-input-wrapper">
+                                        {isAuthenticated && (
+                                            <button
+                                                type="button"
+                                                className={`learn-attach-btn learn-desktop-only${learnFile ? ' has-file' : ''}`}
+                                                onClick={() => hasMembership ? learnFileRef.current?.click() : showMembershipModal('Get membership to attach files as context when creating lessons.')}
+                                                disabled={learnLoading}
+                                                title={learnFile ? learnFile.name : 'Attach file (PDF or image)'}
+                                            >
+                                                <FaPaperclip />
+                                            </button>
+                                        )}
+                                        <textarea
+                                            ref={learnRef}
+                                            className="learn-input"
+                                            placeholder={isTranscribing ? "Transcribing..." : isRecording ? "Listening..." : isAuthenticated ? "What do you want to learn?" : "Log in to generate lessons"}
+                                            value={learnPrompt}
+                                            onChange={e => {
+                                                if (isAuthenticated && e.target.value.length <= 500) {
+                                                    setLearnPrompt(e.target.value);
+                                                    setLearnError('');
+                                                }
+                                            }}
+                                            onKeyDown={e => {
+                                                if (e.key === 'Enter' && !e.shiftKey) {
+                                                    e.preventDefault();
+                                                    handleLearnSubmit(e);
+                                                }
+                                            }}
+                                            rows={1}
+                                            disabled={learnLoading || !isAuthenticated}
+                                        />
+                                        {isAuthenticated && (
+                                            <button
+                                                type="button"
+                                                className={`learn-voice-btn learn-desktop-only${isRecording ? ' recording' : ''}`}
+                                                onClick={() => hasMembership ? toggleVoiceRecording() : showMembershipModal('Get membership to use voice input.')}
+                                                disabled={learnLoading}
+                                                title={isRecording ? 'Stop recording' : 'Voice input'}
+                                            >
+                                                {isRecording ? <FaStop /> : <FaMicrophone />}
+                                            </button>
+                                        )}
+                                        <button
+                                            type="submit"
+                                            className="learn-submit-btn"
+                                            disabled={learnLoading || !learnPrompt.trim() || !isAuthenticated}
+                                            title="Create lesson"
+                                        >
+                                            {learnLoading ? (
+                                                <>
+                                                    <div className="learn-spinner" />
+                                                    <span className="learn-loading-text">Building lesson</span>
+                                                </>
+                                            ) : (
+                                                <FaArrowRight />
+                                            )}
+                                        </button>
+                                    </div>
+                                    <div className="learn-toolbar learn-mobile-only">
+                                        {isAuthenticated && (
+                                            <button type="button" className={`learn-attach-btn${learnFile ? ' has-file' : ''}`} onClick={() => hasMembership ? learnFileRef.current?.click() : showMembershipModal('Get membership to attach files as context when creating lessons.')} disabled={learnLoading}>
+                                                <FaPaperclip />
+                                            </button>
+                                        )}
+                                        {isAuthenticated && (
+                                            <button type="button" className={`learn-voice-btn${isRecording ? ' recording' : ''}`} onClick={() => hasMembership ? toggleVoiceRecording() : showMembershipModal('Get membership to use voice input.')} disabled={learnLoading}>
+                                                {isRecording ? <FaStop /> : <FaMicrophone />}
+                                            </button>
+                                        )}
+                                        {headerXP && (
+                                            <Link to="/progress" className="toolbar-xp">
+                                                <span className="level-badge">Lv.{headerXP.level}</span>
+                                                <div className="toolbar-xp-bar">
+                                                    <div className="toolbar-xp-fill" style={{ width: `${Math.min(100, Math.round((((headerXP.totalXp || 0) - (headerXP.level - 1) ** 2 * 25) / (headerXP.level ** 2 * 25 - (headerXP.level - 1) ** 2 * 25)) * 100))}%` }} />
+                                                </div>
+                                            </Link>
+                                        )}
+                                        <div style={{ marginLeft: 'auto' }}>
+                                            <HeaderToggle mobile={true} />
+                                        </div>
+                                    </div>
+                                    {learnFile && (
+                                        <div className="learn-file-chip">
+                                            <span className="learn-file-name">{learnFile.name}</span>
+                                            <button type="button" className="learn-file-remove" onClick={() => { setLearnFile(null); if (learnFileRef.current) learnFileRef.current.value = ''; }}>
+                                                <FaTimes />
+                                            </button>
+                                        </div>
+                                    )}
+                                    {learnError && <p className="learn-error">{learnError}</p>}
+                                </>
+                            );
+                            return (
+                                <div
+                                    className="learn-form-group"
+                                    style={{
+                                        display: 'flex',
+                                        alignItems: 'center',
+                                        flex: 1,
+                                        maxWidth: '600px',
+                                        margin: '0 var(--medium-margin)',
+                                        gap: '4px'
+                                    }}
+                                >
+                                    <form
+                                        className="learn-form"
+                                        style={{ flex: 1, maxWidth: 'none', margin: 0 }}
+                                        onSubmit={showSearchMode ? searchClick : handleLearnSubmit}
+                                    >
+                                        {showSearchMode ? <HeaderSearchMode /> : <HeaderLearnMode />}
+                                    </form>
+                                    {(showSearchMode || !isMobile()) && <HeaderToggle />}
+                                </div>
+                            );
+                        })()}
+                        {headerErrorMessage && <p className="error-message">{headerErrorMessage}</p>}
                         <button className="sidebar-toggle" onClick={toggleRight} title={desk.right ? "Open sidebar" : "Close sidebar"}>
-                            {(isMobile() && mobileOpen === "right") ||
-                            (!isMobile() && !desk.right) ? (
+                            {(isMobile() && mobileOpen === "right") || (!isMobile() && !desk.right) ? (
                                 <svg width="24" height="24" viewBox="0 0 24 24" fill="none" strokeWidth="2">
                                     <>
                                         <line x1="3" y1="12" x2="17" y2="12" />
@@ -1010,7 +1058,7 @@ const BaseLayout = () => {
                                 </svg>
                             ) : (
                                 <svg width="24" height="24" viewBox="0 0 24 24" fill="none" strokeWidth="2">
-                                	<>
+                                    <>
                                         <line x1="21" y1="12" x2="7" y2="12" />
                                         <polyline points="11 8 7 12 11 16" />
                                         <line x1="3" y1="6" x2="3" y2="18" />
