@@ -63,26 +63,22 @@ const FeedDeletion = () => {
 
     return (
         <div className="feed-settings">
-            <div className="display-area" style={{ alignItems: 'start' }}>
-                <p className="large-text" style={{ fontWeight: 'bold', marginBottom: '30px' }}>
+            <div className="display-area" style={{ alignItems: 'flex-start' }}>
+                <p className="large-text bold">
                     {feed?.is_group ? 'Are you sure you wish to delete this subject?' : 'Are you sure you wish to delete your account?'}
                 </p>
-                <p className="medium-text" style={{ alignSelf: 'start' }}>
-                    This action cannot be reversed
-                </p>
-                <p className="medium-text" style={{ alignSelf: 'start', marginBottom: '30px' }}>
-                    All posts, channels, followers and feed information will be lost
-                </p>
+                <p className="medium-text">This action cannot be reversed</p>
+                <p className="medium-text">All posts, topics, followers and feed information will be lost</p>
                 {!showConfirmation ? (
                     <button className="button delete" onClick={handleDeleteClick}>
                         {feed?.is_group ? 'Delete Subject' : 'Delete Account'}
                     </button>
                 ) : (
                     <div className="confirmation-dialog">
-                        <p className="medium-text" style={{ color: '#ff4444', fontWeight: 'bold', marginBottom: '15px' }}>
+                        <p className="medium-text bold" style={{ color: 'var(--color-error)' }}>
                             Final Confirmation Required
                         </p>
-                        <p className="small-text" style={{ marginBottom: '20px' }}>
+                        <p className="small-text">
                             {feed?.is_group ? 'Type DELETE to confirm.' : 'Let us know why you are leaving.'}
                         </p>
                         {feed?.is_group ? (
@@ -91,7 +87,6 @@ const FeedDeletion = () => {
                                 className="name-input"
                                 placeholder="Type DELETE"
                                 value={confirmText}
-                                style={{ marginBottom: '15px', padding: '8px', maxWidth: '300px', width: '90vw' }}
                                 onChange={(e) => {
                                     const value = e.target.value;
                                     setConfirmText(value);
@@ -103,7 +98,7 @@ const FeedDeletion = () => {
                                 className="name-input"
                                 placeholder="Your feedback (minimum 10 characters)"
                                 value={confirmText}
-                                style={{ marginBottom: '15px', padding: '8px', maxWidth: '300px', width: '90vw', minHeight: '80px' }}
+                                style={{ minHeight: '80px' }}
                                 onChange={(e) => {
                                     const value = e.target.value;
                                     setConfirmText(value);
@@ -111,12 +106,11 @@ const FeedDeletion = () => {
                                 }}
                             />
                         )}
-                        <div style={{ display: 'flex', gap: '10px' }}>
+                        <div className="cancel-save">
                             <button
                                 className={`button delete${isDisabled ? ' disabled' : ''}`}
                                 onClick={deleteFeed}
                                 disabled={isDisabled}
-                                style={{ opacity: isDisabled ? 0.5 : 1 }}
                             >
                                 Confirm {feed?.is_group ? 'Delete Subject' : 'Delete Account'}
                             </button>

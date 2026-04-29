@@ -128,6 +128,17 @@
 .auth-card .submit {
     margin-top: 4px;
 }
+.feed-settings .authentication-input-box {
+    margin: var(--small-margin) 0;
+    padding: var(--small-margin) var(--medium-margin);
+}
+.feed-settings .password-container {
+    margin-bottom: var(--small-margin);
+}
+.feed-settings .submit {
+    margin: var(--small-margin) 0;
+    padding: var(--small-margin) var(--medium-margin);
+}
 .auth-card .google-oauth-button {
     width: 100%;
 }

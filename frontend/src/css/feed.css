@@ -212,8 +212,8 @@
     align-items: center;
     display: flex;
     flex-direction: column;
-    gap: var(--large-margin);
-    padding: var(--large-margin) 0;
+    gap: var(--small-margin);
+    padding: var(--medium-margin) 0;
     width: 100%;
 }
 .feed-drag-overlay, .deep-feed-drag-overlay {
@@ -339,10 +339,33 @@
     display: flex;
     flex-direction: column;
     padding: var(--medium-margin);
+    position: relative;
     width: 70%;
+}
+.settings-text-input {
+    background: none;
+    border: none;
+    border-radius: var(--small-margin);
+    color: var(--lightest);
+    font-family: inherit;
+    outline: none;
+    padding: var(--small-margin);
+    resize: none;
+    width: 100%;
+}
+.settings-text-input:hover,
+.settings-text-input:focus {
+    background: var(--medium);
 }
 .feed-settings.short {
     height: clamp(400px, 40vh, 1000px);
+}
+.confirmation-dialog {
+    align-items: flex-start;
+    display: flex;
+    flex-direction: column;
+    gap: var(--medium-margin);
+    width: 100%;
 }
 .feed-summary {
     align-items: center;
@@ -367,6 +390,9 @@
 }
 .follow-container.vertical {
     flex-direction: column;
+}
+#channel-list {
+    width: 90%;
 }
 .followers-header {
     text-align: left;

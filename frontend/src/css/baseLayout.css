@@ -46,14 +46,17 @@
   justify-content: center;
 }
 .change-feed-photo {
-  background-color: var(--darkest);
+  background-color: var(--dark);
   border-radius: var(--medium-margin);
   display: flex;
   flex-direction: column;
-  margin-top: cal(14 * var(--large-margin));
-  padding: var(--small-margin);
-  position: relative;
-  width: cal(11 * var(--large-margin));
+  gap: var(--small-margin);
+  left: 0;
+  padding: var(--medium-margin);
+  position: absolute;
+  right: 0;
+  top: calc(100% + var(--small-margin));
+  z-index: 100;
 }
 .change-name-area, .change-text-area {
   background-color: var(--darkest);
@@ -65,8 +68,9 @@
 }
 .change-name-area {
   font-size: var(--medium-text);
-  height: var(--xl-margin);
+  min-height: calc(3 * var(--xl-margin));
   max-width: 80%;
+  resize: vertical;
 }
 .change-text-area {
   font-size: var(--medium-text);

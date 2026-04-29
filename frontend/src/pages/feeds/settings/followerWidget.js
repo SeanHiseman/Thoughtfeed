@@ -22,7 +22,7 @@ const FollowerWidget = ({ acceptRequest, rejectRequest, follower, feed, user, on
                 <div className="flex flex-col gap-1 mt-2 w-full">
                     {!acceptRequest && !rejectRequest && onRemoveFollower ? (
                         <>
-                            {viewerIsMod && !siteRole && !isOwner && (
+                            {(viewerIsMod || feed?.isOwner) && !siteRole && !isOwner && (
                                 <button className="small-icon" onClick={() => onRemoveFollower(follower)}>
                                     <FaMinus />
                                     <p className="icon-text">Remove follower</p>
