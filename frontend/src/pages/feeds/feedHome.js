@@ -846,6 +846,7 @@ if (!channelRender) return null;
                                 <div className="change-name">
                                     <textarea
                                         className="change-name-area"
+                                        maxLength={30}
                                         onChange={(e) => {
                                             const input = e.target.value;
                                             if (input.length <= 30) {
@@ -962,6 +963,7 @@ if (!channelRender) return null;
                                                         setIsNewNameValid(false);
                                                     }
                                                 }}
+                                                maxLength={30}
                                                 placeholder="Channel name..."
                                                 type="text"
                                                 value={newChannelName} />

@@ -3,6 +3,7 @@ import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, v
 import { AuthContext } from '../../components/authContext';
 import { CSS } from '@dnd-kit/utilities';
 import { DndContext, closestCenter, KeyboardSensor, PointerSensor, TouchSensor, useSensor, useSensors } from '@dnd-kit/core';
+import feedNameFontSize from '../../functions/feedNameFontSize';
 import { hasUnreadMessages } from '../../functions/channelViewTracking';
 import { Link, useLocation } from 'react-router-dom';
 import { UnreadContext } from '../messages/unreadContext';
@@ -33,9 +34,9 @@ const SortableFeedChannelItem = ({ channel, id, onChannelClick, url }) => {
 			{...listeners}
 		>
 			<div className={`channel-link ${isSelected ? 'selected' : ''}`}>
-				{channel?.channel_name}
+				<span style={{ ...feedNameFontSize(channel?.channel_name || '', 12), flex: 1, minWidth: 0, overflow: 'hidden', whiteSpace: 'nowrap' }}>{channel?.channel_name}</span>
 				{hasUnread && !isSelected && (
-					<span style={{ marginLeft: '8px', color: '#ff4444', fontWeight: 'bold', fontSize: '20px' }}>•</span>
+					<span style={{ marginLeft: '8px', color: '#ff4444', fontWeight: 'bold', fontSize: '20px', flexShrink: 0 }}>•</span>
 				)}
 			</div>
 		</Link>
@@ -186,7 +187,7 @@ const ChannelList = ({ canReorder = false, channels, feedId, feedName, isChat, i
 									return (
 										<Link key={mainChannel?.channel_id} to={url} onClick={onChannelClick}>
 											<div className={`channel-link ${isSelected ? 'selected' : ''}`}>
-												{mainChannel.channel_name}
+												<span style={{ ...feedNameFontSize(mainChannel.channel_name || '', 12), overflow: 'hidden', whiteSpace: 'nowrap' }}>{mainChannel.channel_name}</span>
 											</div>
 										</Link>
 									);
@@ -217,9 +218,9 @@ const ChannelList = ({ canReorder = false, channels, feedId, feedName, isChat, i
 						return (
 							<Link key={channel?.channel_id || channel?.channelId} to={url} onClick={onChannelClick}>
 								<div className={`channel-link ${isSelected ? 'selected' : ''}`}>
-									{channel?.channel_name}
+									<span style={{ ...feedNameFontSize(channel?.channel_name || '', 12), flex: 1, minWidth: 0, overflow: 'hidden', whiteSpace: 'nowrap' }}>{channel?.channel_name}</span>
 									{hasUnread && !isSelected && (
-										<span style={{ marginLeft: '8px', color: '#ff4444', fontWeight: 'bold', fontSize: '20px' }}>•</span>
+										<span style={{ marginLeft: '8px', color: '#ff4444', fontWeight: 'bold', fontSize: '20px', flexShrink: 0 }}>•</span>
 									)}
 								</div>
 							</Link>
@@ -240,7 +241,7 @@ const ChannelList = ({ canReorder = false, channels, feedId, feedName, isChat, i
 					return (
 					<Link key={channel?.chat_id} to={chatUrl}>
 						<div className={`channel-link ${isSelected ? 'selected' : ''}`}>
-							{channel?.title}
+							<span style={{ ...feedNameFontSize(channel?.title || '', 12), flex: 1, minWidth: 0, overflow: 'hidden', whiteSpace: 'nowrap' }}>{channel?.title}</span>
 							{unreadState.chatCounts[channel?.chat_id] > 0 && (
 								<span className="unread-count">
 									{unreadState.chatCounts[channel?.chat_id]}

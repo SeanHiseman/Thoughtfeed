@@ -209,7 +209,7 @@ const CreateSubjectModal = ({
                                 <div key={i} className="modal-topic-row">
                                     <input
                                         className="modal-input"
-                                        maxLength={50}
+                                        maxLength={30}
                                         onChange={e => {
                                             const updated = [...manualTopics];
                                             updated[i] = e.target.value;
