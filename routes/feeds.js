@@ -445,7 +445,7 @@ router.post('/create_feed', standardLimiter, authenticateCheck, checkProfileStor
             const attachmentFile = req.files?.['attachment']?.[0] || null;
             const { feedName, type, isGroup, feedOwner, viewerFeedId, description, topics: topicsJson, autoGenerateTopics } = req.body;
             console.log(`[create_feed] START "${feedName}" isGroup=${isGroup} autoTopics=${autoGenerateTopics} attachment=${attachmentFile?.originalname || 'none'}`);
-            const nameCheck = ValidateTextInput(feedName, 3, 60);
+            const nameCheck = ValidateTextInput(feedName, 3, 32);
             if (!nameCheck.valid) {
                 return res.status(400).json({ success: false, message: nameCheck.error });
             }

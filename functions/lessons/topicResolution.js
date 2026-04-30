@@ -357,7 +357,7 @@ Rules:
                 { role: 'system', content: `Given a lesson prompt (and optionally an attached document or image), determine the subject name and topics.
 
 Subject name rules:
-- MUST be 60 characters or fewer (hard limit — truncate if needed)
+- MUST be 32 characters or fewer (hard limit — truncate if needed)
 - When a document is attached: name the subject after the specific document described — NOT the broad academic field."
 - Without attachment: use a concise, descriptive name for the specific topic
 
@@ -366,14 +366,14 @@ Topics rules:
 - Without attachment: generate a full progression of topics for the subject (up to 8)
 - Topic names MUST be 1-3 words, max 28 characters
 
-Return JSON: {"subject":"specific name max 60 chars","topics":["Topic 1","Topic 2",...],"promptTopic":"the topic from the list that best fits the prompt"}` },
+Return JSON: {"subject":"specific name max 32 chars","topics":["Topic 1","Topic 2",...],"promptTopic":"the topic from the list that best fits the prompt"}` },
                 { role: 'user', content: classifyUserContent }
             ]
         });
         const classified = JSON.parse(classifyCompletion.choices[0].message.content.trim());
         _totalCostTicks += classifyCompletion.usage?.cost_in_usd_ticks || 0;
         logTokenCost('subject classifier', classifyCompletion.usage);
-        let feedName = (classified.subject || prompt).slice(0, 60);
+        let feedName = (classified.subject || prompt).slice(0,32);
         // Ensure no name collision with existing subjects (private URLs are name-based)
         const nameConflict = await Feeds.findOne({ where: { feed_name: feedName, is_group: true }, attributes: ['feed_id'] });
         if (nameConflict) {
@@ -383,7 +383,7 @@ Return JSON: {"subject":"specific name max 60 chars","topics":["Topic 1","Topic 
             const cleanWords = disambigSource.replace(/[^a-zA-Z0-9 ]/g, ' ').trim().split(/\s+/)
                 .filter(w => w.length >= 4 && !STOP_WORDS.has(w.toLowerCase()) && !feedName.toLowerCase().includes(w.toLowerCase()));
             disambig = cleanWords.slice(0, 3).join(' ');
-            feedName = `${feedName} (${disambig || 'My Notes'})`.slice(0, 60);
+            feedName = `${feedName} (${disambig || 'My Notes'})`.slice(0, 32);
         }
         const topicNames = Array.isArray(classified.topics) ? classified.topics.slice(0, 8) : [];
         const promptTopic = (classified.promptTopic || topicNames[0] || prompt).slice(0, 25);

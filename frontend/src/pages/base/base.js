@@ -727,23 +727,6 @@ const BaseLayout = () => {
                                     {impersonateError && <p className="tiny-text" style={{ color: 'var(--color-error)' }}>{impersonateError}</p>}
                                 </div>
                             )}
-                            {/*<div className="sidebar-search-container">
-                                <form className="sidebar-search-form" onSubmit={searchClick}>
-                                    <MagnifyingGlassIcon className="sidebar-search-icon" />
-                                    <input
-                                        className="sidebar-search-input"
-                                        type="text"
-                                        placeholder="Search..."
-                                        value={currentQuery}
-                                        onChange={e => {
-                                            if (e.target.value.length <= 1000) {
-                                                setCurrentQuery(e.target.value);
-                                                setHeaderErrorMessage("");
-                                            }
-                                        }}
-                                    />
-                                </form>
-                            </div>*/}
                             <DndContext sensors={sensors} collisionDetection={customCollisionDetection} onDragStart={dragStart} onDragEnd={dragEnd}>
                                 <nav className="personal-feeds">
                                     <ul>
