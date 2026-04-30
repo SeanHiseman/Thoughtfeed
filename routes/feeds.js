@@ -592,7 +592,7 @@ router.post('/create_feed', standardLimiter, authenticateCheck, checkProfileStor
                     console.log(`[create_feed] DONE "${feed.feed_name}" — ${topicChannels.length} topics, graph created`);
                     res.status(201).json({ success: true, feed, topicChannels, lessons_generating: true });
                     // Everything below runs after the response is sent
-                    if (graphResult && process.env.NODE_ENV === 'production') {
+                    if (graphResult) {
                         (async () => {
                             try {
                                 // Await Haiku now — it has been running in parallel the whole time

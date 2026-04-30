@@ -251,10 +251,9 @@ Rules:
 // ============================================================
 // Generate lessons for all ungenerated nodes in a graph (background)
 // Pass excludeNodeIds to skip nodes already being handled by the main lesson flow
-// Pass force=true to bypass the production-only guard (used by the manual generate_all endpoint)
+// Pass excludeNodeIds to skip nodes already being handled by the main lesson flow
 // ============================================================
-export async function generateGraphLessons(graphId, feedId, grokClient, excludeNodeIds = [], attachmentContent = '', force = false) {
-    if (!force && process.env.NODE_ENV !== 'production') return;
+export async function generateGraphLessons(graphId, feedId, grokClient, excludeNodeIds = [], attachmentContent = '') {
     setImmediate(async () => {
         try {
             const feed = await Feeds.findByPk(feedId, { attributes: ['type', 'feed_name'], raw: true });
@@ -1549,7 +1548,7 @@ router.post('/knowledge/:graphId/generate_all', authenticateCheck, async (req, r
         }
         const ungenerated = await KnowledgeNodes.count({ where: { graph_id: graphId, post_id: null, is_generating: false } });
         if (ungenerated === 0) return res.json({ success: true, queued: 0 });
-        generateGraphLessons(graphId, graph.feed_id, grok, [], '', true);
+        generateGraphLessons(graphId, graph.feed_id, grok, [], '');
         res.json({ success: true, queued: ungenerated });
     } catch (error) {
         console.error('/knowledge/:graphId/generate_all error:', error);

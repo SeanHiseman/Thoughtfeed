@@ -146,8 +146,6 @@ function computeLayout(nodes) {
 
 const GraphViewer = ({ graph, setGraph, progress, setProgress, feedName: feedNameProp, channelName: channelNameProp, highlightTopicId, onNavigate, canEdit, channels, deepFeedId }) => {
     const [selectedNode, setSelectedNode] = useState(null);
-    const [generating, setGenerating] = useState(false);
-    const [generateAllStatus, setGenerateAllStatus] = useState(null);
     const [lessonPreview, setLessonPreview] = useState(null);
     const [previewLoading, setPreviewLoading] = useState(false);
     const [camera, setCamera] = useState(null);
@@ -390,7 +388,11 @@ const GraphViewer = ({ graph, setGraph, progress, setProgress, feedName: feedNam
         setCamera({ x: cx - newW / 2, y: cy - newH / 2, w: newW, h: newH });
     };
 
-    const getStatus = useCallback((nodeId) => progress[nodeId]?.status || 'locked', [progress]);
+    const getStatus = useCallback((nodeId) => {
+        const node = (graph?.nodes || []).find(n => n.node_id === nodeId);
+        if (node?.is_generating) return 'generating';
+        return progress[nodeId]?.status || 'locked';
+    }, [progress, graph?.nodes]);
 
     const handleNodeClick = (node) => {
         if (wasDraggingRef.current) return;
@@ -407,49 +409,21 @@ const GraphViewer = ({ graph, setGraph, progress, setProgress, feedName: feedNam
         return id ? `/s/${fn}/${cn}/${id}` : null;
     };
 
-    const ungeneratedCount = (graph?.nodes || []).filter(n => !n.post_id && !n.is_generating).length;
+    const anyGenerating = useMemo(() => (graph?.nodes || []).some(n => n.is_generating), [graph?.nodes]);
 
-    const handleGenerateAll = useCallback(async () => {
-        if (generating) return;
-        setGenerating(true);
-        setGenerateAllStatus(null);
-        try {
-            const res = await api.post(`/knowledge/${graph.graph_id}/generate_all`);
-            setGenerateAllStatus(res.data.queued > 0 ? `Creating ${res.data.queued} lesson${res.data.queued !== 1 ? 's' : ''} in the background` : 'All lessons already created');
-        } catch (err) {
-            console.error('Failed to queue lesson generation:', err);
-            setGenerateAllStatus('Failed to start lesson creation');
-        } finally {
-            setGenerating(false);
-        }
-    }, [generating, graph]);
-
-    const handleStartLesson = useCallback(async (node) => {
-        if (generating) return;
-        setGenerating(true);
-        try {
-            const res = await api.post('/generate_lesson', {
-                prompt: node.title,
-                graphId: graph.graph_id,
-                graphNodeId: node.node_id
-            }, { timeout: 310000 });
-            if (res.data.success) {
-                setProgress(prev => ({ ...prev, [node.node_id]: { ...prev[node.node_id], status: 'in_progress' } }));
-                localStorage.removeItem("lessonsFeedMeta");
-                const url = lessonUrl(res.data.lesson_id, res.data.post_id, node);
-                if (url) { onNavigate?.(); navigate(url); }
-            }
-        } catch (err) {
-            if (err.response?.status === 409) {
-                alert('This lesson is currently being created. Please try again in a moment.');
-            } else {
-                console.error('Failed to create lesson:', err);
-                alert('Failed to create lesson. Please try again.');
-            }
-        } finally {
-            setGenerating(false);
-        }
-    }, [generating, graph, navigate, setProgress]);
+    // Poll for node updates while lessons are being created
+    useEffect(() => {
+        if (!anyGenerating || !graph?.graph_id) return;
+        const interval = setInterval(async () => {
+            try {
+                const res = await api.get(`/knowledge/${graph.graph_id}`);
+                if (res.data.success) {
+                    setGraph(prev => prev ? { ...prev, nodes: res.data.graph.nodes } : prev);
+                }
+            } catch {}
+        }, 5000);
+        return () => clearInterval(interval);
+    }, [anyGenerating, graph?.graph_id]);
 
     const handleViewLesson = useCallback((node) => {
         const url = lessonUrl(node.lesson_id, node.post_id, node);
@@ -770,13 +744,9 @@ const GraphViewer = ({ graph, setGraph, progress, setProgress, feedName: feedNam
                         </button>
                     </>
                 ) : (
-                    <button
-                        className="action-btn primary"
-                        onClick={() => handleStartLesson(selectedNode)}
-                        disabled={generating}
-                    >
-                        {generating ? 'Creating lesson...' : 'Create Lesson'}
-                    </button>
+                    <p className="node-pending-label">
+                        {selectedNode.is_generating ? 'Creating lesson...' : 'Lesson pending'}
+                    </p>
                 )}
             </div>
         </div>
@@ -798,19 +768,12 @@ const GraphViewer = ({ graph, setGraph, progress, setProgress, feedName: feedNam
                 <button onClick={() => zoomBy(1.3)} title="Zoom out">&#8722;</button>
             </div>
 
+            {anyGenerating && (
+                <div className="graph-generating-banner">Creating lessons...</div>
+            )}
+
             {canEdit && (
                 <div className="graph-edit-controls">
-                    {!editMode && ungeneratedCount > 0 && (
-                        <button
-                            className="edit-action-btn"
-                            onClick={handleGenerateAll}
-                            disabled={generating}
-                            title={`Create lessons for ${ungeneratedCount} ungenerated node${ungeneratedCount !== 1 ? 's' : ''}`}
-                        >
-                            {generating ? 'Queuing...' : `Create All (${ungeneratedCount})`}
-                        </button>
-                    )}
-                    {generateAllStatus && <span className="graph-generate-status">{generateAllStatus}</span>}
                     <button className={`edit-toggle-btn${editMode ? ' active' : ''}`} onClick={() => { setEditMode(!editMode); setSelectedNode(null); setAddingNode(false); setEditingGraph(false); }}>
                         {editMode ? 'Exit Edit Mode' : 'Edit'}
                     </button>
@@ -920,7 +883,10 @@ const GraphViewer = ({ graph, setGraph, progress, setProgress, feedName: feedNam
                                     {truncateText(node.topic_name, 28)}
                                 </text>
                             )}
-                            {(() => {
+                            {node.is_generating && (
+                                <text x={NODE_W / 2} y={NODE_H - 8} className="node-generating-label">Creating...</text>
+                            )}
+                            {!node.is_generating && (() => {
                                 const cp = progress[node.node_id]?.course_progress;
                                 if (!cp || cp.total_parts === 0) return null;
                                 const pct = cp.is_completed ? 1 : cp.completed_parts / cp.total_parts;
