@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { FaImage, FaMicrophone, FaPaperPlane, FaStop, FaTimes } from 'react-icons/fa';
+import { ChatMarkdown } from '../mathText';
 import '../../css/lessonChat.css';
 
 // Parse assistant message into text and svg blocks
@@ -210,7 +211,15 @@ const LessonChat = ({ messages, setMessages, lessonTitle, sectionContent, sectio
                                 parts.map((part, j) =>
                                     part.type === 'svg'
                                         ? <ChatSvgDiagram key={j} svgContent={part.content} />
-                                        : part.content && <div key={j} className="lesson-chat-msg-text">{part.content.trim()}</div>
+                                        : part.content && (
+                                            <div key={j} className="lesson-chat-msg-text">
+                                                {part.content.trim().split('\n').map((line, k) =>
+                                                    line.trim()
+                                                        ? <p key={k}><ChatMarkdown text={line} /></p>
+                                                        : null
+                                                )}
+                                            </div>
+                                        )
                                 )
                             ) : (
                                 <div className="lesson-chat-msg-text">{msg.content}</div>

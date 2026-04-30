@@ -570,9 +570,15 @@ main {
   line-height: 1.4;
   outline: none;
   resize: none;
-  overflow: hidden;
-  max-height: 120px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  height: 1.4em;
+  max-height: 1.4em;
   margin-left: var(--medium-margin);
+  scrollbar-width: none;
+}
+.learn-input::-webkit-scrollbar {
+  display: none;
 }
 .learn-input::placeholder {
   color: var(--light);

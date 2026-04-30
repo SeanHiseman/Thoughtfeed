@@ -57,4 +57,45 @@ const RichText = ({ text }) => {
     );
 };
 
-export { MathText, RichText };
+// Renders inline markdown (bold, italic, code, links) plus LaTeX
+const ChatMarkdown = ({ text }) => {
+    if (!text) return null;
+    const str = typeof text === 'string' ? text : String(text);
+    const tokenRegex = /(\*\*[\s\S]*?\*\*|\*[^*\n]+?\*|`[^`\n]+`|\[[^\]]+\]\(https?:\/\/[^)]+\)|\\\[[\s\S]*?\\\]|\\\([\s\S]*?\\\)|\$\$[\s\S]*?\$\$|\$[^$\n]+?\$)/g;
+    const parts = str.split(tokenRegex);
+    return (
+        <>
+            {parts.map((part, i) => {
+                if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
+                    return <strong key={i}>{part.slice(2, -2)}</strong>;
+                }
+                if (part.startsWith('*') && part.endsWith('*') && part.length > 2) {
+                    return <em key={i}>{part.slice(1, -1)}</em>;
+                }
+                if (part.startsWith('`') && part.endsWith('`') && part.length > 2) {
+                    return <code key={i} className="chat-inline-code">{part.slice(1, -1)}</code>;
+                }
+                const linkMatch = part.match(/^\[([^\]]+)\]\((https?:\/\/[^)]+)\)$/);
+                if (linkMatch) {
+                    return <a key={i} href={linkMatch[2]} target="_blank" rel="noopener noreferrer" className="lesson-wiki-link">{linkMatch[1]}</a>;
+                }
+                let latex = null, block = false;
+                if (part.startsWith('\\[') && part.endsWith('\\]')) { latex = part.slice(2, -2); block = true; }
+                else if (part.startsWith('\\(') && part.endsWith('\\)')) { latex = part.slice(2, -2); }
+                else if (part.startsWith('$$') && part.endsWith('$$')) { latex = part.slice(2, -2); block = true; }
+                else if (part.startsWith('$') && part.endsWith('$')) { latex = part.slice(1, -1); }
+                if (latex !== null) {
+                    try {
+                        const html = katex.renderToString(latex, { throwOnError: false, displayMode: block });
+                        return <span key={i} dangerouslySetInnerHTML={{ __html: html }} />;
+                    } catch {
+                        return <span key={i}>{part}</span>;
+                    }
+                }
+                return <span key={i}>{part}</span>;
+            })}
+        </>
+    );
+};
+
+export { ChatMarkdown, MathText, RichText };

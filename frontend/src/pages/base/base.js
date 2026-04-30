@@ -123,13 +123,6 @@ const BaseLayout = () => {
         return () => window.removeEventListener('xpEarned', handler);
     }, []);
 
-	// Auto-resize learn textarea
-	useEffect(() => {
-		if (learnRef.current) {
-			learnRef.current.style.height = 'auto';
-			learnRef.current.style.height = learnRef.current.scrollHeight + 'px';
-		}
-	}, [learnPrompt]);
 
 	const handleLearnSubmit = async (e) => {
 		e.preventDefault();
@@ -947,6 +940,7 @@ const BaseLayout = () => {
                                                     }
                                                 }}
                                                 rows={1}
+                                                maxLength={500}
                                                 disabled={learnLoading || !isAuthenticated}
                                             />
                                             {isAuthenticated && (
