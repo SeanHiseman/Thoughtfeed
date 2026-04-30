@@ -18,22 +18,18 @@
     background: var(--light);
 }
 .lesson-chat-toggle.active {
-    background: var(--dark);
-    border: 1px solid var(--medium);
+    background: var(--medium);
     color: var(--lightest);
 }
-
 .lesson-chat {
     display: flex;
     flex-direction: column;
-    border: 1px solid var(--medium);
     border-radius: 12px;
     background: var(--darkest);
     overflow: hidden;
     max-height: 500px;
     margin-top: var(--large-margin);
 }
-
 .lesson-chat-messages {
     flex: 1;
     overflow-y: auto;
@@ -43,7 +39,6 @@
     gap: 12px;
     min-height: 200px;
 }
-
 .lesson-chat-empty {
     display: flex;
     align-items: center;
@@ -58,7 +53,6 @@
     max-width: 300px;
     line-height: 1.5;
 }
-
 .lesson-chat-msg {
     max-width: 85%;
     padding: 10px 14px;
@@ -81,7 +75,6 @@
     color: var(--lightest);
     border-bottom-left-radius: 4px;
 }
-
 .lesson-chat-msg-image {
     max-width: 200px;
     max-height: 150px;
@@ -89,7 +82,6 @@
     margin-bottom: 8px;
     display: block;
 }
-
 .lesson-chat-msg-text:empty { display: none; }
 
 /* Typing indicator */
@@ -116,11 +108,9 @@
 
 /* Input area */
 .lesson-chat-input-area {
-    border-top: 1px solid var(--medium);
     padding: var(--medium-margin);
     background: var(--dark);
 }
-
 .lesson-chat-image-preview {
     position: relative;
     display: inline-block;
@@ -130,7 +120,6 @@
     max-width: 80px;
     max-height: 60px;
     border-radius: 6px;
-    border: 1px solid var(--medium);
 }
 .lesson-chat-remove-image {
     position: absolute;
@@ -148,29 +137,24 @@
     justify-content: center;
     font-size: 10px;
 }
-
 .lesson-chat-input-row {
     display: flex;
-    align-items: flex-end;
+    align-items: center;
     gap: 8px;
 }
-
 .lesson-chat-icon-btn {
     background: none;
     border: none;
-    color: var(--light);
+    color: var(--lightest);
     cursor: pointer;
     padding: 8px;
     font-size: 16px;
-    transition: color var(--transition-regular);
     flex-shrink: 0;
 }
 .lesson-chat-icon-btn:hover { color: var(--lightest); }
-
 .lesson-chat-input {
     flex: 1;
     background: var(--darkest);
-    border: 1px solid var(--medium);
     border-radius: 8px;
     color: var(--lightest);
     padding: 10px 12px;
@@ -185,10 +169,9 @@
 .lesson-chat-input:focus {
     outline: none;
 }
-
 .lesson-chat-send-btn {
     border: none;
-    color: #fff;
+    color: var(--lightest);
     width: 36px;
     height: 36px;
     border-radius: 8px;
@@ -236,7 +219,6 @@
 /* Chat diagrams */
 .chat-diagram-wrapper {
     background: var(--darkest);
-    border: 1px solid var(--medium);
     border-radius: 8px;
     padding: 12px;
     margin: 6px 0;
