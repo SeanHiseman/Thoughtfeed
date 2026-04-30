@@ -1706,7 +1706,7 @@ router.get('/knowledge/next_lessons/:postId', async (req, res) => {
             : [];
         const topicNameMap = {};
         for (const tc of topicChannels) topicNameMap[tc.channel_id] = tc.channel_name;
-        const next_lessons = successors.sort((a, b) => a.depth - b.depth).map(n => {
+        const next_lessons = successors.sort((a, b) => a.depth - b.depth).slice(0, 3).map(n => {
             const channelName = n.topic_id ? topicNameMap[n.topic_id] : null;
             const channelUrl = feedInfo && channelName ? `/${feedInfo.urlLetter}/${feedInfo.feed_name}/${channelName}` : null;
             return {

@@ -22,7 +22,7 @@ export async function getPrevLessons(postId) {
 		: [];
 	const topicNameMap = {};
 	for (const tc of topicChannels) topicNameMap[tc.channel_id] = tc.channel_name;
-	return predecessors.sort((a, b) => a.depth - b.depth).map(n => {
+	return predecessors.sort((a, b) => a.depth - b.depth).slice(0, 3).map(n => {
 		const channelName = n.topic_id ? topicNameMap[n.topic_id] : null;
 		const channelUrl = feed_name && channelName ? `/${urlLetter}/${feed_name}/${channelName}` : null;
 		return {
@@ -56,7 +56,7 @@ export async function getNextLessons(postId) {
 				: [];
 			const topicNameMap = {};
 			for (const tc of topicChannels) topicNameMap[tc.channel_id] = tc.channel_name;
-			return successors.sort((a, b) => a.depth - b.depth).map(n => {
+			return successors.sort((a, b) => a.depth - b.depth).slice(0, 3).map(n => {
 				const channelName = n.topic_id ? topicNameMap[n.topic_id] : null;
 				const channelUrl = feed_name && channelName ? `/${urlLetter}/${feed_name}/${channelName}` : null;
 				return {
@@ -75,7 +75,7 @@ export async function getNextLessons(postId) {
 		where: { channel_id: currentPost.channel_id, post_id: { [Op.ne]: postId }, lesson_content: { [Op.ne]: null } },
 		attributes: ['post_id', 'lesson_content'],
 		include: [{ model: FeedChannels, as: 'parentChannel', attributes: ['channel_name', 'feed_id'] }],
-		limit: 5
+		limit: 3
 	});
 	const feedIds = [...new Set(siblings.map(s => s.parentChannel?.feed_id).filter(Boolean))];
 	const feedMap = {};
