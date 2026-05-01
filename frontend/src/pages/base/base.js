@@ -18,7 +18,6 @@ import XPToast from "../../components/xpToast";
 import { Tooltip } from "react-tooltip";
 import { UnreadContext } from "../../components/messages/unreadContext";
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
-import feedNameFontSize from "../../functions/feedNameFontSize";
 import { ValidateTextInput } from "../../functions/validateTextInput";
 import "../../css/baseLayout.css";
 import "../../css/basicStyles.css";
@@ -685,7 +684,7 @@ const BaseLayout = () => {
                                     <FeedPhoto className="small-feed-photo" photo={feed?.feed_photo} />
                                 </Link>
                                 <Link className="feed-link" to={`/u/${feed?.feed_name}`}>
-                                    <p className="feed-list-text" style={feedNameFontSize(feed?.feed_name)}>{feed?.feed_name}</p>
+                                    <p className="feed-list-text">{feed?.feed_name}</p>
                                 </Link>
                             </div>
                             <div className="text-left w-90">

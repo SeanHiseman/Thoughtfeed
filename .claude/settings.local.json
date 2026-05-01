@@ -35,7 +35,13 @@
       "Bash(node_modules/.bin/jest --config jest.config.cjs --testPathPattern=\"authentication\")",
       "Bash(node_modules/.bin/jest --config jest.config.cjs --clearCache)",
       "Bash(node_modules/.bin/jest --config jest.config.cjs --testPathPatterns=\"authentication\" --verbose)",
-      "Bash(node_modules/.bin/jest *)"
+      "Bash(node_modules/.bin/jest *)",
+      "Bash(where tokenless *)",
+      "Bash(tokenless --help)",
+      "Bash(tokenless read *)",
+      "Bash(tokenless expand *)",
+      "Bash(tokenless query *)",
+      "Bash(tokenless config *)"
     ]
   }
 }

@@ -308,6 +308,7 @@
 }
 .left-aside-feed-info .feed-list-text {
   overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 /* Feed name in right-aside sidebar (feedHome, feedSettings) */

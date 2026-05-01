@@ -11,3 +11,4 @@
 /algorithm_logs
 /custom_algorithms/twitter_validation.csv
 /tests/failed-tests.log
+.tokenless/
