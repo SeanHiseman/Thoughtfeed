@@ -253,9 +253,12 @@
   align-items: center;
   display: flex;
   flex: 1;
+  text-align: left;
 }
 .feed-list-link-container > a {
+  display: flex;
   flex: 1;
+  min-width: 0;
 }
 .feed-list-link-container {
   align-items: center;
