@@ -158,7 +158,7 @@ const FeedItem = ({ dragged, feed, isChat, parentDeepFeedId, unreadCount }) => {
                         } : {})}
                     >
                         <FeedPhoto className="small-feed-photo" photo={feed?.feed_photo} draggable={false} />
-                        <p className={`small-text ${feed?.feed_name ? '' : 'faded-text'} med-mar-left`} style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        <p className={`small-text ${feed?.feed_name ? '' : 'faded-text'}`} style={{ flex: 1, marginLeft: 'var(--medium-margin)', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                             {feed?.feed_name || '(Feed not found)'}
                         </p>
                         {isChat && unreadCount > 0 && <div className="unread-count">{unreadCount}</div>}
