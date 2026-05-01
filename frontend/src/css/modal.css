@@ -151,17 +151,17 @@ textarea.modal-input {
 
 /* ── Toggle ── */
 .modal-toggle {
-    background: rgba(255, 255, 255, 0.04);
-    border-radius: 10px;
+    background: var(--dark);
+    border-radius: 8px;
     display: flex;
     gap: 4px;
     padding: 4px;
-    width: 100%;
+    width: 80%;
 }
 .modal-toggle button {
     background: none;
     border: none;
-    border-radius: 7px;
+    border-radius: 4px;
     color: var(--light);
     cursor: pointer;
     flex: 1;
@@ -172,7 +172,7 @@ textarea.modal-input {
     text-align: center;
 }
 .modal-toggle button.active {
-    background: rgba(255, 255, 255, 0.1);
+    background: var(--medium);
     color: var(--lightest);
     font-weight: 600;
 }

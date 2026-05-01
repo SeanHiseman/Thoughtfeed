@@ -511,7 +511,7 @@ main {
 }
 .learn-attach-btn:hover {
   color: var(--lightest);
-  background: rgba(255,255,255,0.05);
+  background: var(--medium);
 }
 .learn-attach-btn.has-file {
   color: var(--accent, #5cb832);
@@ -555,11 +555,10 @@ main {
   color: var(--light);
   cursor: pointer;
   font-size: 10px;
-  transition: color 0.15s, background 0.15s;
 }
 .learn-file-remove:hover {
   color: var(--lightest);
-  background: rgba(255,255,255,0.1);
+  background: var(--medium);
 }
 .learn-input-wrapper:focus-within {
   border-color: var(--light);

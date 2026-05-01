@@ -255,8 +255,8 @@
   .mb-6 {
     margin-bottom: calc(var(--spacing) * 6);
   }
-  .no-mar {
-    margin: 0;
+  .no-mar, .m-0 {
+    margin: 0 !important;
   }
   .line-clamp-4 {
     overflow: hidden;
