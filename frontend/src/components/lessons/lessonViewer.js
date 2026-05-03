@@ -10,7 +10,7 @@ import { SourcesPanel, SourcesToggle } from './lessonSources';
 import api from '../../api';
 import '../../css/lessonViewer.css';
 
-const LessonContent = ({ lessonContent, openNextIds = new Set(), openPrevIds = new Set(), postId, channelId, feedId, hideNextLessons = false, hidePrevLessons = false, initialChatMessages, nextLessons: nextLessonsProp, onNextLesson, onNextLessonsUpdate, onPrevLesson, onPrevLessonsUpdate, prevLessons: prevLessonsProp }) => {
+const LessonContent = ({ lessonContent, openNextIds = new Set(), openPrevIds = new Set(), postId, channelId, feedId, hideNextLessons = false, hidePrevLessons = false, initialChatMessages, maxSections, nextLessons: nextLessonsProp, onNextLesson, onNextLessonsUpdate, onPrevLesson, onPrevLessonsUpdate, prevLessons: prevLessonsProp }) => {
     const { user, viewer } = useContext(AuthContext) || {};
     const navigate = useNavigate();
     const [answers, setAnswers] = useState({});
@@ -253,6 +253,7 @@ const LessonContent = ({ lessonContent, openNextIds = new Set(), openPrevIds = n
                 user={user}
                 viewer={viewer}
                 displaySectionsRef={displaySectionsRef}
+                maxSections={maxSections}
             />
             {!hideNextLessons && isKnowledgeGraph && nextLessons.length > 0 && (
                 <div className="lesson-next-options">

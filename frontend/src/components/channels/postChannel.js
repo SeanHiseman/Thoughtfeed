@@ -243,7 +243,7 @@ const PostChannel = ({ channelId, channelName, feed, isDraft, isEditMode, isGrou
 										showAsParent
 									/>
 								)}
-								<ContentWidget feed={feed} isDraft={isDraft} onPostRemoved={handlePostRemoved} parent={post?.parentPost || null} post={post} />
+								<ContentWidget collapsed={post?.is_lesson} feed={feed} isDraft={isDraft} onPostRemoved={handlePostRemoved} parent={post?.parentPost || null} post={post} />
 							</div>
 						);
 					})}

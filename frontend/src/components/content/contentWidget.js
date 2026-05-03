@@ -583,7 +583,7 @@ const ContentWidget = ({ canRemove = false, collapsed = false, display = false, 
 						{showFullLesson ? <FaChevronUp /> : <FaChevronDown />}
 					</button>
 					<div className={`lesson-clip ${showFullLesson ? 'lesson-clip-expanded' : ''}`}>
-						<LessonContent lessonContent={effectiveLessonContent} openNextIds={openNextIds} openPrevIds={openPrevIds} postId={post.post_id} channelId={post.channel_id} feedId={post.poster_id} hideNextLessons={collapsed} hidePrevLessons={collapsed} initialChatMessages={post.chat_messages} nextLessons={post.next_lessons} onNextLesson={onNextLesson} onNextLessonsUpdate={collapsed ? setCollapsedNextLessons : undefined} onPrevLesson={onPrevLesson} onPrevLessonsUpdate={collapsed ? setCollapsedPrevLessons : undefined} prevLessons={prevLessons ?? post?.prev_lessons} />
+						<LessonContent lessonContent={effectiveLessonContent} openNextIds={openNextIds} openPrevIds={openPrevIds} postId={post.post_id} channelId={post.channel_id} feedId={post.poster_id} hideNextLessons={collapsed} hidePrevLessons={collapsed} initialChatMessages={post.chat_messages} maxSections={showFullLesson ? undefined : 1} nextLessons={post.next_lessons} onNextLesson={onNextLesson} onNextLessonsUpdate={collapsed ? setCollapsedNextLessons : undefined} onPrevLesson={onPrevLesson} onPrevLessonsUpdate={collapsed ? setCollapsedPrevLessons : undefined} prevLessons={prevLessons ?? post?.prev_lessons} />
 						{!showFullLesson && <div className="lesson-clip-fade" />}
 					</div>
 				</div>

@@ -12,7 +12,7 @@ import api from '../../api';
 //     <iframe sandbox="allow-scripts" srcDoc={html} style={{ border: 'none', width: '100%', height: '600px' }} title={title} />
 // );
 
-const SectionRenderer = ({ sections, lessonTitle, postId, answers, setAnswers, writtenAnswers, setWrittenAnswers, assessments, setAssessments, assessing, setAssessing, score, setScore, user, viewer, displaySectionsRef }) => {
+const SectionRenderer = ({ sections, lessonTitle, postId, answers, setAnswers, writtenAnswers, setWrittenAnswers, assessments, setAssessments, assessing, setAssessing, score, setScore, user, viewer, displaySectionsRef, maxSections }) => {
 
     // Track attempt number — increments when answers are fully cleared (redo)
     const [attemptKey, setAttemptKey] = useState(0);
@@ -75,9 +75,9 @@ const SectionRenderer = ({ sections, lessonTitle, postId, answers, setAnswers, w
         });
         shuffledRef.current = processed;
         if (displaySectionsRef) displaySectionsRef.current = processed;
-        return processed;
+        return maxSections ? processed.slice(0, maxSections) : processed;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [sections, attemptKey]);
+    }, [sections, attemptKey, maxSections]);
 
     const handleAnswer = useCallback(async (sectionIdx,optionIdx) => {
         setAnswers(prev=>{
