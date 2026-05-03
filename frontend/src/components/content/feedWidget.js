@@ -16,7 +16,6 @@ const FeedWidget = ({ feed, updateFeeds }) => {
 					<p className="feed-list-text feed-widget-name" style={feedNameFontSize(feed?.feed_name || '', 18, 70)}>{feed?.feed_name || "(Unknown Feed)"}</p>
 				</Link>
 			</div>
-			<p className="description">{feed?.description}</p>
 			{viewer && feed?.feed_id !== viewer?.feed_id ? (
 				<FollowerChangeButton feed={feed} showFollowers={true} showIcon={false} showName={false} showVertical={false} updateFeeds={updateFeeds} viewerId={viewer?.feed_id} />
 			) : (
