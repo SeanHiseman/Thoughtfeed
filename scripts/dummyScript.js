@@ -36,7 +36,7 @@ if (isNaN(USER_COUNT) || USER_COUNT < 1) {
 }
 
 const FEEDS_TO_FOLLOW = 20;
-const POSTS_TO_UPVOTE = 100;
+const POSTS_TO_UPVOTE = 30;
 
 const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
 
@@ -206,6 +206,24 @@ function pickRandom(arr, n) {
     return results;
 }
 
+function pickWeighted(arr, n, weightFn) {
+    const copy = [...arr];
+    const results = [];
+    for (let i = 0; i < Math.min(n, copy.length); i++) {
+        const weights = copy.map(weightFn);
+        const totalWeight = weights.reduce((sum, w) => sum + w, 0);
+        let random = Math.random() * totalWeight;
+        let idx = 0;
+        for (; idx < weights.length; idx++) {
+            random -= weights[idx];
+            if (random <= 0) break;
+        }
+        results.push(copy[idx]);
+        copy.splice(idx, 1);
+    }
+    return results;
+}
+
 async function createUser(_index, transaction) {
     const user_id = v4();
     const feed_id = v4();
@@ -261,7 +279,7 @@ async function createUser(_index, transaction) {
 }
 
 async function followFeeds(feed_id, subjectFeeds, transaction) {
-    const toFollow = pickRandom(subjectFeeds, FEEDS_TO_FOLLOW);
+    const toFollow = pickWeighted(subjectFeeds, FEEDS_TO_FOLLOW, feed => feed.follower_count + 1);
 
     for (const subject of toFollow) {
         if (subject.feed_id === feed_id) continue;
