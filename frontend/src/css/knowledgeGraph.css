@@ -217,13 +217,14 @@
 .graph-node rect {
     rx: 10;
     ry: 10;
-    stroke-width: 2;
+    stroke: none;
+    stroke-width: 0;
 }
 .graph-node.hover-dimmed {
     opacity: 0.4;
 }
 .graph-node.hover-connected {
-    filter: brightness(1.25) drop-shadow(0 0 5px rgba(255,255,255,0.25));
+    filter: brightness(1.25);
 }
 .graph-node text {
     font-size: 18px;
@@ -248,8 +249,6 @@
 /* Generating state */
 .graph-node.status-generating rect {
     fill: rgba(59, 130, 246, 0.08);
-    stroke: rgba(59, 130, 246, 0.4);
-    stroke-dasharray: 6 3;
 }
 .node-generating-label {
     fill: rgba(59, 130, 246, 0.7);
@@ -278,7 +277,6 @@
 /* Node status colors */
 .graph-node.status-locked rect {
     fill: rgba(115, 116, 132, 0.25);
-    stroke: var(--light);
 }
 .graph-node.status-locked text {
     fill: var(--lightest);
@@ -286,19 +284,15 @@
 }
 .graph-node.status-available rect {
     fill: rgba(59, 130, 246, 0.25);
-    stroke: rgba(59, 130, 246, 0.8);
 }
 .graph-node.status-in_progress rect {
     fill: rgba(251, 191, 36, 0.25);
-    stroke: rgba(251, 191, 36, 0.8);
 }
 .graph-node.status-completed rect {
     fill: rgba(16, 185, 129, 0.25);
-    stroke: rgba(16, 185, 129, 0.8);
 }
 .graph-node.selected rect {
-    stroke-width: 3;
-    filter: drop-shadow(0 0 8px rgba(59, 130, 246, 0.4));
+    filter: brightness(1.2);
 }
 .graph-node.topic-dimmed {
     opacity: 0.3;
@@ -314,11 +308,9 @@
     width: 320px;
     max-height: 400px;
     overflow-y: auto;
-    background: var(--darkest);
-    border: 1px solid var(--light);
+    background: var(--dark);
     border-radius: 12px;
     padding: var(--large-margin);
-    box-shadow: var(--shadow-xl);
     z-index: 100;
     display: flex;
     flex-direction: column;

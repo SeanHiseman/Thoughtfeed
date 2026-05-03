@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+﻿import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api from '../../api';
 import { RichText } from '../../components/mathText';
@@ -6,9 +6,7 @@ import { RichText } from '../../components/mathText';
 const NODE_W = 220;
 const NODE_H = 80;
 const COL_GAP = 270;   // center-to-center horizontal
-const ROW_GAP = 90;    // vertical between sub-rows within a depth
 const DEPTH_GAP = 130; // vertical between depth levels
-const MAX_COLS = 3;    // max nodes per visual row within one depth level
 const PADDING = 60;
 const SUBJECT_COLORS = ['#3b82f6', '#f59e0b', '#10b981', '#ef4444', '#8b5cf6', '#ec4899', '#06b6d4', '#84cc16'];
 
@@ -51,10 +49,44 @@ function wrapWords(text, maxChars) {
     return lines.length ? lines : [''];
 }
 
-// Layout for combined deep feed graphs: subjects are stacked vertically in order
-// (preserving the logical progression order from the backend), each subject's nodes
-// arranged using the same depth-based horizontal layout as computeLayout.
+// Reorder nodes within each layer using the barycenter heuristic to minimise edge crossings.
+// Runs alternating top-down and bottom-up sweeps; nodes with no neighbours in the adjacent
+// layer keep their relative order (stable sort fallback).
+function reorderLayers(layers, depthKeys, prereqMap, successorMap) {
+    const orderMap = (layer) => {
+        const m = {};
+        layer.forEach((n, i) => { m[n.node_id] = i; });
+        return m;
+    };
+    const bary = (nodeId, adjMap, neighborIds) => {
+        const hits = neighborIds.filter(id => adjMap[id] !== undefined);
+        if (!hits.length) return null;
+        return hits.reduce((s, id) => s + adjMap[id], 0) / hits.length;
+    };
+    const stableSort = (arr, scoreFn) => {
+        const scored = arr.map((n, i) => ({ n, s: scoreFn(n), i }));
+        scored.sort((a, b) => {
+            if (a.s === null && b.s === null) return a.i - b.i;
+            if (a.s === null) return 1;
+            if (b.s === null) return -1;
+            return a.s !== b.s ? a.s - b.s : a.i - b.i;
+        });
+        return scored.map(x => x.n);
+    };
+    for (let pass = 0; pass < 4; pass++) {
+        for (let i = 1; i < depthKeys.length; i++) {
+            const prev = orderMap(layers[depthKeys[i - 1]]);
+            layers[depthKeys[i]] = stableSort(layers[depthKeys[i]], n => bary(n.node_id, prev, prereqMap[n.node_id] || []));
+        }
+        for (let i = depthKeys.length - 2; i >= 0; i--) {
+            const next = orderMap(layers[depthKeys[i + 1]]);
+            layers[depthKeys[i]] = stableSort(layers[depthKeys[i]], n => bary(n.node_id, next, successorMap[n.node_id] || []));
+        }
+    }
+}
+
 const SUBJECT_BETWEEN_GAP = 160;
+
 function computeLayoutCombined(nodes) {
     if (!nodes?.length) return {};
     const subjectOrder = [];
@@ -69,7 +101,6 @@ function computeLayoutCombined(nodes) {
     for (const subjKey of subjectOrder) {
         const subjNodes = bySubject[subjKey];
         const subjNodeIds = new Set(subjNodes.map(n => n.node_id));
-        // Compute intra-subject topological depths (cross-subject prereqs excluded from depth calc)
         const depths = {};
         const getDepth = (id, seen = new Set()) => {
             if (id in depths) return depths[id];
@@ -84,61 +115,65 @@ function computeLayoutCombined(nodes) {
             return depths[id];
         };
         for (const n of subjNodes) getDepth(n.node_id);
-        // Group by depth
         const byDepth = {};
         for (const n of subjNodes) {
             const d = depths[n.node_id] ?? 0;
             (byDepth[d] = byDepth[d] || []).push(n);
         }
-        // Lay out each depth band with nodes side-by-side (same as computeLayout)
-        let clusterH = 0;
-        const local = {};
-        let currentY = 0;
-        for (const d of Object.keys(byDepth).map(Number).sort((a, b) => a - b)) {
-            const group = byDepth[d];
-            const numSubRows = Math.ceil(group.length / MAX_COLS);
-            for (let row = 0; row < numSubRows; row++) {
-                const sub = group.slice(row * MAX_COLS, (row + 1) * MAX_COLS);
-                const totalW = (sub.length - 1) * COL_GAP;
-                sub.forEach((n, i) => { local[n.node_id] = { x: i * COL_GAP - totalW / 2, y: currentY }; });
-                if (row < numSubRows - 1) currentY += ROW_GAP;
+        const depthKeys = Object.keys(byDepth).map(Number).sort((a, b) => a - b);
+        const prereqMap = {};
+        const successorMap = {};
+        for (const n of subjNodes) {
+            prereqMap[n.node_id] = (n.prerequisites || []).filter(p => subjNodeIds.has(p));
+            for (const pid of prereqMap[n.node_id]) {
+                (successorMap[pid] = successorMap[pid] || []).push(n.node_id);
             }
+        }
+        const layers = {};
+        for (const d of depthKeys) layers[d] = [...byDepth[d]];
+        reorderLayers(layers, depthKeys, prereqMap, successorMap);
+        let currentY = 0;
+        for (const d of depthKeys) {
+            const layer = layers[d];
+            const totalW = (layer.length - 1) * COL_GAP;
+            layer.forEach((n, i) => {
+                positions[n.node_id] = { x: i * COL_GAP - totalW / 2, y: yOffset + currentY };
+            });
             currentY += DEPTH_GAP;
         }
-        clusterH = currentY;
-        // Place nodes centered horizontally, stacked below previous subjects
-        for (const [nodeId, lp] of Object.entries(local)) {
-            positions[nodeId] = { x: lp.x, y: yOffset + lp.y };
-        }
-        yOffset += clusterH + SUBJECT_BETWEEN_GAP;
+        yOffset += currentY + SUBJECT_BETWEEN_GAP;
     }
     return positions;
 }
 
-// Layout: group by depth, wrap each group to MAX_COLS columns
 function computeLayout(nodes) {
     if (!nodes?.length) return {};
     const depths = computeDepths(nodes);
-
     const byDepth = {};
     for (const n of nodes) {
         const d = depths[n.node_id] ?? 0;
         (byDepth[d] = byDepth[d] || []).push(n);
     }
-
+    const depthKeys = Object.keys(byDepth).map(Number).sort((a, b) => a - b);
+    const prereqMap = {};
+    const successorMap = {};
+    for (const n of nodes) {
+        prereqMap[n.node_id] = n.prerequisites || [];
+        for (const pid of (n.prerequisites || [])) {
+            (successorMap[pid] = successorMap[pid] || []).push(n.node_id);
+        }
+    }
+    const layers = {};
+    for (const d of depthKeys) layers[d] = [...byDepth[d]];
+    reorderLayers(layers, depthKeys, prereqMap, successorMap);
     const positions = {};
     let currentY = 0;
-    for (const d of Object.keys(byDepth).map(Number).sort((a, b) => a - b)) {
-        const group = byDepth[d];
-        const numSubRows = Math.ceil(group.length / MAX_COLS);
-        for (let row = 0; row < numSubRows; row++) {
-            const sub = group.slice(row * MAX_COLS, (row + 1) * MAX_COLS);
-            const totalW = (sub.length - 1) * COL_GAP;
-            sub.forEach((n, i) => {
-                positions[n.node_id] = { x: i * COL_GAP - totalW / 2, y: currentY };
-            });
-            if (row < numSubRows - 1) currentY += ROW_GAP;
-        }
+    for (const d of depthKeys) {
+        const layer = layers[d];
+        const totalW = (layer.length - 1) * COL_GAP;
+        layer.forEach((n, i) => {
+            positions[n.node_id] = { x: i * COL_GAP - totalW / 2, y: currentY };
+        });
         currentY += DEPTH_GAP;
     }
     return positions;
@@ -711,7 +746,7 @@ const GraphViewer = ({ graph, setGraph, progress, setProgress, feedName: feedNam
             <button className="close-btn" onClick={() => setSelectedNode(null)}>&times;</button>
             <h3>{selectedNode.title}</h3>
             {selectedNode.topic_name && <p className="node-detail-topic">{selectedNode.topic_name}</p>}
-            <p>{selectedNode.description}</p>
+            <p><RichText text={selectedNode.description} /></p>
             {selectedNode.post_id && (
                 previewLoading
                     ? <p style={{ fontSize: '11px', color: 'var(--light)' }}>Loading preview...</p>
