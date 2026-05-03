@@ -106,9 +106,7 @@
 .onboarding-tutorial-step {
     align-items: flex-start;
     background: var(--dark);
-    border: 1px solid rgba(255, 255, 255, 0.08);
     border-radius: var(--medium-margin);
-    box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2);
     display: flex;
     gap: var(--large-margin);
     padding: var(--large-margin);
@@ -144,7 +142,6 @@
 /* Actions */
 .onboarding-actions {
     align-items: center;
-    border-top: 1px solid var(--medium);
     display: flex;
     flex-shrink: 0;
     gap: var(--medium-margin);

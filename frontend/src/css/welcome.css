@@ -689,7 +689,6 @@
 }
 .welcome-demo-card {
     background: var(--dark);
-    border: 1px solid rgba(255, 255, 255, 0.08);
     border-radius: clamp(12px, 3vw, 20px);
     padding: clamp(24px, 4vw, 36px);
     max-width: 520px;
@@ -713,7 +712,7 @@
     align-items: center;
     justify-content: space-between;
     padding: 12px 16px;
-    background: rgba(255, 255, 255, 0.03);
+    background: var(--medium);
     border: 1px solid var(--medium);
     border-radius: 10px;
     color: var(--lightest);

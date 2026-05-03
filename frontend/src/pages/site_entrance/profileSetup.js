@@ -136,7 +136,7 @@ const ProfileSetup = () => {
             <p className="welcome-brand">Welcome to Thoughtfeed</p>
             <div className="auth-card auth-card--wide">
                 <p className="auth-card-title">Set up your profile</p>
-                <p className="auth-card-subtitle">Add a photo and bio so others know who you are</p>
+                <p className="auth-card-subtitle">Add a photo and bio so others know who you are (optional)</p>
 
                 <form onSubmit={handleSubmit}>
                     <div style={{ marginBottom: 16 }}>
