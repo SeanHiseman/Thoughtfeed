@@ -144,7 +144,6 @@ const ExplorePage = () => {
 		{ key: "all", label: "All" },
 		{ key: "lessons", label: "Lessons" },
 		{ key: "subjects", label: "Subjects" },
-		{ key: "users", label: "Users" },
 	];
 
 	document.title = "Explore";
@@ -188,18 +187,6 @@ const ExplorePage = () => {
 										{subjectFeeds.map(feed => feed?.is_combined_feed ? (
 											<CombinedFeedWidget key={feed.feed_id} feed={feed} onFollowChange={updateFeeds} />
 										) : (
-											<FeedWidget key={feed?.feed_id} feed={feed} isAuthenticated={isAuthenticated} updateFeeds={updateFeeds} viewerId={viewer?.feed_id} />
-										))}
-									</div>
-								);
-						})()}
-						{filterView === "users" && (() => {
-							const userFeeds = feeds.filter(f => !f.is_group);
-							return userFeeds.length === 0 && !isLoading
-								? <span className="large-text faded-text">No matches for this filter</span>
-								: (
-									<div className="grid grid-cols-3 gap-3 w-full large-mar-bottom">
-										{userFeeds.map(feed => (
 											<FeedWidget key={feed?.feed_id} feed={feed} isAuthenticated={isAuthenticated} updateFeeds={updateFeeds} viewerId={viewer?.feed_id} />
 										))}
 									</div>

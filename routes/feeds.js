@@ -849,11 +849,6 @@ router.post('/deep_feed_posts', standardLimiter, async (req, res) => {
                     }]
                 }
             ]
-        },{
-            as: 'votes',
-            attributes: ['downvotes', 'upvotes'],
-            model: PostVotes,
-            required: false
         }];
         const isUserFeed = deepFeedId === 'following' || deepFeedId === 'lessons';
         let queryFeedIds = [];
@@ -1509,27 +1504,31 @@ router.get('/get_saved_posts', standardLimiter, authenticateCheck, async (req, r
                 as: 'post',
                 include: [
                     { model: Feeds, as: 'poster' },
-                    { model: FeedChannels, as: 'parentChannel', include: [{ model: Feeds }] },
-                    { model: PostVotes, as: 'votes', required: false }
+                    { model: FeedChannels, as: 'parentChannel', include: [{ model: Feeds }] }
                 ]
             }],
             raw: false
         });
         //Format native posts
-        const nativePosts = nativeSavedPosts.map(r => {
+        const rawNativePosts = nativeSavedPosts.map(r => {
             const saved = r.toJSON ? r.toJSON() : r;
             const post = saved.post;
             if (!post) return null;
-            //Add vote information
-            const votes = post.votes?.[0];
             return {
                 ...post,
                 is_saved: true,
-                saved_at: saved.created_at,
-                has_upvoted: votes?.upvotes > 0 || false,
-                has_downvoted: votes?.downvotes > 0 || false
+                saved_at: saved.created_at
             };
         }).filter(Boolean);
+        const enrichedNativePosts = await enrichPosts(rawNativePosts, viewerId, [
+            { model: Feeds, as: 'poster' },
+            { model: FeedChannels, as: 'parentChannel', include: [{ model: Feeds }] }
+        ]);
+        const nativePosts = enrichedNativePosts.map(p => ({
+            ...p,
+            is_saved: p.is_saved !== false ? true : p.is_saved,
+            saved_at: (rawNativePosts.find(rp => rp.post_id === p.post_id) || {}).saved_at
+        }));
         //Deduplicate posts by post_id (keep most recent save)
         const postMap = new Map();
         [...nativePosts].forEach(post => {

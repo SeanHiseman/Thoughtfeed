@@ -128,9 +128,9 @@ const LessonContent = ({ lessonContent, openNextIds = new Set(), openPrevIds = n
     const [localNextLessons, setLocalNextLessons] = useState(nextLessonsProp || []);
     useEffect(() => { setLocalNextLessons(nextLessonsProp || []); }, [nextLessonsProp]);
 
-    const [localPrevLessons, setLocalPrevLessons] = useState(prevLessonsProp || []);
+    const [localPrevLessons, setLocalPrevLessons] = useState((prevLessonsProp || []).slice(0, 3));
     const [showPrevLessons, setShowPrevLessons] = useState(false);
-    useEffect(() => { setLocalPrevLessons(prevLessonsProp || []); }, [prevLessonsProp]);
+    useEffect(() => { setLocalPrevLessons((prevLessonsProp || []).slice(0, 3)); }, [prevLessonsProp]);
     useEffect(() => {
         if (onPrevLessonsUpdate) onPrevLessonsUpdate(localPrevLessons);
     }, [localPrevLessons, onPrevLessonsUpdate]);
@@ -142,8 +142,9 @@ const LessonContent = ({ lessonContent, openNextIds = new Set(), openPrevIds = n
             try{
                 const {data} = await api.get(`/knowledge/next_lessons/${postId}`);
                 if (data.success && data.next_lessons){
-                    setLocalNextLessons(data.next_lessons);
-                    if (!data.next_lessons.some(l=>l.is_generating)){
+                    const limitedLessons = data.next_lessons.slice(0, 3);
+                    setLocalNextLessons(limitedLessons);
+                    if (!limitedLessons.some(l=>l.is_generating)){
                         clearInterval(interval);
                     }
                 }
@@ -153,7 +154,7 @@ const LessonContent = ({ lessonContent, openNextIds = new Set(), openPrevIds = n
         return ()=>clearInterval(interval);
     },[localNextLessons,postId]);
 
-    const nextLessons = localNextLessons;
+    const nextLessons = localNextLessons.slice(0, 3);
     const isKnowledgeGraph = nextLessons.some(l => l.graph_id);
 
     useEffect(() => {

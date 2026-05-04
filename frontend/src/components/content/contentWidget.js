@@ -29,8 +29,8 @@ const ContentWidget = ({ canRemove = false, collapsed = false, display = false, 
 	const isReplyMode = location.pathname.endsWith('/reply');
 	const fullscreenRef = useRef(null);
 	const [hasCodeOrApp, setHasCodeOrApp] = useState(false); //To prevent images and text having the fullscreen button
-	const [hasUpvoted, setHasUpvoted] = useState(post?.votes?.[0]?.upvotes > 0);
-    const [hasDownvoted, setHasDownvoted] = useState(post?.votes?.[0]?.downvotes > 0);
+	const [hasUpvoted, setHasUpvoted] = useState(post?.has_upvoted || false);
+    const [hasDownvoted, setHasDownvoted] = useState(post?.has_downvoted || false);
 	const [hasReposted, setHasReposted] = useState(post?.has_reposted || false);
 	const [repostCount, setRepostCount] = useState(post?.repost_count || 0);
 	const [hasViewed, setHasViewed] = useState(false);
@@ -129,8 +129,8 @@ const ContentWidget = ({ canRemove = false, collapsed = false, display = false, 
 		if (post) {
 			setUpvotes(post?.upvotes);
 			setDownvotes(post?.downvotes);
-			setHasUpvoted(post?.votes?.[0]?.upvotes > 0);
-			setHasDownvoted(post?.votes?.[0]?.downvotes > 0);
+			setHasUpvoted(post?.has_upvoted || false);
+			setHasDownvoted(post?.has_downvoted || false);
 			setIsSaved(post?.is_saved);
 			setViews(post?.views);
 			setHasReposted(post?.has_reposted || false);
@@ -523,7 +523,7 @@ const ContentWidget = ({ canRemove = false, collapsed = false, display = false, 
 		}}>
 			{postErrorMessage && <div className="small-text faded-text">{postErrorMessage}</div>}
 			{post?.title && !isLesson && (
-				<div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+				<div style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: 'var(--large-margin)' }}>
 					<Link to={`/${urlPrefix}/${post?.parentChannel?.feed?.feed_name}/${post?.parentChannel?.channel_name}/${post?.post_id}`} className="title-container" onClick={() => incrementViews(post?.post_id)} style={{ display: 'block', flex: 1 }}>
 						<span className="large-text" style={{ marginLeft: 0 }}>
 							{post?.title || '\u00A0'}
@@ -649,8 +649,13 @@ const ContentWidget = ({ canRemove = false, collapsed = false, display = false, 
 						flex: 1,
 						display: 'flex',
 						flexDirection: 'column',
-						overflow: 'hidden'
-					} : {}}>
+						overflow: 'hidden',
+						paddingLeft: 'var(--large-margin)',
+						paddingRight: 'var(--large-margin)'
+					} : {
+						paddingLeft: 'var(--large-margin)',
+						paddingRight: 'var(--large-margin)'
+					}}>
 						<ContentDisplay
 							post={post}
 							isAuthenticated={isAuthenticated}
@@ -886,7 +891,6 @@ const ContentWidget = ({ canRemove = false, collapsed = false, display = false, 
 													cursor: 'pointer',
 													fontSize: '14px',
 													textAlign: 'left',
-													borderTop: post?.poster_id === viewer?.feed_id ? '1px solid var(--border)' : 'none'
 												}}
 												onClick={() => {
 													setShowOptionsDropdown(false);

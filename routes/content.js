@@ -85,11 +85,6 @@ router.post('/channel_posts', standardLimiter, async (req, res) => {
 					}]
 				}
 			]
-		},{
-			as: 'votes',
-			attributes: ['downvotes', 'upvotes'],
-			model: PostVotes,
-			required: false
 		}];
 		if (isSingle === true) {
 			const singlePost = await Posts.findOne({
@@ -262,10 +257,11 @@ router.post('/channel_posts', standardLimiter, async (req, res) => {
 					const successors = allGraphNodes
 						.filter(n => n.graph_id === node.graph_id && n.node_id !== node.node_id && Array.isArray(n.prerequisites) && n.prerequisites.includes(node.node_id))
 						.sort((a, b) => a.depth - b.depth)
+						.slice(0, 3)
 						.map(mapNode);
 					// Find predecessors: nodes listed in this node's prerequisites
 					const predecessors = Array.isArray(fullNode.prerequisites) && fullNode.prerequisites.length
-						? allGraphNodes.filter(n => fullNode.prerequisites.includes(n.node_id)).sort((a, b) => a.depth - b.depth).map(mapNode)
+						? allGraphNodes.filter(n => fullNode.prerequisites.includes(n.node_id)).sort((a, b) => a.depth - b.depth).slice(0, 3).map(mapNode)
 						: [];
 					if (p.dataValues) { p.dataValues.next_lessons = successors; p.dataValues.prev_lessons = predecessors; }
 					else { p.next_lessons = successors; p.prev_lessons = predecessors; }
@@ -301,7 +297,7 @@ router.post('/channel_posts', standardLimiter, async (req, res) => {
 				}
 				for (const p of unlinked) {
 					const cid = (p.dataValues || p).channel_id;
-					const siblings = (sibsByChannel[cid] || []).slice(0, 5);
+					const siblings = (sibsByChannel[cid] || []).slice(0, 3);
 					if (p.dataValues) p.dataValues.next_lessons = siblings;
 					else p.next_lessons = siblings;
 				}
@@ -659,11 +655,6 @@ router.post("/explore_posts", standardLimiter, async (req, res) => {
                     }]
                 }
             ]
-        },{
-            model: PostVotes,
-            as: "votes",
-            attributes: ["upvotes", "downvotes"],
-            required: false,
         }];
         const where = { is_private: false, parent_id: null, poster_id: null };
         if (lessonsOnly) where.is_lesson = true;
@@ -833,7 +824,6 @@ router.get('/post_replies/:postId', standardLimiter, async (req, res) => {
         if (!parentPost) return res.status(404).json({ success: false, message: 'Parent post not found.' });
         const includeOptions = [
             { model: Feeds, as: 'poster' },
-            { model: PostVotes, as: 'votes', required: false },
             {
                 model: FeedChannels,
                 as: 'parentChannel',
@@ -883,7 +873,6 @@ router.get('/post_replies/:postId', standardLimiter, async (req, res) => {
             v.post_id, { has_upvoted: v.upvotes > 0, has_downvoted: v.downvotes > 0 }
         ]));
         const formattedReplies = replies.map(reply => {
-            const votes = reply.votes?.dataValues || { upvotes: 0, downvotes: 0 };
             const viewerVote = voteMap.get(reply.post_id) || { has_upvoted: false, has_downvoted: false };
             return {
                 ...reply.dataValues,

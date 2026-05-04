@@ -56,10 +56,8 @@ const FeedHome = () => {
     const [showPostForm, setShowPostForm] = useState(false);
     const [showDeleteConfirm, setShowDeleteConfirm] = useState(false)
     const [pendingDeleteAction, setPendingDeleteAction] = useState(null)
-    const [showMobileHeader, setShowMobileHeader] = useState(true);
     const [ownerSiteRole, setOwnerSiteRole] = useState(null);
     const [showRoleDropdown, setShowRoleDropdown] = useState(false);
-    const lastScrollY = useRef(0);
     const { isAuthenticated, user, viewer } = useContext(AuthContext);
     const location = useLocation();
     const { feed_name, channel_name, post_id } = useParams();
@@ -82,30 +80,6 @@ const FeedHome = () => {
         rightClasses,
         isMobile() && mobileOpen === "right" ? "open" : ""
     ].filter(Boolean).join(" ");
-
-    //Handle scroll behavior for mobile header
-    useEffect(() => {
-        if (!isMobile()) return;
-        const handleScroll = (e) => {
-            if (!e.target.classList?.contains('channel-feed')) return;
-            const currentScrollY = e.target.scrollTop;
-            if (currentScrollY < lastScrollY.current || currentScrollY < 10) {
-                setShowMobileHeader(true);
-            } else if (currentScrollY > lastScrollY.current && currentScrollY > 10) {
-                setShowMobileHeader(false);
-            }
-            lastScrollY.current = currentScrollY;
-        };
-        document.addEventListener('scroll', handleScroll, { passive: true, capture: true });
-        return () => document.removeEventListener('scroll', handleScroll, { capture: true });
-    }, []);
-
-    //Show mobile header when sidebar closes
-    useEffect(() => {
-        if (isMobile() && mobileOpen !== "right") {
-            setShowMobileHeader(true);
-        }
-    }, [mobileOpen]);
 
     useEffect(() => {
         const fetchFeedData = async () => {
@@ -749,38 +723,7 @@ if (!channelRender) return null;
     }
     return (
         <>
-            {/* Mobile Header */}
-            {!loading && isMobile() && mobileOpen !== "right" && (
-                <div className={`mobile-feed-header ${showMobileHeader ? 'visible' : 'hidden'}`}>
-                    <Link to={`/${urlPrefix}/${feed_name}/Main`} className="feed-link">
-                        <FeedPhoto
-                            className="medium-feed-photo"
-                            photo={feed?.feed_photo}
-                            alt={feed?.feed_name}
-                        />
-                        <div className="mobile-header-info">
-                            <p className="feed-list-text" style={feedNameFontSize(feed?.feed_name, 50)}>{feed?.feed_name}</p>
-                            <p className="small-text faded-text">{feed?.is_group ? 'Group' : 'User'}</p>
-                        </div>
-                    </Link>
-                    {feed && !isViewingSelf && isAuthenticated && viewer ? (
-                        <FollowerChangeButton
-                            feed={feed}
-                            showFollowers={false}
-                            showName={false}
-                            showVertical={false}
-                            updateFeeds={updateFeeds}
-                            viewerId={viewer?.feed_id}
-                        />
-                    ) : (
-                        <p className="icon-text">{FormatNumber(feed?.follower_count)} {(feed?.follower_count) === 1 ? 'follower' : 'followers'}</p>
-                    )}
-                    {!isViewingSelf && !feed?.is_group && isAuthenticated && (
-                        <ManageConnectionButton feed={feed} viewerId={viewer?.feed_id} updateFeeds={updateFeeds} />
-                    )}
-                </div>
-            )}
-            <div className={`standard-container ${isMobile() && mobileOpen !== "right" && !loading ? 'has-mobile-header' : ''}`}>
+            <div className="standard-container">
             {renderChannelContent()}
             {!loading ? (
                 <SwipeableAside className={computedRightClasses} position="right" isOpen={mobileOpen === "right"} onClose={closeDrawers}>

@@ -4,7 +4,7 @@
   }
 }
 .block {
-  background-color: var(--darkest);
+  background-color: var(--dark);
   box-sizing: border-box;
   padding: var(--medium-margin);
   padding-left: 0;
@@ -24,7 +24,6 @@
   gap: var(--large-margin);
 }
 .block-drag-container {
-  border-top: 1px solid var(--light);
   min-height: fit-content;
 }
 .block iframe, .live-preview-container iframe {
@@ -124,9 +123,8 @@
   object-fit: contain;
 }
 .post-form {
-  border: 1px solid var(--light);
-  border-top-left-radius: var(--large-margin);
-  border-top-right-radius: var(--large-margin);
+  background-color: var(--dark);
+  border-radius: var(--large-margin);
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
@@ -135,7 +133,7 @@
 }
 .post-header-buttons {
   align-items: center;
-  background-color: var(--darkest);
+  background-color: var(--dark);
   display: flex;
   justify-content: flex-start;
   position: relative;
@@ -155,7 +153,7 @@
   min-width: 50%;
 }
 .quill.text-editor { 
-  background-color: var(--darkest); 
+  background-color: var(--dark); 
 }
 
 /*Quill styles*/
@@ -197,8 +195,7 @@
 }
 .title-input {
   align-self: center;
-  background-color: var(--darkest);
-  border: 1px solid var(--light);
+  background-color: var(--dark);
   border-radius: var(--small-margin);
   box-sizing: border-box;
   color: var(--lightest);

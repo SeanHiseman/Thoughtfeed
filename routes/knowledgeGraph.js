@@ -3,6 +3,7 @@ import { getNextLessons, getPrevLessons } from '../functions/lessons/nodeHelpers
 import { generateLessonFromNode } from '../functions/lessons/lessonGenerator.js';
 import { getSiteRole, isSiteMod } from '../functions/checks/permissionCheck.js';
 import { standardLimiter } from '../functions/checks/limiters.js';
+import { enrichPosts } from '../functions/enrichPosts.js';
 import { Concepts, DeepFeedContent, DeepFeeds, Feeds, FeedChannels, FeedWidgets, Followers, KnowledgeGraphs, KnowledgeNodes, LessonScores, Posts, PostVotes, UserConceptMastery, UserLessonHistory, UserNodeProgress, Users, WidgetBank, WidgetResults, WidgetTemplates } from '../models/relationships.js';
 import { callGrok, logTokenCost } from './lessons.js';
 import { validateQuizBankEntries } from './lessonChat.js';
@@ -492,14 +493,17 @@ router.get('/knowledge/lessons_queue', authenticateCheck, async (req, res) => {
         }
         // 5. Fetch posts
         const postIds = interleaved.map(n => n.post_id);
-        const posts = postIds.length ? await Posts.findAll({
+        const rawPosts = postIds.length ? await Posts.findAll({
             where: { post_id: { [Op.in]: postIds } },
             include: [
                 { model: Feeds, as: 'poster' },
-                { model: FeedChannels, as: 'parentChannel', include: [{ model: Feeds }] },
-                { model: PostVotes, as: 'votes', required: false, where: { voter_id: viewerId } }
+                { model: FeedChannels, as: 'parentChannel', include: [{ model: Feeds }] }
             ]
         }) : [];
+        const posts = await enrichPosts(rawPosts, viewerId, [
+            { model: Feeds, as: 'poster' },
+            { model: FeedChannels, as: 'parentChannel', include: [{ model: Feeds }] }
+        ]);
         const postMap = {};
         for (const p of posts) postMap[p.post_id] = p.toJSON();
         // 6. Build lesson feed items
@@ -1737,15 +1741,18 @@ router.get('/knowledge/next_lessons/:postId', async (req, res) => {
 router.get('/knowledge/lesson_post/:postId', authenticateCheck, async (req, res) => {
     try {
         const viewerId = req.session.viewer_id;
-        const post = await Posts.findByPk(req.params.postId, {
+        const rawPost = await Posts.findByPk(req.params.postId, {
             include: [
                 { model: Feeds, as: 'poster' },
-                { model: FeedChannels, as: 'parentChannel', include: [{ model: Feeds }] },
-                { model: PostVotes, as: 'votes', required: false, where: { voter_id: viewerId } }
+                { model: FeedChannels, as: 'parentChannel', include: [{ model: Feeds }] }
             ]
         });
-        if (!post) return res.status(404).json({ success: false });
-        const postData = post.toJSON();
+        if (!rawPost) return res.status(404).json({ success: false });
+        const [enrichedPost] = await enrichPosts([rawPost], viewerId, [
+            { model: Feeds, as: 'poster' },
+            { model: FeedChannels, as: 'parentChannel', include: [{ model: Feeds }] }
+        ]);
+        const postData = enrichedPost;
         const [next_lessons, prev_lessons] = await Promise.all([
             getNextLessons(req.params.postId),
             getPrevLessons(req.params.postId)

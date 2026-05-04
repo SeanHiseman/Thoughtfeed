@@ -98,7 +98,6 @@ const reorder = (list, startIndex, endIndex) => {
 const ContentForm = ({ channelId, feed, isEdit = false, isGroup, isReply, onPostDelete, onPostSubmit, parentPost = null, post = null, postErrorMessage, setPostErrorMessage, setShowForm }) => {
     const [addContentDropdownOpen, setAddContentDropdownOpen] = useState(false)
     const blocksRef = useRef([])
-    const [showHelpDropdown, setShowHelpDropdown] = useState(false)
     const helpRef = useRef(null)
     const [blocks, setBlocks] = useState([])
     const [blockLimitError, setBlockLimitError] = useState('')
@@ -646,16 +645,6 @@ const ContentForm = ({ channelId, feed, isEdit = false, isGroup, isReply, onPost
         }
     }, [blocks, channelId, compileFinalHTML, draftId, feed?.feed_id, isContentEmpty, isEdit, isReply, onPostSubmit, post, quotedPost, title]);
 
-    useEffect(() => {
-        const handleClickOutside = (event) => {
-            if (helpRef.current && !helpRef.current.contains(event.target)) {
-                setShowHelpDropdown(false);
-            }
-        };
-        document.addEventListener('mousedown', handleClickOutside);
-        return () => document.removeEventListener('mousedown', handleClickOutside);
-    }, []);
-
     const toggleMediaAlignment = useCallback(block => {
         let newAlign;
         if (block.data.align === 'center') newAlign = 'left' 
@@ -685,27 +674,6 @@ const ContentForm = ({ channelId, feed, isEdit = false, isGroup, isReply, onPost
                     <ContentWidget canRemove={false} collapsed feed={feed} onPostRemoved={() => { } } post={quotedPost} readOnly />
                 </div>
             )}
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <div ref={helpRef} style={{ position: 'relative' }}>
-                    <button className="small-icon" type="button" onClick={() => setShowHelpDropdown(!showHelpDropdown)} title="Help">
-                        <FaQuestionCircle />
-                    </button>
-                    {showHelpDropdown && (
-                        <div className="dropdown-menu" style={{ color: 'var(--lighest)', position: 'absolute', zIndex: 101, left: 0, top: '100%', minWidth: '260px', padding: '12px' }}>
-                            <p className="small-text" style={{ fontWeight: 600, marginBottom: '8px' }}>How to use the editor</p>
-                            <ul style={{ margin: 0, paddingLeft: '18px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                                <li className="small-text">Use the <b>Add</b> button to insert text, image, or video</li>
-                                <li className="small-text"><b>Drag and drop</b> blocks by the grip handle to reorder them</li>
-                                <li className="small-text"><b>Crop</b> and <b>align</b> images using the controls above each media block</li>
-                                <li className="small-text"><b>Save as draft</b> to come back and finish later</li>
-                            </ul>
-                        </div>
-                    )}
-                </div>
-                {!isReply && !isEdit && !post && (
-                    <p className="large-text">Create post in: {feed_name} / {channel_name}</p>
-                )}
-            </div>
             <form id="post-form" className="post-form" onSubmit={submitForm}>
                 <div className="post-header-buttons-sticky">
                     <div className="post-header-buttons">
@@ -762,12 +730,6 @@ const ContentForm = ({ channelId, feed, isEdit = false, isGroup, isReply, onPost
                     </div>
                 </div>
                 <div style={{ alignItems: 'center', alignSelf: 'center', display: 'flex', justifyContent: 'space-between', width: '97%' }}>
-                    {!hasMembership ? (<Link className="small-icon" style={{ marginLeft: 0 }} to={`/settings/${user?.username}/membership`} type="button" title="View Membership">
-                        <Crown />
-                        <p className="icon-text">{blockLimitError ? blockLimitError : "Get membership"}</p>
-                    </Link>) : (
-                        <p className="error-message">{blockLimitError}</p>
-                    )}
                     <p className="error-message">
                         {postErrorMessage}
                     </p>
@@ -891,9 +853,8 @@ const ContentForm = ({ channelId, feed, isEdit = false, isGroup, isReply, onPost
                                                                             modules={{
                                                                                 toolbar: [
                                                                                     [{ 'header': [1, 2, 3, 4, 5, 6, false] }],
-                                                                                    ['bold', 'italic', 'underline', 'strike'],
-                                                                                    [{ 'list': 'ordered' }, { 'list': 'bullet' }],
-                                                                                    [{ 'color': [] }],
+                                                                                    ['bold', 'italic', 'underline'],
+                                                                                    [{ 'list': 'bullet' }],
                                                                                     ['link']
                                                                                 ]
                                                                             }}
