@@ -505,7 +505,7 @@ router.get('/knowledge/lessons_queue', authenticateCheck, async (req, res) => {
             { model: FeedChannels, as: 'parentChannel', include: [{ model: Feeds }] }
         ]);
         const postMap = {};
-        for (const p of posts) postMap[p.post_id] = p.toJSON();
+        for (const p of posts) postMap[p.post_id] = p;
         // 6. Build lesson feed items
         const lessonItems = [];
         for (const node of interleaved) {
@@ -1267,7 +1267,7 @@ Rules:
 // GET /knowledge/deep_feed/:deepFeedId — Fetch stored combined graph with user progress
 // Delegates to the shared buildGraphWithProgress helper used by GET /knowledge/:graphId
 // ============================================================
-router.get('/knowledge/deep_feed/:deepFeedId', async (req, res) => {
+router.get('/knowledge/deep_feed/:deepFeedId', authenticateCheck, async (req, res) => {
     try {
         const { deepFeedId } = req.params;
         const userId = req.session?.user_id;
@@ -1560,7 +1560,7 @@ router.post('/knowledge/:graphId/generate_all', authenticateCheck, async (req, r
     }
 });
 
-router.get('/knowledge/:graphId', async (req, res) => {
+router.get('/knowledge/:graphId', authenticateCheck, async (req, res) => {
     try {
         const { graphId } = req.params;
         const userId = req.session.user_id;

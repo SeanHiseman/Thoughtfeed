@@ -130,6 +130,26 @@ router.post('/search', standardLimiter, async (req, res) => {
             attributes: ['channel_id', 'channel_name'],
             include: [{ model: Feeds, required: false }],
             required: false
+        }, {
+            as: 'quotedPost',
+            model: Posts,
+            required: false,
+            include: [
+                {
+                    as: 'poster',
+                    model: Feeds,
+                    attributes: ['feed_id', 'feed_name', 'feed_photo']
+                },
+                {
+                    as: 'parentChannel',
+                    model: FeedChannels,
+                    attributes: ['channel_id', 'channel_name'],
+                    include: [{
+                        model: Feeds,
+                        attributes: ['feed_id', 'feed_name', 'is_group']
+                    }]
+                }
+            ]
         }];
         const idRows = await Posts.findAll({
             attributes: ['post_id'],

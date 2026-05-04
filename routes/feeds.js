@@ -1509,25 +1509,25 @@ router.get('/get_saved_posts', standardLimiter, authenticateCheck, async (req, r
             }],
             raw: false
         });
-        //Format native posts
-        const rawNativePosts = nativeSavedPosts.map(r => {
-            const saved = r.toJSON ? r.toJSON() : r;
+        //Format native posts and extract saved_at timestamps
+        const savedAtMap = new Map();
+        const rawPosts = nativeSavedPosts.map(r => {
+            const saved = r.dataValues || r;
             const post = saved.post;
             if (!post) return null;
-            return {
-                ...post,
-                is_saved: true,
-                saved_at: saved.created_at
-            };
+            const postData = post.dataValues || post;
+            savedAtMap.set(postData.post_id, saved.created_at);
+            return postData;
         }).filter(Boolean);
-        const enrichedNativePosts = await enrichPosts(rawNativePosts, viewerId, [
+
+        const enrichedPosts = await enrichPosts(rawPosts, saverId, [
             { model: Feeds, as: 'poster' },
             { model: FeedChannels, as: 'parentChannel', include: [{ model: Feeds }] }
         ]);
-        const nativePosts = enrichedNativePosts.map(p => ({
+
+        const nativePosts = enrichedPosts.map(p => ({
             ...p,
-            is_saved: p.is_saved !== false ? true : p.is_saved,
-            saved_at: (rawNativePosts.find(rp => rp.post_id === p.post_id) || {}).saved_at
+            saved_at: savedAtMap.get(p.post_id)
         }));
         //Deduplicate posts by post_id (keep most recent save)
         const postMap = new Map();

@@ -344,7 +344,7 @@ describe('POST /api/add_to_deep_feed', () => {
     const deepFeedId = uuidv4();
     const subjectFeedId = uuidv4();
     const userFeedId = uuidv4();
-    await DeepFeeds.create({ deep_feed_id: deepFeedId, feed_name: 'SubjectPath', feed_type: 'subjects', owner_id: owner.user_id });
+    await DeepFeeds.create({ deep_feed_id: deepFeedId, name: 'SubjectPath', feed_type: 'subjects', owner_id: owner.user_id });
     await Feeds.create({ feed_id: subjectFeedId, feed_name: 'ASubject', description: '', feed_photo: 'default.jpg', type: 'public', is_group: true, feed_owner: owner.user_id, follower_count: 0 });
     await Feeds.create({ feed_id: userFeedId, feed_name: 'AUser', description: '', feed_photo: 'default.jpg', type: 'public', is_group: false, feed_owner: owner.user_id, follower_count: 0 });
     const { agent } = await getAuthAgent(app);
@@ -357,7 +357,7 @@ describe('POST /api/add_to_deep_feed', () => {
     const owner = await createTestUser({ username: 'atdf_owner2', email: 'atdf_owner2@test.com' });
     const deepFeedId = uuidv4();
     const subjectFeedId = uuidv4();
-    await DeepFeeds.create({ deep_feed_id: deepFeedId, feed_name: 'SubjectPath2', feed_type: 'subjects', owner_id: owner.user_id });
+    await DeepFeeds.create({ deep_feed_id: deepFeedId, name: 'SubjectPath2', feed_type: 'subjects', owner_id: owner.user_id });
     await Feeds.create({ feed_id: subjectFeedId, feed_name: 'SubjectA', description: '', feed_photo: 'default.jpg', type: 'public', is_group: true, feed_owner: owner.user_id, follower_count: 0 });
     const { agent } = await getAuthAgent(app);
     const res = await agent.post('/api/add_to_deep_feed').send({ deepFeedId, feedId: subjectFeedId });
