@@ -444,7 +444,7 @@ router.post('/create_feed', standardLimiter, authenticateCheck, checkProfileStor
         try {
             const photoFile = req.files?.['new_feed_photo']?.[0] || null;
             const attachmentFile = req.files?.['attachment']?.[0] || null;
-            const { feedName, type, isGroup, feedOwner, viewerFeedId, description, topics: topicsJson, autoGenerateTopics } = req.body;
+            const { feed_id: clientFeedId, feedName, type, isGroup, feedOwner, viewerFeedId, description, topics: topicsJson, autoGenerateTopics } = req.body;
             console.log(`[create_feed] START "${feedName}" isGroup=${isGroup} autoTopics=${autoGenerateTopics} attachment=${attachmentFile?.originalname || 'none'}`);
             const nameCheck = ValidateTextInput(feedName, 3, 32);
             if (!nameCheck.valid) {
@@ -496,7 +496,7 @@ router.post('/create_feed', standardLimiter, authenticateCheck, checkProfileStor
                 await user.save();
             }
             const feed = await Feeds.create({
-                feed_id: v4(),
+                feed_id: clientFeedId || v4(),
                 feed_name: feedName,
                 feed_photo,
                 follower_count: 1,

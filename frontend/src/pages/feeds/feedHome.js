@@ -82,6 +82,17 @@ const FeedHome = () => {
     ].filter(Boolean).join(" ");
 
     useEffect(() => {
+        // Check for a creation error stored by the background API call in createSubjectModal
+        const creationError = localStorage.getItem(`feedCreateError_${feed_name}`);
+        if (creationError) {
+            localStorage.removeItem(`feedCreateError_${feed_name}`);
+            localStorage.removeItem(`feedPendingCreate_${feed_name}`);
+            setFeedNotFound(true);
+            setFeedErrorMessage(creationError);
+            setLoading(false);
+            return;
+        }
+        let retries = 0;
         const fetchFeedData = async () => {
             setLoading(true);
             try {
@@ -93,8 +104,15 @@ const FeedHome = () => {
                 setFeed(fetchedFeed);
                 setOwnerSiteRole(fetchedFeed?.ownerSiteRole || null);
                 setFeedNotFound(false);
+                localStorage.removeItem(`feedPendingCreate_${feed_name}`);
             } catch (error) {
-                if (error.response && error.response?.status === 404) {
+                if (error.response?.status === 404 && localStorage.getItem(`feedPendingCreate_${feed_name}`) && retries < 5) {
+                    // Feed not in DB yet — retry while creation is pending
+                    retries++;
+                    setTimeout(fetchFeedData, 400);
+                    return;
+                }
+                if (error.response?.status === 404) {
                     setFeedNotFound(true);
                 } else {
                     setFeedErrorMessage(error.response?.data?.message || 'Failed to load feed');

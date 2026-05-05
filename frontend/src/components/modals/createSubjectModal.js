@@ -5,6 +5,10 @@ import GetCroppedImg from '../../functions/getCroppedImg';
 import ReactDOM from 'react-dom';
 import { FaFileUpload, FaPaperclip, FaPlus, FaTimes } from 'react-icons/fa';
 import { useCallback, useRef, useState } from 'react';
+import { v4 as uuidv4 } from 'uuid';
+
+const FEED_COLORS = ['#1a6b3a', '#2d4a7a', '#6b2d2d', '#4a3d6b', '#2d6b5e', '#6b5a2d', '#3d6b1a', '#6b3d1a'];
+const randomFeedColor = () => FEED_COLORS[Math.floor(Math.random() * FEED_COLORS.length)];
 
 const CreateSubjectModal = ({
     hasMembership,
@@ -79,51 +83,90 @@ const CreateSubjectModal = ({
     }, []);
 
     const handleSubmit = async () => {
-        if (!feedName.trim()) { setError('Subject needs a name'); return; }
-        setLoading(true);
-        setError('');
-        try {
-            const form = new FormData();
-            form.append('feedName', feedName);
-            form.append('type', feedType);
-            form.append('isGroup', 'true');
-            form.append('feedOwner', user?.user_id);
-            form.append('viewerFeedId', viewer?.feed_id);
-            form.append('description', subjectDesc);
-            if (topicMode === 'auto') {
-                form.append('autoGenerateTopics', 'true');
-            } else {
-                const validTopics = manualTopics.map(t => t.trim()).filter(Boolean);
-                form.append('topics', JSON.stringify(validTopics));
-            }
-            if (subjectAttachment) form.append('attachment', subjectAttachment);
-            if (imageSrc && croppedAreaPixels) {
-                try {
-                    const blob = await GetCroppedImg(imageSrc, croppedAreaPixels);
-                    form.append('new_feed_photo', blob, 'cropped.jpg');
-                } catch { setError('Failed to crop image'); setLoading(false); return; }
-            } else if (feedPhotoFile) {
-                form.append('new_feed_photo', feedPhotoFile);
-            }
-            const response = await api.post('/create_feed', form, { headers: { 'Content-Type': 'multipart/form-data' } });
-            if (response.data?.success) {
-                const created = response.data?.feed;
-                resetState();
-                onCreated(created, {
-                    setup_in_progress: response.data.setup_in_progress || false,
-                    lessons_generating: response.data.lessons_generating || false,
-                    expected_lesson_count: response.data.expected_lesson_count || 0
-                });
-            }
-        } catch (err) {
-            setError(
-                err.response?.status === 413
+        const trimmedName = feedName.trim();
+        if (!trimmedName) { setError('Subject needs a name'); return; }
+        if (trimmedName.length < 3) { setError('Name must be at least 3 characters'); return; }
+
+        // Capture state now before resetState clears it
+        const capturedImageSrc = imageSrc;
+        const capturedCroppedAreaPixels = croppedAreaPixels;
+        const capturedFeedPhotoFile = feedPhotoFile;
+        const capturedAttachment = subjectAttachment;
+        const capturedTopicMode = topicMode;
+        const capturedManualTopics = manualTopics.map(t => t.trim()).filter(Boolean);
+        const capturedDesc = subjectDesc;
+        const capturedFeedType = feedType;
+
+        // Generate provisional feed data client-side for instant navigation
+        const provisionalFeedId = uuidv4();
+        const provisionalFeed = {
+            feed_id: provisionalFeedId,
+            feed_name: trimmedName,
+            feed_photo: randomFeedColor(),
+            is_group: true,
+            isOwner: true,
+            isAdmin: true,
+            is_locked: false,
+            follower_count: 1,
+            description: capturedDesc || null,
+            type: capturedFeedType,
+        };
+
+        localStorage.setItem(`feedPendingCreate_${trimmedName}`, provisionalFeedId);
+        resetState();
+        onCreated(provisionalFeed, { setup_in_progress: true });
+
+        // Build form and fire API call in background (modal may be unmounted by now)
+        (async () => {
+            try {
+                const form = new FormData();
+                form.append('feed_id', provisionalFeedId);
+                form.append('feedName', trimmedName);
+                form.append('type', capturedFeedType);
+                form.append('isGroup', 'true');
+                form.append('feedOwner', user?.user_id);
+                form.append('viewerFeedId', viewer?.feed_id);
+                form.append('description', capturedDesc);
+                if (capturedTopicMode === 'auto') {
+                    form.append('autoGenerateTopics', 'true');
+                } else {
+                    form.append('topics', JSON.stringify(capturedManualTopics));
+                }
+                if (capturedAttachment) form.append('attachment', capturedAttachment);
+                if (capturedImageSrc && capturedCroppedAreaPixels) {
+                    try {
+                        const blob = await GetCroppedImg(capturedImageSrc, capturedCroppedAreaPixels);
+                        form.append('new_feed_photo', blob, 'cropped.jpg');
+                    } catch {}
+                } else if (capturedFeedPhotoFile) {
+                    form.append('new_feed_photo', capturedFeedPhotoFile);
+                }
+                const response = await api.post('/create_feed', form, { headers: { 'Content-Type': 'multipart/form-data' } });
+                if (response.data?.success) {
+                    localStorage.removeItem(`feedPendingCreate_${trimmedName}`);
+                    // Patch real feed_photo into followedFeeds if server assigned a different one
+                    const actualPhoto = response.data.feed?.feed_photo;
+                    if (actualPhoto) {
+                        const stored = JSON.parse(localStorage.getItem('followedFeeds') || '[]');
+                        localStorage.setItem('followedFeeds', JSON.stringify(
+                            stored.map(f => f.feed_id === provisionalFeedId ? { ...f, feed_photo: actualPhoto } : f)
+                        ));
+                    }
+                } else {
+                    throw new Error(response.data?.message || 'Failed to create subject');
+                }
+            } catch (err) {
+                const msg = err.response?.status === 413
                     ? (err.response?.data?.message || 'File too large') + (!hasMembership ? '. Get membership for more' : '')
-                    : err.response?.data?.message || 'Error creating subject'
-            );
-        } finally {
-            setLoading(false);
-        }
+                    : err.response?.data?.message || err.message || 'Error creating subject';
+                localStorage.setItem(`feedCreateError_${trimmedName}`, msg);
+                localStorage.removeItem(`feedPendingCreate_${trimmedName}`);
+                localStorage.removeItem(`feedSetupInProgress_${provisionalFeedId}`);
+                localStorage.removeItem(`lessonsGenerating_${provisionalFeedId}`);
+                const stored = JSON.parse(localStorage.getItem('followedFeeds') || '[]');
+                localStorage.setItem('followedFeeds', JSON.stringify(stored.filter(f => f.feed_id !== provisionalFeedId)));
+            }
+        })();
     };
 
     if (!isOpen) return null;

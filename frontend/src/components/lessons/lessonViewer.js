@@ -294,21 +294,23 @@ const LessonContent = ({ lessonContent, openNextIds = new Set(), openPrevIds = n
                     </div>
                 </div>
             )}
-            <div className="lesson-bottom-row">
-                {user && (
-                    <button
-                        ref={chatToggleRef}
-                        className={`lesson-chat-toggle${showChat ? ' active' : ''}`}
-                        onClick={handleChatToggle}
-                    >
-                        <FaComments />
-                        <span>{showChat ? 'Close Tutor' : 'Ask Tutor'}</span>
-                    </button>
-                )}
-                {lessonContent?.sources && (
-                    <SourcesToggle sources={lessonContent?.sources} open={sourcesOpen} onToggle={() => setSourcesOpen(o => !o)} />
-                )}
-            </div>
+            {!maxSections && (
+                <div className="lesson-bottom-row">
+                    {user && (
+                        <button
+                            ref={chatToggleRef}
+                            className={`lesson-chat-toggle${showChat ? ' active' : ''}`}
+                            onClick={handleChatToggle}
+                        >
+                            <FaComments />
+                            <span>{showChat ? 'Close Tutor' : 'Ask Tutor'}</span>
+                        </button>
+                    )}
+                    {lessonContent?.sources && (
+                        <SourcesToggle sources={lessonContent?.sources} open={sourcesOpen} onToggle={() => setSourcesOpen(o => !o)} />
+                    )}
+                </div>
+            )}
             <SourcesPanel sources={lessonContent?.sources} open={sourcesOpen} />
             {user && showChat && (
                 user.has_membership
