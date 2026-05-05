@@ -219,8 +219,15 @@ router.post('/channel_posts', standardLimiter, async (req, res) => {
 			include: includeOptions,
 			raw: false
 		}) : [];
+		// Filter out private posts unless viewer is the owner (poster_id)
+		const filteredPosts = rawPosts.filter(post => {
+			if (post.is_private && viewerId !== post.poster_id) {
+				return false;
+			}
+			return true;
+		});
 		const orderMap = new Map(orderedIds.map((id, i) => [id, i]));
-		rawPosts.sort((a, b) => orderMap.get(a.post_id) - orderMap.get(b.post_id));
+		filteredPosts.sort((a, b) => orderMap.get(a.post_id) - orderMap.get(b.post_id));
 		// Attach repost metadata for all posts (not just user feeds)
 		if (!repostMap || Object.keys(repostMap).length === 0) {
 			const repostRows = await Reposts.findAll({
@@ -244,7 +251,7 @@ router.post('/channel_posts', standardLimiter, async (req, res) => {
 				};
 			}
 		}
-		for (const post of rawPosts) {
+		for (const post of filteredPosts) {
 			if (repostMap[post.post_id]) {
 				post.dataValues.is_repost = true;
 				post.dataValues.reposted_by = repostMap[post.post_id].reposter_id;
@@ -252,7 +259,7 @@ router.post('/channel_posts', standardLimiter, async (req, res) => {
 				post.dataValues.reposted_at = repostMap[post.post_id].reposted_at;
 			}
 		}
-		const posts = await enrichPosts(rawPosts, viewerId, includeOptions);
+		const posts = await enrichPosts(filteredPosts, viewerId, includeOptions);
 		const status = 'ok';
 		const message = '';
 		const lessonPosts = posts.filter(p => (p.dataValues || p).lesson_content);
