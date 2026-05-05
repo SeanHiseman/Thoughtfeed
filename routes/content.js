@@ -32,6 +32,8 @@ const contentAnalyser = new ContentAnalyser();
 const router = Router();
 //const calculateFileSizes = files => files.reduce((total, file) => total + file.size, 0) / (1024 * 1024);
 
+const feedExcludeAttributes = ['category', 'follow_requests', 'connect_requests', 'connections'];
+
 const checkStorageLimit = async (req, res, next) => {
     try {
         const user = await Users.findByPk(req.session.user_id);
@@ -64,6 +66,7 @@ router.post('/channel_posts', standardLimiter, async (req, res) => {
 		},{
 			as: 'poster',
 			model: Feeds,
+			attributes: { exclude: feedExcludeAttributes },
 			required: false
 		},{
 			as: 'quotedPost',
@@ -73,16 +76,12 @@ router.post('/channel_posts', standardLimiter, async (req, res) => {
 				{
 					as: 'poster',
 					model: Feeds,
-					attributes: ['feed_id', 'feed_name', 'feed_photo']
+					attributes: { exclude: feedExcludeAttributes },
 				},
 				{
 					as: 'parentChannel',
 					model: FeedChannels,
-					attributes: ['channel_id', 'channel_name'],
-					include: [{
-						model: Feeds,
-						attributes: ['feed_id', 'feed_name', 'is_group']
-					}]
+					include: [{ model: Feeds, attributes: { exclude: feedExcludeAttributes } }]
 				}
 			]
 		}];
@@ -167,15 +166,37 @@ router.post('/channel_posts', standardLimiter, async (req, res) => {
 			...(isMain && isGroup ? { feed_id: feedId } : {}),
 			...(isMain && !isGroup && feedId && viewerId !== feedId ? { is_private: false } : {}),
 		};
-		const idRows = await Posts.findAll({
-			attributes: ['post_id'],
-			where: whereClause,
-			order: [['created_at', 'DESC']],
-			limit,
-			offset,
-			raw: true
-		});
-		const orderedIds = idRows.map(r => r.post_id);
+		let orderedIds = [];
+		if (isMain && feedId && !isGroup) {
+			// For user feeds, include posts they created AND posts they reposted
+			const userPostIds = await Posts.findAll({
+				attributes: ['post_id', 'created_at'],
+				where: { poster_id: feedId },
+				raw: true
+			});
+			const repostRows = await Reposts.findAll({
+				attributes: ['post_id', 'created_at'],
+				where: { reposter_id: feedId },
+				raw: true
+			});
+			const allIds = [
+				...userPostIds.map(p => ({ post_id: p.post_id, created_at: p.created_at })),
+				...repostRows.map(r => ({ post_id: r.post_id, created_at: r.created_at }))
+			];
+			allIds.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+			const paginatedIds = allIds.slice(offset, offset + limit);
+			orderedIds = paginatedIds.map(p => p.post_id);
+		} else {
+			const idRows = await Posts.findAll({
+				attributes: ['post_id'],
+				where: whereClause,
+				order: [['created_at', 'DESC']],
+				limit,
+				offset,
+				raw: true
+			});
+			orderedIds = idRows.map(r => r.post_id);
+		}
 		const rawPosts = orderedIds.length ? await Posts.findAll({
 			where: { post_id: { [Op.in]: orderedIds } },
 			include: includeOptions,
@@ -629,11 +650,12 @@ router.post("/explore_posts", standardLimiter, async (req, res) => {
         const includeOptions = [{
             model: Feeds,
             as: "poster",
+			attributes: { exclude: feedExcludeAttributes },
         },{
             model: FeedChannels,
             as: "parentChannel",
             attributes: ["channel_id", "channel_name", "feed_id"],
-            include: [{ model: Feeds }],
+            include: [{ model: Feeds, attributes: { exclude: feedExcludeAttributes } }],
             required: false
         },{
             as: 'quotedPost',
@@ -643,16 +665,12 @@ router.post("/explore_posts", standardLimiter, async (req, res) => {
                 {
                     as: 'poster',
                     model: Feeds,
-                    attributes: ['feed_id', 'feed_name', 'feed_photo']
+                    attributes: { exclude: feedExcludeAttributes }
                 },
                 {
                     as: 'parentChannel',
                     model: FeedChannels,
-                    attributes: ['channel_id', 'channel_name'],
-                    include: [{
-                        model: Feeds,
-                        attributes: ['feed_id', 'feed_name', 'is_group']
-                    }]
+                    include: [{ model: Feeds, attributes: { exclude: feedExcludeAttributes } }]
                 }
             ]
         }];
@@ -829,7 +847,7 @@ router.get('/post_replies/:postId', standardLimiter, async (req, res) => {
                 as: 'parentChannel',
                 attributes: ['channel_name', 'channel_id'],
                 required: false,
-                include: [{ model: Feeds }]
+                include: [{ model: Feeds, attributes: { exclude: feedExcludeAttributes } }]
             },
             {
                 as: 'quotedPost',
@@ -839,7 +857,7 @@ router.get('/post_replies/:postId', standardLimiter, async (req, res) => {
                     {
                         as: 'poster',
                         model: Feeds,
-                        attributes: ['feed_id', 'feed_name', 'feed_photo']
+                        attributes: { exclude: feedExcludeAttributes }
                     },
                     {
                         as: 'parentChannel',
@@ -847,7 +865,7 @@ router.get('/post_replies/:postId', standardLimiter, async (req, res) => {
                         attributes: ['channel_id', 'channel_name'],
                         include: [{
                             model: Feeds,
-                            attributes: ['feed_id', 'feed_name', 'is_group']
+                            attributes: { exclude: feedExcludeAttributes }
                         }]
                     }
                 ]

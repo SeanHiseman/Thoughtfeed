@@ -49,6 +49,7 @@ const createFeedUpload = multer({
 ]);
 
 const defaultImages = [process.env.DEFAULT_USER_IMAGE, process.env.DEFAULT_GROUP_IMAGE];
+const feedExcludeAttributes = ['category', 'follow_requests', 'connect_requests', 'connections'];
 
 const calculateFileSize = (file) => {
     return file.size / (1024 * 1024);
@@ -820,15 +821,16 @@ router.post('/deep_feed_posts', standardLimiter, async (req, res) => {
         }
         const includeOptions = [{
             as: 'parentChannel',
-            attributes: ['channel_id', 'channel_name', 'feed_id'],
             include: [{
-                model: Feeds
+                model: Feeds,
+                attributes: { exclude: feedExcludeAttributes },
             }],
             model: FeedChannels,
             required: false
         },{
             as: 'poster',
-            model: Feeds
+            model: Feeds,
+            attributes: { exclude: feedExcludeAttributes }
         },{
             as: 'quotedPost',
             model: Posts,
@@ -837,15 +839,14 @@ router.post('/deep_feed_posts', standardLimiter, async (req, res) => {
                 {
                     as: 'poster',
                     model: Feeds,
-                    attributes: ['feed_id', 'feed_name', 'feed_photo']
+                    attributes: { exclude: feedExcludeAttributes },
                 },
                 {
                     as: 'parentChannel',
                     model: FeedChannels,
-                    attributes: ['channel_id', 'channel_name'],
                     include: [{
                         model: Feeds,
-                        attributes: ['feed_id', 'feed_name', 'is_group']
+                        attributes: { exclude: feedExcludeAttributes }
                     }]
                 }
             ]
@@ -1143,7 +1144,8 @@ router.post('/explore_feeds', standardLimiter, async (req, res) => {
             where: feedWhere,
             order: [['follower_count', 'DESC'], ['created_at', 'DESC']],
             limit,
-            offset
+            offset,
+            attributes: { exclude: feedExcludeAttributes },
         });
 		const feedData = await Promise.all(feeds.map(async (feed) => {
 			const feedJSON = feed.toJSON();
@@ -1167,7 +1169,7 @@ router.post('/explore_feeds', standardLimiter, async (req, res) => {
 					: false;
 				const contents = await DeepFeedContent.findAll({
 					where: { deep_feed_id: df.deep_feed_id },
-					include: [{ model: Feeds, as: 'feed', attributes: ['feed_id', 'feed_name', 'feed_photo', 'is_group', 'description'] }],
+					include: [{ model: Feeds, as: 'feed', attributes: { exclude: feedExcludeAttributes } }],
 					order: [['display_order', 'ASC']],
 					raw: false
 				});
@@ -1348,6 +1350,7 @@ router.get('/follow_requests/:feedId', standardLimiter, authenticateCheck, async
                 model: Feeds, 
                 as: 'sender',
                 required: true,
+                attributes: { exclude: feedExcludeAttributes }
             }],
         }); 
         res.status(200).json({ success: true, requests });
@@ -1367,6 +1370,7 @@ router.get('/get_feed_channels/:feedId', standardLimiter, async (req, res) => {
                 include: [{
                     model: Feeds,
                     as: 'saver',
+                    attributes: { exclude: feedExcludeAttributes }
                 }],
                 order: [['display_order', 'ASC'], ['channel_name', 'ASC']]
             });
@@ -1376,6 +1380,7 @@ router.get('/get_feed_channels/:feedId', standardLimiter, async (req, res) => {
         const includeArray = [{
             model: Feeds,
             as: 'feed',
+            attributes: { exclude: feedExcludeAttributes }
         }];
         //Only include views if user is authenticated
         if (viewerId) {
@@ -1407,7 +1412,7 @@ router.get('/get_feed_channels/:feedId', standardLimiter, async (req, res) => {
             };
         });
         // Include knowledge graph for group feeds (one graph per subject)
-        const feed = await Feeds.findByPk(feedId, { attributes: ['is_group'] });
+        const feed = await Feeds.findByPk(feedId, { attributes: { exclude: ['category', 'follow_requests', 'connect_requests', 'connections'] } });
         let knowledgeGraph = null;
         if (feed?.is_group) {
             const graph = await KnowledgeGraphs.findOne({
@@ -1455,7 +1460,6 @@ router.get('/get_feed_channels/:feedId', standardLimiter, async (req, res) => {
                 };
             }
         }
-
         res.status(200).json({ success: true, channels: channelsWithStatus, knowledgeGraph });
     } catch (error) {
         console.error(new Date().toISOString(), '/get_feed_channels error:', error);
@@ -1472,13 +1476,14 @@ router.get('/get_feed_followers/:feedId', higherLimiter, authenticateCheck, asyn
                 model: Feeds,
                 as: 'followerFeed',
                 required: true,
+                attributes: { exclude: feedExcludeAttributes },
                 include: [{
                     model: Users,
                     attributes: ['user_id', 'site_role']
                 }]
             }],
             attributes: ['follow_id', 'follower_id', 'created_at'],
-            order: [[{ model: Feeds, as: 'followerFeed' }, 'feed_name', 'ASC']]
+            order: [[{ model: Feeds, as: 'followerFeed', attributes: { exclude: feedExcludeAttributes } }, 'feed_name', 'ASC']]
         });
         res.status(200).json({ success: true, followers });
     } catch (error) {
@@ -1503,8 +1508,8 @@ router.get('/get_saved_posts', standardLimiter, authenticateCheck, async (req, r
                 model: Posts,
                 as: 'post',
                 include: [
-                    { model: Feeds, as: 'poster' },
-                    { model: FeedChannels, as: 'parentChannel', include: [{ model: Feeds }] }
+                    { model: Feeds, as: 'poster', attributes: { exclude: feedExcludeAttributes } },
+                    { model: FeedChannels, as: 'parentChannel', include: [{ model: Feeds, attributes: { exclude: feedExcludeAttributes } }] }
                 ]
             }],
             raw: false
@@ -1521,10 +1526,9 @@ router.get('/get_saved_posts', standardLimiter, authenticateCheck, async (req, r
         }).filter(Boolean);
 
         const enrichedPosts = await enrichPosts(rawPosts, saverId, [
-            { model: Feeds, as: 'poster' },
-            { model: FeedChannels, as: 'parentChannel', include: [{ model: Feeds }] }
+            { model: Feeds, as: 'poster', attributes: { exclude: feedExcludeAttributes } },
+            { model: FeedChannels, as: 'parentChannel', include: [{ model: Feeds, attributes: { exclude: feedExcludeAttributes } }] }
         ]);
-
         const nativePosts = enrichedPosts.map(p => ({
             ...p,
             saved_at: savedAtMap.get(p.post_id)
@@ -1569,7 +1573,7 @@ router.get('/user_reposts/:feedId', higherLimiter, async (req, res) => {
 					model: Posts,
 					required: false,
 					include: [
-						{ model: Feeds, as: 'poster' },
+						{ model: Feeds, as: 'poster', attributes: { exclude: feedExcludeAttributes } },
 						{ model: FeedChannels, as: 'parentChannel' }
 					]
 				}
@@ -1851,8 +1855,6 @@ router.post('/toggle_lock', standardLimiter, authenticateCheck, async (req, res)
         return res.status(500).json({ success: false, message: 'Failed to set lock' });
     }
 });
-
-// /toggle_moderator removed — use /update_site_role instead
 
 router.post('/toggle_private', standardLimiter, authenticateCheck, async (req, res) => {
 	let transaction;

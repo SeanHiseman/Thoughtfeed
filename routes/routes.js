@@ -58,7 +58,8 @@ router.post('/search', standardLimiter, async (req, res) => {
                 ]
             },
             limit,
-            offset: feedOffset
+            offset: feedOffset,
+            attributes: { exclude: ['category', 'follow_requests', 'connect_requests', 'connections'] }
         });
         const feedData = await Promise.all(feeds.map(async (feed) => {
             const feedJSON = feed.toJSON();
@@ -105,7 +106,7 @@ router.post('/search', standardLimiter, async (req, res) => {
                 : false;
             const contents = await DeepFeedContent.findAll({
                 where: { deep_feed_id: df.deep_feed_id },
-                include: [{ model: Feeds, as: 'feed', attributes: ['feed_id', 'feed_name', 'feed_photo', 'is_group', 'description'] }],
+                include: [{ model: Feeds, as: 'feed', attributes: { exclude: ['category', 'follow_requests', 'connect_requests', 'connections'] } }],
                 order: [['display_order', 'ASC']],
                 raw: false
             });
@@ -124,11 +125,11 @@ router.post('/search', standardLimiter, async (req, res) => {
         const includeOptions = [{
             model: Feeds,
             as: 'poster',
+            attributes: { exclude: ['category', 'follow_requests', 'connect_requests', 'connections'] }
         }, {
             model: FeedChannels,
             as: 'parentChannel',
-            attributes: ['channel_id', 'channel_name'],
-            include: [{ model: Feeds, required: false }],
+            include: [{ model: Feeds, required: false, attributes: { exclude: ['category', 'follow_requests', 'connect_requests', 'connections'] } }], 
             required: false
         }, {
             as: 'quotedPost',
@@ -138,15 +139,14 @@ router.post('/search', standardLimiter, async (req, res) => {
                 {
                     as: 'poster',
                     model: Feeds,
-                    attributes: ['feed_id', 'feed_name', 'feed_photo']
+                    attributes: { exclude: ['category', 'follow_requests', 'connect_requests', 'connections'] }
                 },
                 {
                     as: 'parentChannel',
                     model: FeedChannels,
-                    attributes: ['channel_id', 'channel_name'],
                     include: [{
                         model: Feeds,
-                        attributes: ['feed_id', 'feed_name', 'is_group']
+                        attributes: { exclude: ['category', 'follow_requests', 'connect_requests', 'connections'] }
                     }]
                 }
             ]

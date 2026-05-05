@@ -22,6 +22,8 @@ const mediaDir = path.join(__dirname, '..', 'media', 'messages');
 if (!fs.existsSync(mediaDir)) fs.mkdirSync(mediaDir, { recursive: true });
 const router = Router();
 
+const feedExcludeAttributes = ['category', 'follow_requests', 'connect_requests', 'connections'];
+
 const checkStorageLimit = async (req, res, next) => {
     try {
         const user = await Users.findByPk(req.session.user_id);
@@ -364,17 +366,17 @@ router.get('/get_chat_messages', authenticateCheck, async (req, res) => {
         const messages = await Messages.findAll({
             where: { chat_id: channelId },
             include: [
-                { model: Feeds },
+                { model: Feeds, attributes: { exclude: feedExcludeAttributes }, as: 'sender' },
                 {
                     model: Posts,
                     as: 'sharedPost',
                     required: false,
                     include: [
-                        { model: Feeds, as: 'poster' },
+                        { model: Feeds, as: 'poster', attributes: { exclude: feedExcludeAttributes } },
                         {
                             model: FeedChannels,
                             as: 'parentChannel',
-                            include: [{ model: Feeds }]
+                            include: [{ model: Feeds, attributes: { exclude: feedExcludeAttributes } }]
                         },
                         {
                             model: PostVotes,
@@ -437,6 +439,7 @@ router.get('/get_chats/:feedId', authenticateCheck, async (req, res) => {
         const { connectionName } = req.query;
         const connectionFeed = await Feeds.findOne({
             where: { feed_name: connectionName },
+            attributes: { exclude: feedExcludeAttributes }
         });
         if (!connectionFeed) {
             return res.status(404).json({ success: false, message: 'Connection not found' });
@@ -474,6 +477,7 @@ router.get('/get_connection/:connectionName', authenticateCheck, async (req, res
         const connectionName = req.params.connectionName;
         const connectionFeed = await Feeds.findOne({
             where: { feed_name: connectionName },
+            attributes: { exclude: feedExcludeAttributes }
         });
         if (!connectionFeed) {
             return res.status(404).json({ success: false, message: 'Connection not found' });
@@ -498,9 +502,11 @@ router.get('/get_connections', authenticateCheck, async (req, res) => {
             include: [{
                 model: Feeds,
                 as: 'Feed1',
+                attributes: { exclude: feedExcludeAttributes }
             }, {
                 model: Feeds,
                 as: 'Feed2',
+                attributes: { exclude: feedExcludeAttributes }
             }],
             where: {
                 [Op.or]: [
@@ -540,6 +546,7 @@ router.get('/get_connect_requests', authenticateCheck, async (req, res) => {
             include: [{
                 model: Feeds, 
                 as: 'sender',
+                attributes: { exclude: feedExcludeAttributes },
                 required: true,
             }],
             limit: parseInt(limit) || 100,
@@ -596,11 +603,11 @@ router.post('/send_shared_post', authenticateCheck, async (req, res) => {
         const post = await Posts.findOne({
             where: { post_id },
             include: [
-                { model: Feeds, as: 'poster' },
+                { model: Feeds, as: 'poster', attributes: { exclude: feedExcludeAttributes } },
                 {
                     model: FeedChannels,
                     as: 'parentChannel',
-                    include: [{ model: Feeds }]
+                    include: [{ model: Feeds, attributes: { exclude: feedExcludeAttributes } }]
                 },
                 {
                     model: PostVotes,
@@ -655,7 +662,7 @@ router.post('/send_shared_post', authenticateCheck, async (req, res) => {
                         {
                             model: FeedChannels,
                             as: 'parentChannel',
-                            include: [{ model: Feeds }]
+                            include: [{ model: Feeds, attributes: { exclude: feedExcludeAttributes } }]
                         },
                         {
                             model: PostVotes,
@@ -774,11 +781,9 @@ router.get('/get_notifications', authenticateCheck, async (req, res) => {
             attributes: ['post_id']
         });
         const userPostIds = userPosts.map(p => p.post_id);
-
         if (userPostIds.length === 0) {
             return res.status(200).json({ success: true, notifications: [], hasMore: false });
         }
-
         //Find all replies to user's posts with full includes
         const replies = await Posts.findAll({
             where: {
@@ -790,10 +795,10 @@ router.get('/get_notifications', authenticateCheck, async (req, res) => {
                     model: FeedChannels,
                     as: 'parentChannel',
                     attributes: ['channel_id', 'channel_name', 'feed_id'],
-                    include: [{ model: Feeds }],
+                    include: [{ model: Feeds, attributes: { exclude: feedExcludeAttributes } }],
                     required: false
                 },
-                { model: Feeds, as: 'poster' },
+                { model: Feeds, as: 'poster', attributes: { exclude: feedExcludeAttributes } },
                 {
                     model: Posts,
                     as: 'quotedPost',
@@ -802,7 +807,7 @@ router.get('/get_notifications', authenticateCheck, async (req, res) => {
                         {
                             model: Feeds,
                             as: 'poster',
-                            attributes: ['feed_id', 'feed_name', 'feed_photo']
+                            attributes: { exclude: feedExcludeAttributes }
                         },
                         {
                             model: FeedChannels,
@@ -810,7 +815,7 @@ router.get('/get_notifications', authenticateCheck, async (req, res) => {
                             attributes: ['channel_id', 'channel_name'],
                             include: [{
                                 model: Feeds,
-                                attributes: ['feed_id', 'feed_name', 'is_group']
+                                attributes: { exclude: feedExcludeAttributes }
                             }]
                         }
                     ]
@@ -829,10 +834,10 @@ router.get('/get_notifications', authenticateCheck, async (req, res) => {
                             model: FeedChannels,
                             as: 'parentChannel',
                             attributes: ['channel_id', 'channel_name', 'feed_id'],
-                            include: [{ model: Feeds }],
+                            include: [{ model: Feeds, attributes: { exclude: feedExcludeAttributes } }],
                             required: false
                         },
-                        { model: Feeds, as: 'poster' },
+                        { model: Feeds, as: 'poster', attributes: { exclude: feedExcludeAttributes } },
                         {
                             model: Posts,
                             as: 'quotedPost',
@@ -841,7 +846,7 @@ router.get('/get_notifications', authenticateCheck, async (req, res) => {
                                 {
                                     model: Feeds,
                                     as: 'poster',
-                                    attributes: ['feed_id', 'feed_name', 'feed_photo']
+                                    attributes: { exclude: feedExcludeAttributes }
                                 },
                                 {
                                     model: FeedChannels,
@@ -849,7 +854,7 @@ router.get('/get_notifications', authenticateCheck, async (req, res) => {
                                     attributes: ['channel_id', 'channel_name'],
                                     include: [{
                                         model: Feeds,
-                                        attributes: ['feed_id', 'feed_name', 'is_group']
+                                        attributes: { exclude: feedExcludeAttributes }
                                     }]
                                 }
                             ]
@@ -913,12 +918,10 @@ router.get('/get_notifications', authenticateCheck, async (req, res) => {
 router.post('/mark_notification_seen', authenticateCheck, async (req, res) => {
     try {
         const { postId } = req.body;
-
         await Posts.update(
             { notification_seen: true },
             { where: { post_id: postId } }
         );
-
         res.status(200).json({ success: true });
     } catch (error) {
         console.error(new Date().toISOString(), '/mark_notification_seen error:', error);
@@ -929,16 +932,13 @@ router.post('/mark_notification_seen', authenticateCheck, async (req, res) => {
 router.post('/mark_notifications_seen', authenticateCheck, async (req, res) => {
     try {
         const { postIds } = req.body;
-
         if (!Array.isArray(postIds) || postIds.length === 0) {
             return res.status(400).json({ success: false, message: 'Invalid post IDs' });
         }
-
         await Posts.update(
             { notification_seen: true },
             { where: { post_id: { [Op.in]: postIds } } }
         );
-
         res.status(200).json({ success: true });
     } catch (error) {
         console.error(new Date().toISOString(), '/mark_notifications_seen error:', error);
