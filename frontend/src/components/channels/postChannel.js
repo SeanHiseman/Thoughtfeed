@@ -99,6 +99,9 @@ const PostChannel = ({ channelId, channelName, feed, isDraft, isEditMode, isGrou
 	});
 
 	const [generating, setGenerating] = useState(() => !!lessonsGenerating);
+	const generatingStartRef = useRef(Date.now());
+	const seenPostIdsRef = useRef(new Set());
+	const [appendedPosts, setAppendedPosts] = useState([]);
 
 	const { data: postsData, error: postsError, fetchNextPage, hasNextPage, isFetchingNextPage, isLoading: postsLoading } = useInfiniteQuery({
 		enabled: !post_id && !isDraft && channelReady,
@@ -165,13 +168,45 @@ const PostChannel = ({ channelId, channelName, feed, isDraft, isEditMode, isGrou
 
 	const allPosts = postsData?.pages.flat() || [];
 
+	// Stop polling when expected lesson count reached, or after 10-minute timeout
 	useEffect(() => {
-		if (generating && allPosts.length > 0) {
+		if (!generating) return;
+		if (Date.now() - generatingStartRef.current > 10 * 60 * 1000) {
 			localStorage.removeItem(`lessonsGenerating_${feedId}`);
+			localStorage.removeItem(`lessonsExpected_${feedId}`);
+			setGenerating(false);
+			return;
+		}
+		if (allPosts.length === 0) return;
+		const expected = parseInt(localStorage.getItem(`lessonsExpected_${feedId}`)) || 0;
+		if (expected > 0 && allPosts.length >= expected) {
+			localStorage.removeItem(`lessonsGenerating_${feedId}`);
+			localStorage.removeItem(`lessonsExpected_${feedId}`);
 			setGenerating(false);
 		}
 	}, [allPosts.length, feedId, generating]);
-	const filteredPosts = allPosts;
+
+	// Append new lessons at the bottom during generation to prevent scroll jumps
+	useEffect(() => {
+		if (!generating) {
+			if (seenPostIdsRef.current.size > 0) {
+				seenPostIdsRef.current.clear();
+				setAppendedPosts([]);
+			}
+			return;
+		}
+		const newPosts = allPosts.filter(p => !seenPostIdsRef.current.has(p.post_id));
+		if (newPosts.length === 0) return;
+		for (const p of newPosts) seenPostIdsRef.current.add(p.post_id);
+		setAppendedPosts(prev => {
+			const allPostsMap = new Map(allPosts.map(p => [p.post_id, p]));
+			const updated = prev.map(p => allPostsMap.get(p.post_id) || p);
+			const sortedNew = [...newPosts].sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
+			return [...updated, ...sortedNew];
+		});
+	}, [allPosts, generating]);
+
+	const filteredPosts = generating ? appendedPosts : allPosts;
 	let channelMessage = '';
 
 	if (post_id && !isEditMode) {

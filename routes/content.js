@@ -1,5 +1,5 @@
 import { CourseProgress, Feeds, FeedChannels, FeedWidgets, KnowledgeGraphs, KnowledgeNodes, LessonConcepts, LessonConversations, LessonScores, LessonSections, Posts, PostDrafts, PostVotes, Reposts, SavedPosts, Users, ViewedPosts } from '../models/relationships.js';
-import { getNextLessons, getPrevLessons } from '../functions/lessons/nodeHelpers.js';
+import { getNextLessons, getPrevLessons, attachLessonNavigation } from '../functions/lessons/nodeHelpers.js';
 import { enrichPosts } from '../functions/enrichPosts.js';
 import authenticateCheck from '../functions/checks/authenticateCheck.js';
 import cheerio from 'cheerio';
@@ -343,10 +343,11 @@ router.post('/channel_posts', standardLimiter, async (req, res) => {
 					else { p.next_lessons = successors; p.prev_lessons = predecessors; }
 				}
 			}
-			// Fallback: for lesson posts still without next_lessons, use other lessons in same channel
-			const unlinked = lessonPosts.filter(p => !(p.dataValues ? p.dataValues.next_lessons : p.next_lessons));
-			if (unlinked.length) {
-				const chanIds = [...new Set(unlinked.map(p => (p.dataValues || p).channel_id).filter(Boolean))];
+			// Fallback: for lesson posts without next_lessons or prev_lessons, use other lessons in same channel
+			const unlinkedNext = lessonPosts.filter(p => !(p.dataValues ? p.dataValues.next_lessons?.length : p.next_lessons?.length));
+			const unlinkedPrev = lessonPosts.filter(p => !(p.dataValues ? p.dataValues.prev_lessons?.length : p.prev_lessons?.length));
+			const chanIds = [...new Set([...unlinkedNext.map(p => (p.dataValues || p).channel_id), ...unlinkedPrev.map(p => (p.dataValues || p).channel_id)].filter(Boolean))];
+			if (chanIds.length) {
 				const chanSiblings = await Posts.findAll({
 					where: { channel_id: chanIds, post_id: { [Op.notIn]: lessonPostIds }, lesson_content: { [Op.ne]: null } },
 					attributes: ['post_id', 'channel_id', 'lesson_content'],
@@ -371,11 +372,17 @@ router.post('/channel_posts', standardLimiter, async (req, res) => {
 						url: f?.feed_name && s.parentChannel?.channel_name ? `/${f.is_group ? 'g' : 'u'}/${f.feed_name}/${s.parentChannel.channel_name}/${s.post_id}` : null
 					});
 				}
-				for (const p of unlinked) {
+				for (const p of unlinkedNext) {
 					const cid = (p.dataValues || p).channel_id;
 					const siblings = (sibsByChannel[cid] || []).slice(0, 3);
 					if (p.dataValues) p.dataValues.next_lessons = siblings;
 					else p.next_lessons = siblings;
+				}
+				for (const p of unlinkedPrev) {
+					const cid = (p.dataValues || p).channel_id;
+					const siblings = (sibsByChannel[cid] || []).slice(0, 3);
+					if (p.dataValues) p.dataValues.prev_lessons = siblings;
+					else p.prev_lessons = siblings;
 				}
 			}
 		}
@@ -756,8 +763,10 @@ router.post("/explore_posts", standardLimiter, async (req, res) => {
             include: includeOptions,
             order: [['rank_hotness', 'DESC']],
         });
+        const enrichedPosts = await enrichPosts(posts, viewerId, includeOptions);
+        await attachLessonNavigation(enrichedPosts);
         const hasMore = postIds.length === limit;
-        res.status(200).json({ hasMore, posts });
+        res.status(200).json({ hasMore, posts: enrichedPosts });
     } catch (error) {
         console.error(new Date().toISOString(), '/explore_posts error:', error);
         res.status(500).json({ success: false, message: 'Error fetching explore posts.' });

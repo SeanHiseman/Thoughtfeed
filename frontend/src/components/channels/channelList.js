@@ -128,6 +128,35 @@ const ChannelList = ({ canReorder = false, channels, feedId, feedName, isChat, i
 		getFeedChannels();
 	}, [getFeedChannels]);
 
+	// Poll for topic channels and knowledge graph while subject setup is in progress
+	useEffect(() => {
+		if (!feedId || isChat || !localStorage.getItem(`feedSetupInProgress_${feedId}`)) return;
+		const poll = async () => {
+			try {
+				const response = await api.get(`/get_feed_channels/${feedId}`);
+				if (!response.data.success) return;
+				const newChannels = response.data.channels || [];
+				setChannels(newChannels);
+				if (response.data.knowledgeGraph && setKnowledgeGraphs) {
+					setKnowledgeGraphs(response.data.knowledgeGraph);
+				}
+				const nodeCount = response.data.knowledgeGraph?.node_count || 0;
+				if (nodeCount > 0) {
+					localStorage.setItem(`lessonsExpected_${feedId}`, String(nodeCount));
+					localStorage.removeItem(`feedSetupInProgress_${feedId}`);
+					localStorage.setItem(`feedChannels_${feedId}`, JSON.stringify({
+						channels: newChannels,
+						knowledgeGraph: response.data.knowledgeGraph || null
+					}));
+					clearInterval(intervalId);
+				}
+			} catch {}
+		};
+		const intervalId = setInterval(poll, 3000);
+		poll();
+		return () => clearInterval(intervalId);
+	}, [feedId, isChat, setChannels, setKnowledgeGraphs]);
+
 	const sensors = useSensors(
 		useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
 		useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 5 } }),

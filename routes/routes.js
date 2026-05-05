@@ -1,4 +1,5 @@
 import { enrichPosts } from '../functions/enrichPosts.js';
+import { attachLessonNavigation } from '../functions/lessons/nodeHelpers.js';
 import authenticateCheck from '../functions/checks/authenticateCheck.js';
 import ConnectCheck from '../functions/checks/connectCheck.js';
 import { ConnectRequests, DeepFeeds, DeepFeedContent, DeepFeedFollowers, Feedback, Feeds, FeedChannels, FollowRequests, Posts, PostVotes, Reposts, SavedPosts } from '../models/relationships.js';
@@ -174,6 +175,7 @@ router.post('/search', standardLimiter, async (req, res) => {
         const orderMap = new Map(orderedIds.map((id, i) => [id, i]));
         rawPosts.sort((a, b) => orderMap.get(a.post_id) - orderMap.get(b.post_id));
         const posts = await enrichPosts(rawPosts, searcherId, includeOptions);
+        await attachLessonNavigation(posts);
         res.status(200).json({
             feeds: feedData,
             combinedFeeds,

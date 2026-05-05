@@ -1,4 +1,5 @@
 import { enrichPosts } from '../functions/enrichPosts.js';
+import { attachLessonNavigation } from '../functions/lessons/nodeHelpers.js';
 import randomFeedColor from '../functions/randomFeedColor.js';
 import authenticateCheck from '../functions/checks/authenticateCheck.js';
 import { callGrok } from './lessons.js';
@@ -6,7 +7,6 @@ import { extractImageContent, extractPdfContent, extractPdfText } from '../funct
 import { logTokenCost } from '../functions/lessons/api.js';
 import { createGraphForFeed, generateGraphLessons } from './knowledgeGraph.js';
 import { generateLessonFromNode } from '../functions/lessons/lessonGenerator.js';
-import { generateAndStoreNodeConcepts } from '../functions/lessons/concepts.js';
 import ConnectCheck from '../functions/checks/connectCheck.js';
 import { Concepts, ConnectRequests, CourseProgress, DeepFeeds, DeepFeedContent, DeepFeedFollowers, Feeds, FeedChannels, FeedChannelMessages, FeedChannelViews, Followers, FollowRequests, KnowledgeGraphs, KnowledgeNodes, LessonConcepts, LessonConversations, LessonScores, LessonSections, Posts, PostVotes, Reposts, SavedPosts, SavedPostChannels, UserNodeProgress, Users } from '../models/relationships.js';
 import DeleteMedia from '../functions/media_handling/deleteMedia.js';
@@ -540,110 +540,112 @@ router.post('/create_feed', standardLimiter, authenticateCheck, checkProfileStor
                 follower_id: viewerFeedId,
                 feed_id: feed.feed_id,
             });
-            // Create topic channels + trigger knowledge graph generation
-            const topicChannels = [];
-            if (isGroup === 'true' || isGroup === true) {
-                let topicNames = [];
-                if (autoGenerateTopics === 'true' && (feedName || description || attachmentContent)) {
+            const isGroupFeed = isGroup === 'true' || isGroup === true;
+            // For group feeds, respond immediately and run all setup in background
+            if (isGroupFeed) {
+                res.status(201).json({ success: true, feed, setup_in_progress: true });
+                const hasMembership = req.currentUser?.has_membership || false;
+                // Capture closure vars before async
+                const bgFeedId = feed.feed_id;
+                const bgFeedName = feed.feed_name;
+                const bgType = type;
+                (async () => {
                     try {
-                        const attachmentSection = attachmentContent
-                            ? `\n\nDocument content (use this to derive specific topics):\n${attachmentContent.slice(0, 1500)}`
-                            : '';
-                        const { parsed, completion } = await callGrok({
-                            client: grok,
-                            systemPrompt: attachmentContent
-                                ? 'You are an expert curriculum designer. Given a subject and attached document, generate 3-5 topics that directly reflect the content of the document. Topic names MUST be 1-3 words, max 25 characters.'
-                                : 'You are an expert curriculum designer. Given a subject name and description, generate a list of at least 10 core academic topics ordered by expected learning progression, starting with foundational topics first.',
-                            userPrompt: `Subject: "${feedName}"\nDescription: "${description || feedName}"${attachmentSection}\n\nReturn JSON: {"topics": ["Topic 1", "Topic 2", ...]} where topics are ordered from first to last in a typical learning sequence.`,
-                            imageAttachment: null,
-                            maxTokensOverride: 1024
-                        });
-                        logTokenCost('topic generation', completion.usage);
-                        topicNames = Array.isArray(parsed?.topics) ? parsed.topics.slice(0, attachmentContent ? 5 : 10) : [];
-                        console.log(`[create_feed] Topics generated: ${topicNames.join(', ')}`);
-                    } catch (err) {
-                        console.error('[create_feed] Auto topic generation failed:', err.message);
-                    }
-                } else if (topicsJson) {
-                    try { topicNames = JSON.parse(topicsJson); } catch {}
-                }
-                let displayOrder = 1;
-                for (const name of topicNames) {
-                    const trimmed = String(name).trim().slice(0, 50);
-                    if (!trimmed) continue;
-                    const ch = await FeedChannels.create({
-                        channel_id: v4(),
-                        channel_name: trimmed,
-                        feed_id: feed.feed_id,
-                        is_posts: true,
-                        is_chat: true,
-                        display_order: displayOrder++,
-                    });
-                    topicChannels.push({ channel_id: ch.channel_id, channel_name: ch.channel_name });
-                }
-                // Generate graph, then respond immediately — lesson generation runs in background
-                if (topicChannels.length > 0) {
-                    const hasMembership = req.currentUser?.has_membership || false;
-                    let graphResult = null;
-                    try {
-                        graphResult = await createGraphForFeed(feed.feed_id, feed.feed_name, topicChannels, grok, hasMembership, attachmentContent || null);
-                    } catch (err) {
-                        console.error(`[create_feed] Graph generation failed for "${feed.feed_name}":`, err.message);
-                    }
-                    console.log(`[create_feed] DONE "${feed.feed_name}" — ${topicChannels.length} topics, graph created`);
-                    res.status(201).json({ success: true, feed, topicChannels, lessons_generating: true });
-                    // Everything below runs after the response is sent
-                    if (graphResult) {
-                        (async () => {
+                        // Step 1: Generate topic names
+                        let topicNames = [];
+                        if (autoGenerateTopics === 'true' && (feedName || description || attachmentContent)) {
                             try {
-                                // Await Haiku now — it has been running in parallel the whole time
-                                if (richContentPromise) {
-                                    const { content: richContent } = await richContentPromise;
-                                    lessonAttachmentContent = richContent || attachmentContent;
-                                }
-                                const sortedNodes = [...(graphResult.nodes || [])].sort((a, b) => (a.depth || 0) - (b.depth || 0));
-                                const firstNode = sortedNodes[0];
-                                if (firstNode) {
-                                    const nodeById = {};
-                                    for (const n of graphResult.nodes) nodeById[n.node_id] = n;
-                                    const topicNameMap = {};
-                                    for (const tc of topicChannels) topicNameMap[tc.channel_id] = tc.channel_name;
-                                    // Pre-generate concepts for all nodes before any lesson starts
-                                    const nodeConceptsMap = await generateAndStoreNodeConcepts(graphResult.graph_id, graphResult.nodes, feed.feed_name, topicNameMap, grok, callGrok);
-                                    const firstNodePrereqIds = firstNode.prerequisites || [];
-                                    const firstNodePrereqs = firstNodePrereqIds.map(id => nodeById[id]?.title).filter(Boolean);
-                                    const firstNodePrereqConcepts = [...new Set(firstNodePrereqIds.flatMap(id => nodeConceptsMap[id] || []))];
-                                    const firstNodeSubsequents = graphResult.nodes
-                                        .filter(n => Array.isArray(n.prerequisites) && n.prerequisites.includes(firstNode.node_id))
-                                        .map(n => n.title);
-                                    await KnowledgeNodes.update({ is_generating: true }, { where: { node_id: firstNode.node_id } });
-                                    await generateLessonFromNode({
-                                        grok,
-                                        node: firstNode,
-                                        feedId: feed.feed_id,
-                                        channelId: firstNode.topic_id || null,
-                                        isPrivate: type === 'private',
-                                        callGrok,
-                                        logPrefix: '[create_feed:first]',
-                                        attachmentContent: lessonAttachmentContent || '',
-                                        subjectName: feed.feed_name,
-                                        topicName: firstNode.topic_id ? (topicNameMap[firstNode.topic_id] || '') : '',
-                                        prerequisiteNodes: firstNodePrereqs,
-                                        subsequentNodes: firstNodeSubsequents,
-                                        prerequisiteConceptsList: firstNodePrereqConcepts
-                                    });
-                                    generateGraphLessons(graphResult.graph_id, feed.feed_id, grok, [firstNode.node_id], lessonAttachmentContent || '');
-                                }
+                                const attachmentSection = attachmentContent
+                                    ? `\n\nDocument content (use this to derive specific topics):\n${attachmentContent.slice(0, 1500)}`
+                                    : '';
+                                const { parsed, completion } = await callGrok({
+                                    client: grok,
+                                    systemPrompt: attachmentContent
+                                        ? 'You are an expert curriculum designer. Given a subject and attached document, generate 3-5 topics that directly reflect the content of the document. Topic names MUST be 1-3 words, max 25 characters.'
+                                        : 'You are an expert curriculum designer. Given a subject name and description, generate a list of at least 10 core academic topics ordered by expected learning progression, starting with foundational topics first.',
+                                    userPrompt: `Subject: "${feedName}"\nDescription: "${description || feedName}"${attachmentSection}\n\nReturn JSON: {"topics": ["Topic 1", "Topic 2", ...]} where topics are ordered from first to last in a typical learning sequence.`,
+                                    imageAttachment: null,
+                                    maxTokensOverride: 1024
+                                });
+                                logTokenCost('topic generation', completion.usage);
+                                topicNames = Array.isArray(parsed?.topics) ? parsed.topics.slice(0, attachmentContent ? 5 : 10) : [];
+                                console.log(`[create_feed] Topics generated: ${topicNames.join(', ')}`);
                             } catch (err) {
-                                console.error(`[create_feed] Lesson generation failed for "${feed.feed_name}":`, err.message);
+                                console.error('[create_feed] Auto topic generation failed:', err.message);
                             }
-                        })();
+                        } else if (topicsJson) {
+                            try { topicNames = JSON.parse(topicsJson); } catch {}
+                        }
+                        // Step 2: Create topic channels
+                        const topicChannels = [];
+                        let displayOrder = 1;
+                        for (const name of topicNames) {
+                            const trimmed = String(name).trim().slice(0, 50);
+                            if (!trimmed) continue;
+                            const ch = await FeedChannels.create({
+                                channel_id: v4(),
+                                channel_name: trimmed,
+                                feed_id: bgFeedId,
+                                is_posts: true,
+                                is_chat: true,
+                                display_order: displayOrder++,
+                            });
+                            topicChannels.push({ channel_id: ch.channel_id, channel_name: ch.channel_name });
+                        }
+                        if (topicChannels.length === 0) return;
+                        // Step 3: Generate knowledge graph
+                        let graphResult = null;
+                        try {
+                            graphResult = await createGraphForFeed(bgFeedId, bgFeedName, topicChannels, grok, hasMembership, attachmentContent || null);
+                        } catch (err) {
+                            console.error(`[create_feed] Graph generation failed for "${bgFeedName}":`, err.message);
+                        }
+                        if (!graphResult) return;
+                        console.log(`[create_feed] Graph ready for "${bgFeedName}" — ${topicChannels.length} topics, ${graphResult.nodes?.length || 0} nodes`);
+                        // Step 4: Generate first lesson immediately, rest via generateGraphLessons
+                        // Await Haiku PDF content — has been running in parallel the whole time
+                        if (richContentPromise) {
+                            const { content: richContent } = await richContentPromise;
+                            lessonAttachmentContent = richContent || attachmentContent;
+                        }
+                        const sortedNodes = [...(graphResult.nodes || [])].sort((a, b) => (a.depth || 0) - (b.depth || 0));
+                        const firstNode = sortedNodes[0];
+                        if (firstNode) {
+                            const nodeById = {};
+                            for (const n of graphResult.nodes) nodeById[n.node_id] = n;
+                            const topicNameMap = {};
+                            for (const tc of topicChannels) topicNameMap[tc.channel_id] = tc.channel_name;
+                            const firstNodePrereqIds = firstNode.prerequisites || [];
+                            const firstNodePrereqs = firstNodePrereqIds.map(id => nodeById[id]?.title).filter(Boolean);
+                            const firstNodeSubsequents = graphResult.nodes
+                                .filter(n => Array.isArray(n.prerequisites) && n.prerequisites.includes(firstNode.node_id))
+                                .map(n => n.title);
+                            await KnowledgeNodes.update({ is_generating: true }, { where: { node_id: firstNode.node_id } });
+                            await generateLessonFromNode({
+                                grok,
+                                node: firstNode,
+                                feedId: bgFeedId,
+                                channelId: firstNode.topic_id || null,
+                                isPrivate: bgType === 'private',
+                                callGrok,
+                                logPrefix: '[create_feed:first]',
+                                attachmentContent: lessonAttachmentContent || '',
+                                subjectName: bgFeedName,
+                                topicName: firstNode.topic_id ? (topicNameMap[firstNode.topic_id] || '') : '',
+                                prerequisiteNodes: firstNodePrereqs,
+                                subsequentNodes: firstNodeSubsequents,
+                                prerequisiteConceptsList: []
+                            });
+                            generateGraphLessons(graphResult.graph_id, bgFeedId, grok, [firstNode.node_id], lessonAttachmentContent || '');
+                        }
+                    } catch (err) {
+                        console.error(`[create_feed] Background setup failed for "${feed.feed_name}":`, err.message);
                     }
-                    return;
-                }
+                })();
+                return;
             }
             console.log(`[create_feed] DONE "${feed.feed_name}"`);
-            res.status(201).json({ success: true, feed, topicChannels });
+            res.status(201).json({ success: true, feed, topicChannels: [] });
         } catch (error) {
             console.error(new Date().toISOString(), '/create_feed error:', error);
             res.status(500).json({ success: false, message: 'Failed to create subject' });
@@ -892,6 +894,10 @@ router.post('/deep_feed_posts', standardLimiter, async (req, res) => {
                 rawPosts.sort((a, b) => orderMap.get(a.post_id) - orderMap.get(b.post_id));
                 posts = await enrichPosts(rawPosts, viewerId, includeOptions);
             }
+        }
+
+        if (posts.length) {
+            await attachLessonNavigation(posts);
         }
 
         return res.status(200).json({ deepFeed, posts, status: 'ok', message: '', success: true });

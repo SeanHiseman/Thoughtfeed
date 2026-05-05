@@ -110,9 +110,9 @@ const CreateSubjectModal = ({
                 const created = response.data?.feed;
                 resetState();
                 onCreated(created, {
-                    post_id: response.data.first_post_id || null,
-                    title: response.data.first_post_title || null,
-                    lessons_generating: response.data.lessons_generating || false
+                    setup_in_progress: response.data.setup_in_progress || false,
+                    lessons_generating: response.data.lessons_generating || false,
+                    expected_lesson_count: response.data.expected_lesson_count || 0
                 });
             }
         } catch (err) {

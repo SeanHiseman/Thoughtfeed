@@ -56,10 +56,10 @@ const ContentWidget = ({ canRemove = false, collapsed = false, display = false, 
 	const [showOptionsDropdown, setShowOptionsDropdown] = useState(false);
 	const [showRepostDropdown, setShowRepostDropdown] = useState(false);
 	const [showFullLesson, setShowFullLesson] = useState(false);
-	const [collapsedNextLessons, setCollapsedNextLessons] = useState(post?.next_lessons || []);
+	const [collapsedNextLessons, setCollapsedNextLessons] = useState((post?.next_lessons || []).slice(0, 3));
 	const [collapsedGeneratingNode, setCollapsedGeneratingNode] = useState(null);
-	const [collapsedPrevLessons, setCollapsedPrevLessons] = useState(post?.prev_lessons || []);
-	const [showBranchPrevLessons, setShowBranchPrevLessons] = useState(true);
+	const [collapsedPrevLessons, setCollapsedPrevLessons] = useState((post?.prev_lessons || []).slice(0, 3));
+	const [showBranchPrevLessons, setShowBranchPrevLessons] = useState(false);
 	// Lazily fetch lesson_content if this is a lesson post without it (e.g. just-created)
 	const [lazyLessonContent, setLazyLessonContent] = useState(null);
 	useEffect(() => {
@@ -572,33 +572,6 @@ const ContentWidget = ({ canRemove = false, collapsed = false, display = false, 
 					/>
 				) : (
 				<>
-				{collapsed && onPrevLesson && collapsedPrevLessons.length > 0 && (
-					<div className="lesson-container">
-						<div className="lesson-next-options">
-							<button className="lesson-section-toggle" onClick={e => { e.stopPropagation(); setShowBranchPrevLessons(p => !p); }}>
-								<h2 className="lesson-section-title">Previous</h2>
-								{showBranchPrevLessons ? <FaChevronUp /> : <FaChevronDown />}
-							</button>
-							{showBranchPrevLessons && (
-								<div className="lesson-next-list">
-									{collapsedPrevLessons.map(lesson => (
-										<button
-											key={lesson.node_id || lesson.post_id}
-											className={`lesson-next-item${openPrevIds.has(String(lesson.post_id)) ? ' open' : ''}`}
-											onClick={e => { e.stopPropagation(); onPrevLesson(lesson); }}
-										>
-											<div className="lesson-next-info">
-												<span className="lesson-next-title">{lesson.title}</span>
-												{lesson.description && <span className="lesson-next-desc">{lesson.description}</span>}
-											</div>
-											<FaArrowLeft className="lesson-next-arrow" />
-										</button>
-									))}
-								</div>
-							)}
-						</div>
-					</div>
-				)}
 				<div className="lesson-clip-wrapper">
 					<button
 						className="lesson-collapse-btn"
@@ -608,39 +581,62 @@ const ContentWidget = ({ canRemove = false, collapsed = false, display = false, 
 						{showFullLesson ? <FaChevronUp /> : <FaChevronDown />}
 					</button>
 					<div className={`lesson-clip ${showFullLesson ? 'lesson-clip-expanded' : ''}`} onClick={handleLessonClick} style={{ cursor: !showFullLesson ? 'pointer' : 'default' }}>
-						<LessonContent lessonContent={effectiveLessonContent} openNextIds={openNextIds} openPrevIds={openPrevIds} postId={post.post_id} channelId={post.channel_id} feedId={post.poster_id} hideNextLessons={collapsed} hidePrevLessons={collapsed} initialChatMessages={post.chat_messages} maxSections={showFullLesson ? undefined : 1} nextLessons={post.next_lessons} onNextLesson={onNextLesson} onNextLessonsUpdate={collapsed ? setCollapsedNextLessons : undefined} onPrevLesson={onPrevLesson} onPrevLessonsUpdate={collapsed ? setCollapsedPrevLessons : undefined} prevLessons={prevLessons ?? post?.prev_lessons} />
-						{!showFullLesson && <div className="lesson-clip-fade" />}
+						<LessonContent lessonContent={effectiveLessonContent} openNextIds={openNextIds} openPrevIds={openPrevIds} postId={post.post_id} channelId={post.channel_id} feedId={post.poster_id} hideNextLessons={collapsed || !showFullLesson} hidePrevLessons={collapsed} initialChatMessages={post.chat_messages} maxSections={showFullLesson ? undefined : 1} nextLessons={post.next_lessons} onNextLesson={onNextLesson} onNextLessonsUpdate={collapsed ? setCollapsedNextLessons : undefined} onPrevLesson={onPrevLesson} onPrevLessonsUpdate={collapsed ? setCollapsedPrevLessons : undefined} prevLessons={prevLessons ?? post?.prev_lessons} />
+						{!showFullLesson && (
+							<>
+								<div className="lesson-clip-fade" />
+								<div className="lesson-click-to-expand">click to expand</div>
+							</>
+						)}
 					</div>
 				</div>
-				{collapsed && onNextLesson && collapsedNextLessons.some(l => l.graph_id) && collapsedNextLessons.length > 0 && (
+				{collapsed && showFullLesson && (onNextLesson || onPrevLesson) && (collapsedPrevLessons.length > 0 || (collapsedNextLessons.some(l => l.graph_id) && collapsedNextLessons.length > 0)) && (
 					<div className="lesson-container">
 					<div className="lesson-next-options">
+						{collapsedPrevLessons.length > 0 && collapsedNextLessons.some(l => l.graph_id) && collapsedNextLessons.length > 0 && (
+							<button
+								className="lesson-nav-toggle"
+								onClick={e => { e.stopPropagation(); setShowBranchPrevLessons(p => !p); }}
+								title={showBranchPrevLessons ? 'Show next lessons' : 'Show previous lessons'}
+							>
+								<span className={showBranchPrevLessons ? 'active' : 'faded'}>Previous</span>
+								<span className="toggle-slash">/</span>
+								<span className={!showBranchPrevLessons ? 'active' : 'faded'}>Next</span>
+							</button>
+						)}
 						<div className="lesson-next-list">
-							{collapsedNextLessons.map(lesson => {
+							{(showBranchPrevLessons ? collapsedPrevLessons : collapsedNextLessons).map(lesson => {
 								const hasLesson = !!lesson.post_id;
-								const isGenerating = collapsedGeneratingNode === lesson.node_id || lesson.is_generating;
+								const isGenerating = showBranchPrevLessons ? false : (collapsedGeneratingNode === lesson.node_id || lesson.is_generating);
 								return (
 									<button
-										key={lesson.node_id}
-										className={`lesson-next-item${!hasLesson ? ' lesson-next-generate' : ''}${hasLesson && openNextIds.has(String(lesson.post_id)) ? ' open' : ''}`}
+										key={lesson.node_id || lesson.post_id}
+										className={`lesson-next-item${!hasLesson && !showBranchPrevLessons ? ' lesson-next-generate' : ''}${hasLesson && (showBranchPrevLessons ? openPrevIds.has(String(lesson.post_id)) : openNextIds.has(String(lesson.post_id))) ? ' open' : ''}`}
 										disabled={isGenerating}
 										onClick={async (e) => {
 											e.stopPropagation();
-											if (!hasLesson) setCollapsedGeneratingNode(lesson.node_id);
-											await onNextLesson(lesson);
-											setCollapsedGeneratingNode(null);
+											if (showBranchPrevLessons) {
+												onPrevLesson(lesson);
+											} else {
+												if (!hasLesson) setCollapsedGeneratingNode(lesson.node_id);
+												await onNextLesson(lesson);
+												setCollapsedGeneratingNode(null);
+											}
 										}}
 									>
 										<div className="lesson-next-info">
 											<span className="lesson-next-title">{lesson.title}</span>
 											{lesson.description && <span className="lesson-next-desc">{lesson.description}</span>}
 										</div>
-										{isGenerating
-											? <span className="lesson-next-generating">Creating lesson...</span>
-											: hasLesson
-												? <FaArrowRight className="lesson-next-arrow" />
-												: <span className="lesson-next-badge">Create lesson</span>
-										}
+										{showBranchPrevLessons ? (
+											<FaArrowLeft className="lesson-next-arrow" />
+										) : (
+											isGenerating
+												? <span className="lesson-next-generating">Creating lesson...</span>
+												: hasLesson
+													? <FaArrowRight className="lesson-next-arrow" />
+													: <span className="lesson-next-badge">Create lesson</span>
+										)}
 									</button>
 								);
 							})}

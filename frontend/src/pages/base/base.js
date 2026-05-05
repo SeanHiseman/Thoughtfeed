@@ -580,8 +580,14 @@ const BaseLayout = () => {
 		if (!followedFeeds.some(f => f.feed_id === created?.feed_id)) {
 			localStorage.setItem('followedFeeds', JSON.stringify([...followedFeeds, newFeed]));
 		}
-		if (lessonInfo?.lessons_generating) {
+		if (lessonInfo?.setup_in_progress) {
+			localStorage.setItem(`feedSetupInProgress_${created?.feed_id}`, '1');
 			localStorage.setItem(`lessonsGenerating_${created?.feed_id}`, '1');
+		} else if (lessonInfo?.lessons_generating) {
+			localStorage.setItem(`lessonsGenerating_${created?.feed_id}`, '1');
+			if (lessonInfo.expected_lesson_count > 0) {
+				localStorage.setItem(`lessonsExpected_${created?.feed_id}`, String(lessonInfo.expected_lesson_count));
+			}
 		}
 		updateFeeds();
 		setShowCreateSubjectModal(false);

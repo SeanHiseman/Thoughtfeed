@@ -58,6 +58,15 @@
     background: linear-gradient(to bottom, transparent, var(--darkest));
     pointer-events: none;
 }
+.lesson-click-to-expand {
+    position: absolute;
+    bottom: 10px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: var(--tiny-text);
+    color: var(--faded);
+    pointer-events: none;
+}
 
 /* Bottom bar — show more left, info + votes right */
 .lesson-bottom-bar {
@@ -546,6 +555,31 @@
 /* Next/Previous lessons */
 .lesson-next-options {
     width: 100%;
+}
+.lesson-nav-toggle {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    background: none;
+    border: none;
+    color: var(--lightest);
+    cursor: pointer;
+    font-size: var(--small-text);
+    padding: 0 0 var(--medium-margin) 0;
+    font-weight: 500;
+}
+.lesson-nav-toggle span {
+    transition: color 0.2s ease;
+}
+.lesson-nav-toggle .active {
+    color: var(--lightest);
+    font-weight: 600;
+}
+.lesson-nav-toggle .faded {
+    color: var(--faded);
+}
+.lesson-nav-toggle .toggle-slash {
+    color: var(--light);
 }
 .lesson-section-toggle {
     align-items: center;

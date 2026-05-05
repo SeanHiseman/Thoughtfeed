@@ -1,5 +1,5 @@
 import authenticateCheck from '../functions/checks/authenticateCheck.js';
-import { getNextLessons, getPrevLessons } from '../functions/lessons/nodeHelpers.js';
+import { getNextLessons, getPrevLessons, attachLessonNavigation } from '../functions/lessons/nodeHelpers.js';
 import { generateLessonFromNode } from '../functions/lessons/lessonGenerator.js';
 import { getSiteRole, isSiteMod } from '../functions/checks/permissionCheck.js';
 import { standardLimiter } from '../functions/checks/limiters.js';
@@ -290,32 +290,36 @@ export async function generateGraphLessons(graphId, feedId, grokClient, excludeN
             for (const tc of topicChannels) topicNameMap[tc.channel_id] = tc.channel_name;
             // Pre-generate concepts for all nodes before any lesson starts
             const nodeConceptsMap = await generateAndStoreNodeConcepts(graphId, allGraphNodes, subjectName, topicNameMap, grokClient, callGrok);
-            await KnowledgeNodes.update(
-                { is_generating: true },
-                { where: { node_id: nodes.map(n => n.node_id) } }
-            );
-            for (const node of nodes) {
-                const prereqIds = node.prerequisites || [];
-                const prereqTitles = prereqIds.map(id => nodeById[id]?.title).filter(Boolean);
-                const prereqConcepts = [...new Set(prereqIds.flatMap(id => nodeConceptsMap[id] || []))];
-                const subsequentTitles = allGraphNodes
-                    .filter(n => Array.isArray(n.prerequisites) && n.prerequisites.includes(node.node_id))
-                    .map(n => n.title);
-                generateLessonFromNode({
-                    grok: grokClient,
-                    node,
-                    feedId,
-                    channelId: node.topic_id || null,
-                    isPrivate,
-                    callGrok,
-                    logPrefix: '[graph]',
-                    attachmentContent: sourceContent,
-                    subjectName,
-                    topicName: node.topic_id ? (topicNameMap[node.topic_id] || '') : '',
-                    prerequisiteNodes: prereqTitles,
-                    subsequentNodes: subsequentTitles,
-                    prerequisiteConceptsList: prereqConcepts
-                });
+            const BATCH_SIZE = 3;
+            for (let i = 0; i < nodes.length; i += BATCH_SIZE) {
+                const batch = nodes.slice(i, i + BATCH_SIZE);
+                await KnowledgeNodes.update(
+                    { is_generating: true },
+                    { where: { node_id: batch.map(n => n.node_id) } }
+                );
+                await Promise.all(batch.map(node => {
+                    const prereqIds = node.prerequisites || [];
+                    const prereqTitles = prereqIds.map(id => nodeById[id]?.title).filter(Boolean);
+                    const prereqConcepts = [...new Set(prereqIds.flatMap(id => nodeConceptsMap[id] || []))];
+                    const subsequentTitles = allGraphNodes
+                        .filter(n => Array.isArray(n.prerequisites) && n.prerequisites.includes(node.node_id))
+                        .map(n => n.title);
+                    return generateLessonFromNode({
+                        grok: grokClient,
+                        node,
+                        feedId,
+                        channelId: node.topic_id || null,
+                        isPrivate,
+                        callGrok,
+                        logPrefix: '[graph]',
+                        attachmentContent: sourceContent,
+                        subjectName,
+                        topicName: node.topic_id ? (topicNameMap[node.topic_id] || '') : '',
+                        prerequisiteNodes: prereqTitles,
+                        subsequentNodes: subsequentTitles,
+                        prerequisiteConceptsList: prereqConcepts
+                    });
+                }));
             }
         } catch (err) {
             console.error(`[generateGraphLessons] Failed for graph ${graphId}:`, err.message);
@@ -894,6 +898,9 @@ router.get('/knowledge/lessons_queue', authenticateCheck, async (req, res) => {
         }
         // Backward-compatible: also return posts array (lessons only)
         const postsOnly = feedItems.filter(item => item.feed_item_type === 'lesson');
+        if (postsOnly.length) {
+            await attachLessonNavigation(postsOnly);
+        }
         res.json({ success: true, feed_items: feedItems, posts: postsOnly, has_more: hasMoreQueue, generated_at: Date.now() });
     } catch (error) {
         console.error('/knowledge/lessons_queue error:', error);
