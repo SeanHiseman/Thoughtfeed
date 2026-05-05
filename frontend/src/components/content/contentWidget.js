@@ -55,7 +55,7 @@ const ContentWidget = ({ canRemove = false, collapsed = false, display = false, 
 	const [showQuoteModal, setShowQuoteModal] = useState(false);
 	const [showOptionsDropdown, setShowOptionsDropdown] = useState(false);
 	const [showRepostDropdown, setShowRepostDropdown] = useState(false);
-	const [showFullLesson, setShowFullLesson] = useState(!collapsed);
+	const [showFullLesson, setShowFullLesson] = useState(false);
 	const [collapsedNextLessons, setCollapsedNextLessons] = useState(post?.next_lessons || []);
 	const [collapsedGeneratingNode, setCollapsedGeneratingNode] = useState(null);
 	const [collapsedPrevLessons, setCollapsedPrevLessons] = useState(post?.prev_lessons || []);
@@ -476,6 +476,24 @@ const ContentWidget = ({ canRemove = false, collapsed = false, display = false, 
 		}
 	};
 
+	const isInteractiveElement = (el) => {
+		const interactiveTags = ['BUTTON', 'INPUT', 'SELECT', 'TEXTAREA', 'A'];
+		if (interactiveTags.includes(el.tagName)) return true;
+		if (el.getAttribute('role') === 'button') return true;
+		if (el.onclick || el.getAttribute('onclick')) return true;
+		return false;
+	};
+
+	const handleLessonClick = (e) => {
+		if (showFullLesson) return;
+		let target = e.target;
+		while (target && target !== e.currentTarget) {
+			if (isInteractiveElement(target)) return;
+			target = target.parentNode;
+		}
+		setShowFullLesson(true);
+	};
+
 	const handleContentHeightChange = (height) => {
 		setContentHeight(height);
 	};
@@ -582,7 +600,7 @@ const ContentWidget = ({ canRemove = false, collapsed = false, display = false, 
 					>
 						{showFullLesson ? <FaChevronUp /> : <FaChevronDown />}
 					</button>
-					<div className={`lesson-clip ${showFullLesson ? 'lesson-clip-expanded' : ''}`}>
+					<div className={`lesson-clip ${showFullLesson ? 'lesson-clip-expanded' : ''}`} onClick={handleLessonClick} style={{ cursor: !showFullLesson ? 'pointer' : 'default' }}>
 						<LessonContent lessonContent={effectiveLessonContent} openNextIds={openNextIds} openPrevIds={openPrevIds} postId={post.post_id} channelId={post.channel_id} feedId={post.poster_id} hideNextLessons={collapsed} hidePrevLessons={collapsed} initialChatMessages={post.chat_messages} maxSections={showFullLesson ? undefined : 1} nextLessons={post.next_lessons} onNextLesson={onNextLesson} onNextLessonsUpdate={collapsed ? setCollapsedNextLessons : undefined} onPrevLesson={onPrevLesson} onPrevLessonsUpdate={collapsed ? setCollapsedPrevLessons : undefined} prevLessons={prevLessons ?? post?.prev_lessons} />
 						{!showFullLesson && <div className="lesson-clip-fade" />}
 					</div>

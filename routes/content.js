@@ -167,6 +167,7 @@ router.post('/channel_posts', standardLimiter, async (req, res) => {
 			...(isMain && !isGroup && feedId && viewerId !== feedId ? { is_private: false } : {}),
 		};
 		let orderedIds = [];
+		let repostMap = {}; // Track which posts are reposts and by whom
 		if (isMain && feedId && !isGroup) {
 			// For user feeds, include posts they created AND posts they reposted
 			const userPostIds = await Posts.findAll({
@@ -175,10 +176,25 @@ router.post('/channel_posts', standardLimiter, async (req, res) => {
 				raw: true
 			});
 			const repostRows = await Reposts.findAll({
-				attributes: ['post_id', 'created_at'],
+				attributes: ['post_id', 'created_at', 'reposter_id'],
 				where: { reposter_id: feedId },
 				raw: true
 			});
+			// Get feed names for reposter
+			const repostFeeds = await Feeds.findAll({
+				where: { feed_id: feedId },
+				attributes: ['feed_id', 'feed_name'],
+				raw: true
+			});
+			const repostFeedMap = {};
+			for (const f of repostFeeds) repostFeedMap[f.feed_id] = f.feed_name;
+			for (const r of repostRows) {
+				repostMap[r.post_id] = {
+					reposter_id: r.reposter_id,
+					reposter_name: repostFeedMap[r.reposter_id] || 'Unknown',
+					reposted_at: r.created_at
+				};
+			}
 			const allIds = [
 				...userPostIds.map(p => ({ post_id: p.post_id, created_at: p.created_at })),
 				...repostRows.map(r => ({ post_id: r.post_id, created_at: r.created_at }))
@@ -204,6 +220,15 @@ router.post('/channel_posts', standardLimiter, async (req, res) => {
 		}) : [];
 		const orderMap = new Map(orderedIds.map((id, i) => [id, i]));
 		rawPosts.sort((a, b) => orderMap.get(a.post_id) - orderMap.get(b.post_id));
+		// Attach repost metadata
+		for (const post of rawPosts) {
+			if (repostMap[post.post_id]) {
+				post.dataValues.is_repost = true;
+				post.dataValues.reposted_by = repostMap[post.post_id].reposter_id;
+				post.dataValues.reposted_by_name = repostMap[post.post_id].reposter_name;
+				post.dataValues.reposted_at = repostMap[post.post_id].reposted_at;
+			}
+		}
 		const posts = await enrichPosts(rawPosts, viewerId, includeOptions);
 		const status = 'ok';
 		const message = '';
