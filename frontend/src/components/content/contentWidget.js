@@ -359,6 +359,13 @@ const ContentWidget = ({ canRemove = false, collapsed = false, display = false, 
 			if (response.data?.success) {
 				setHasReposted(response.data?.reposted);
 				setRepostCount(response.data?.repost_count);
+				window.dispatchEvent(new CustomEvent('repostToggled', {
+					detail: {
+						post_id: post?.post_id,
+						is_reposted: response.data?.reposted,
+						feed_id: viewer?.feed_id
+					}
+				}));
 			}
 		} catch (error) {
 			setPostErrorMessage(error.response?.data?.message || 'Error reposting');

@@ -29,6 +29,14 @@ const PostChannel = ({ channelId, channelName, feed, isDraft, isEditMode, isGrou
 	}, [refreshTrigger, queryClient, channelId, channelName, feedId, isGroup, post_id]);
 
 	useEffect(() => {
+		const handleRepostToggled = (e) => {
+			queryClient.invalidateQueries(['posts', channelId, channelName, feedId, isGroup]);
+		};
+		window.addEventListener('repostToggled', handleRepostToggled);
+		return () => window.removeEventListener('repostToggled', handleRepostToggled);
+	}, [queryClient, channelId, channelName, feedId, isGroup]);
+
+	useEffect(() => {
 		if (isDraft && !isGroup && viewer?.feed_id !== feedId) {
 			navigate(`/u/${feed?.feed_name}/Main`, { replace: true });
 		}

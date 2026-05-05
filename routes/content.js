@@ -180,12 +180,13 @@ router.post('/channel_posts', standardLimiter, async (req, res) => {
 				where: { reposter_id: feedId },
 				raw: true
 			});
-			// Get feed names for reposter
-			const repostFeeds = await Feeds.findAll({
-				where: { feed_id: feedId },
+			// Get feed names for reposters
+			const reposterIds = [...new Set(repostRows.map(r => r.reposter_id))];
+			const repostFeeds = reposterIds.length ? await Feeds.findAll({
+				where: { feed_id: reposterIds },
 				attributes: ['feed_id', 'feed_name'],
 				raw: true
-			});
+			}) : [];
 			const repostFeedMap = {};
 			for (const f of repostFeeds) repostFeedMap[f.feed_id] = f.feed_name;
 			for (const r of repostRows) {
@@ -220,7 +221,29 @@ router.post('/channel_posts', standardLimiter, async (req, res) => {
 		}) : [];
 		const orderMap = new Map(orderedIds.map((id, i) => [id, i]));
 		rawPosts.sort((a, b) => orderMap.get(a.post_id) - orderMap.get(b.post_id));
-		// Attach repost metadata
+		// Attach repost metadata for all posts (not just user feeds)
+		if (!repostMap || Object.keys(repostMap).length === 0) {
+			const repostRows = await Reposts.findAll({
+				attributes: ['post_id', 'created_at', 'reposter_id'],
+				where: { post_id: { [Op.in]: orderedIds } },
+				raw: true
+			});
+			const reposterIds = [...new Set(repostRows.map(r => r.reposter_id))];
+			const repostFeeds = reposterIds.length ? await Feeds.findAll({
+				where: { feed_id: reposterIds },
+				attributes: ['feed_id', 'feed_name'],
+				raw: true
+			}) : [];
+			const repostFeedMap = {};
+			for (const f of repostFeeds) repostFeedMap[f.feed_id] = f.feed_name;
+			for (const r of repostRows) {
+				repostMap[r.post_id] = {
+					reposter_id: r.reposter_id,
+					reposter_name: repostFeedMap[r.reposter_id] || 'Unknown',
+					reposted_at: r.created_at
+				};
+			}
+		}
 		for (const post of rawPosts) {
 			if (repostMap[post.post_id]) {
 				post.dataValues.is_repost = true;

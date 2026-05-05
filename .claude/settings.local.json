@@ -42,7 +42,10 @@
       "Bash(tokenless expand *)",
       "Bash(tokenless query *)",
       "Bash(tokenless config *)",
-      "PowerShell(Get-Content *)"
+      "PowerShell(Get-Content *)",
+      "Bash(npm start *)",
+      "Bash(pkill *)",
+      "PowerShell(Stop-Process *)"
     ]
   }
 }
