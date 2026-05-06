@@ -1,3 +1,5 @@
+const FALLBACK_PHOTO = '/media/site_images/blank-profile.png';
+
 const FeedPhoto = ({ className, photo, style, ...props }) => {
     if (photo?.startsWith('#')) {
         const { alt, draggable, loading, onError, ...rest } = props;
@@ -6,9 +8,9 @@ const FeedPhoto = ({ className, photo, style, ...props }) => {
     return (
         <img
             className={className}
-            src={photo}
+            src={photo || FALLBACK_PHOTO}
             style={style}
-            onError={(e) => { e.currentTarget.src = '/media/site_images/blank-profile.png'; }}
+            onError={(e) => { e.currentTarget.src = FALLBACK_PHOTO; }}
             {...props}
         />
     );

@@ -489,11 +489,14 @@ const FeedHome = () => {
             const postId = response.data?.result?.post_id;
             const parentId = response.data?.result?.parent_id; //If post is a reply
             const navId = parentId ? parentId : postId; //Navigate to parent if reply
-            const navigationUrl = `/${urlPrefix}/${feed_name}/${channel_name}/${navId}`;
+            const isQuote = formData.get('is_quote') === 'true';
+            const navigationUrl = isQuote
+                ? `/${viewer?.is_group ? 's' : 'u'}/${viewer?.feed_name}/${channel_name}/${navId}`
+                : `/${urlPrefix}/${feed_name}/${channel_name}/${navId}`;
             setShowPostForm(false);
-            setReplyingToPost(null);  
-            setPostToEdit(null);     
-            setIsEdit(false); 
+            setReplyingToPost(null);
+            setPostToEdit(null);
+            setIsEdit(false);
             navigate(navigationUrl);
         } catch (error) {
             if (error.response?.status === 413) {

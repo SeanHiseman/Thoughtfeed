@@ -794,7 +794,7 @@ const ContentWidget = ({ canRemove = false, collapsed = false, display = false, 
 								</button>
 								{showOptionsDropdown && (
 									<div className="dropdown-menu dropdown-above">
-										{post?.poster_id === viewer?.feed_id && (isReply || isDraft) && (
+										{post?.poster_id && viewer?.feed_id && post?.poster_id === viewer?.feed_id && (
 											<button
 												style={{
 													display: 'flex',

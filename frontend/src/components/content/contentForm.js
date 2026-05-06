@@ -582,9 +582,11 @@ const ContentForm = ({ channelId, feed, isEdit = false, isGroup, isReply, onPost
     }, [blocks, channelId, compileFinalHTML, draftId, feed?.feed_id, isContentEmpty, isReply, post, title, viewer?.feed_id]);
 
     const submitForm = useCallback(async e => {
+        console.log('submitForm called', { quotedPost, blocks: blocks.length, isAuthenticated });
         if (!isAuthenticated) return;
         e.preventDefault();
         submittedRef.current = true;
+        console.log('blocks.length:', blocks.length, 'isContentEmpty:', isContentEmpty(blocks), 'quotedPost:', quotedPost);
         if (blocks.length === 0 || isContentEmpty(blocks)) {
             setPostErrorMessage(isReply ? 'Reply cannot be empty.' : 'Post cannot be empty.');
             setTimeout(() => { setPostErrorMessage(''); }, 5000);
@@ -611,8 +613,9 @@ const ContentForm = ({ channelId, feed, isEdit = false, isGroup, isReply, onPost
             formData.append('video_count', videoCount)
             formData.append('video_length', videoLength)
             formData.append('content', finalHTML);
-            formData.append('feed_id', feed?.feed_id);
-            formData.append('is_private', feed?.type === 'public' ? false : true);
+            const targetFeed = quotedPost ? viewer : feed;
+            formData.append('feed_id', targetFeed?.feed_id);
+            formData.append('is_private', targetFeed?.type === 'public' ? false : true);
             //Publish draft as post if draftId exists
             if (draftId) {
                 formData.append('draft_id', draftId);
@@ -623,12 +626,22 @@ const ContentForm = ({ channelId, feed, isEdit = false, isGroup, isReply, onPost
             if (!isReply) formData.append('title', title);
             if (channelId) formData.append('channel_id', channelId);
             if (isReply && !isEdit && post) formData.append('parent_id', post.post_id);
-            if (quotedPost) formData.append('quoted_post_id', quotedPost.post_id);
+            if (quotedPost) {
+                formData.append('quoted_post_id', quotedPost.post_id);
+                formData.append('is_quote', 'true');
+            }
             blocks
                 .filter(b => b.type === BLOCK_TYPES.MEDIA && b.data.file)
                 .forEach(mediaBlock => formData.append('files', mediaBlock.data.file));
+            console.log('About to submit with formData', {
+                feed_id: formData.get('feed_id'),
+                is_quote: formData.get('is_quote'),
+                quoted_post_id: formData.get('quoted_post_id'),
+                viewer_feed_id: viewer?.feed_id
+            });
             setIsSubmitting(true);
             const response = await onPostSubmit(formData);
+            console.log('onPostSubmit response:', response);
             setIsSubmitting(false);
             if (!response || response.success !== true) {
                 setPostErrorMessage('Error submitting post. Please try again.');
@@ -643,7 +656,7 @@ const ContentForm = ({ channelId, feed, isEdit = false, isGroup, isReply, onPost
             setPostErrorMessage(error.response?.data?.message || 'Error submitting the form.');
             setTimeout(() => { setPostErrorMessage(''); }, 5000);
         }
-    }, [blocks, channelId, compileFinalHTML, draftId, feed?.feed_id, isContentEmpty, isEdit, isReply, onPostSubmit, post, quotedPost, title]);
+    }, [blocks, channelId, compileFinalHTML, draftId, feed?.feed_id, isContentEmpty, isEdit, isReply, onPostSubmit, post, quotedPost, title, viewer]);
 
     const toggleMediaAlignment = useCallback(block => {
         let newAlign;
@@ -671,7 +684,7 @@ const ContentForm = ({ channelId, feed, isEdit = false, isGroup, isReply, onPost
                             <FaTimes />
                         </button>
                     </div>
-                    <ContentWidget canRemove={false} collapsed feed={feed} onPostRemoved={() => { } } post={quotedPost} readOnly />
+                    <ContentWidget canRemove={false} collapsed feed={viewer} onPostRemoved={() => { } } post={quotedPost} readOnly />
                 </div>
             )}
             <form id="post-form" className="post-form" onSubmit={submitForm}>
@@ -721,7 +734,7 @@ const ContentForm = ({ channelId, feed, isEdit = false, isGroup, isReply, onPost
                                     <button className="small-icon" type="button" onClick={saveDraft} title="Save draft" disabled={isSubmitting}>
                                         <FaFileAlt /><p className="icon-text">Save draft</p>
                                     </button>
-                                    <button className="small-icon" form="post-form" type="submit" title="Post" onClick={() => setIsPostingDraft(true)} disabled={isSubmitting}>
+                                    <button className="small-icon med-mar-left" form="post-form" type="submit" title="Post" onClick={() => setIsPostingDraft(true)} disabled={isSubmitting}>
                                         {isSubmitting ? <FaCircleNotch className="spinner" /> : <><FaArrowRight /><p className="icon-text">Post</p></>}
                                     </button>
                                 </>
@@ -729,7 +742,7 @@ const ContentForm = ({ channelId, feed, isEdit = false, isGroup, isReply, onPost
                         </div>
                     </div>
                 </div>
-                <div style={{ alignItems: 'center', alignSelf: 'center', display: 'flex', justifyContent: 'space-between', width: '97%' }}>
+                <div style={{ alignItems: 'center', alignSelf: 'center', display: 'flex', justifyContent: 'space-between', width: '100%' }}>
                     <p className="error-message">
                         {postErrorMessage}
                     </p>

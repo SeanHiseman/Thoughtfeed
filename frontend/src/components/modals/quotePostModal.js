@@ -1,16 +1,18 @@
 import '../../css/modal.css';
+import { AuthContext } from '../authContext';
 import FeedPhoto from '../common/FeedPhoto';
 import { FaTimes } from 'react-icons/fa';
 import ReactDOM from 'react-dom';
+import { useContext } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 const QuotePostModal = ({ post, onClose }) => {
     const navigate = useNavigate();
+    const { viewer } = useContext(AuthContext);
 
     const handleQuote = () => {
-        const urlPrefix = post?.parentChannel?.feed?.is_group ? 's' : 'u';
         navigate(
-            `/${urlPrefix}/${post?.parentChannel?.feed?.feed_name}/${post?.parentChannel?.channel_name}/create`,
+            `/u/${viewer?.feed_name}/Main/create`,
             { state: { quotedPost: post } }
         );
         onClose();

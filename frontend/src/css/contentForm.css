@@ -123,12 +123,14 @@
   object-fit: contain;
 }
 .post-form {
+  align-items: center;
   background-color: var(--dark);
   border-radius: var(--large-margin);
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
   height: auto;
+  padding: var(--large-margin);
   width: 100%;
 }
 .post-header-buttons {
@@ -154,6 +156,19 @@
 }
 .quill.text-editor { 
   background-color: var(--dark); 
+}
+.single-container {
+  width: 100%;
+}
+.title-input {
+  align-self: center;
+  background-color: var(--medium);
+  border-radius: 8px;
+  box-sizing: border-box;
+  color: var(--lightest);
+  margin-bottom: var(--large-margin);
+  padding: var(--medium-margin);
+  width: 100%;
 }
 
 /*Quill styles*/
@@ -192,14 +207,4 @@
 }
 .ql-toolbar.ql-snow .ql-formats {
   margin-right: 0 !important;
-}
-.title-input {
-  align-self: center;
-  background-color: var(--dark);
-  border-radius: var(--small-margin);
-  box-sizing: border-box;
-  color: var(--lightest);
-  margin-bottom: var(--large-margin);
-  padding: var(--medium-margin);
-  width: 97%;
 }
