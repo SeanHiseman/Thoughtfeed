@@ -8,6 +8,7 @@
     "start": "node app.js",
     "dev": "nodemon app.js",
     "test": "jest --config jest.config.cjs",
+    "growth:openclaw": "node scripts/openclawGrowthPipeline.js",
     "create-test-data": "node custom_algorithms/datasetCreation.js",
     "delete-test-data": "node custom_algorithms/datasetDeletion.js",
     "batch-calc-hot": "node functions/calculation/batchCalcHotness.js"

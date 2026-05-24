@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "tokenless": {
+      "args": [
+        "mcp",
+        "start"
+      ],
+      "command": "tokenless",
+      "description": "Token-efficient code reading tools"
+    }
+  }
+}

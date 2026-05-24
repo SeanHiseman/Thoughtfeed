@@ -1,4 +1,7 @@
 {
+  "enabledMcpjsonServers": [
+    "tokenless"
+  ],
   "permissions": {
     "allow": [
       "Bash(npm run build)",
