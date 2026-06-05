@@ -74,8 +74,10 @@ node scripts/openclawGrowthPipeline.js --segment students --stage map --agent ma
 Outputs are written to:
 
 ```text
-growth/customer-discovery/
+../tf-admin/growth/customer-discovery/
 ```
+
+If `../tf-admin` does not exist, the runner falls back to `growth/customer-discovery/` inside this repo. You can override either default with `THOUGHTFEED_GROWTH_OUT`.
 
 Each run writes:
 

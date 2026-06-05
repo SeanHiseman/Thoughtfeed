@@ -1,9 +1,16 @@
+import { existsSync } from 'fs';
 import { mkdir, writeFile } from 'fs/promises';
 import { spawn } from 'child_process';
-import { join } from 'path';
+import { dirname, join } from 'path';
+import { fileURLToPath } from 'url';
 
 const DEFAULT_AGENT = process.env.OPENCLAW_AGENT || 'main';
-const OUT_DIR = process.env.THOUGHTFEED_GROWTH_OUT || join(process.cwd(), 'growth', 'customer-discovery');
+const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+const TF_ADMIN_ROOT = join(REPO_ROOT, '..', 'tf-admin');
+const DEFAULT_OUT_DIR = existsSync(TF_ADMIN_ROOT)
+  ? join(TF_ADMIN_ROOT, 'growth', 'customer-discovery')
+  : join(process.cwd(), 'growth', 'customer-discovery');
+const OUT_DIR = process.env.THOUGHTFEED_GROWTH_OUT || DEFAULT_OUT_DIR;
 
 const segments = {
   students: {
