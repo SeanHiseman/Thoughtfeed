@@ -183,6 +183,29 @@ describe('POST /api/explore_feeds', () => {
     expect(res.status).toBe(200);
     expect(Array.isArray(res.body.feeds)).toBe(true);
   });
+
+  test('returns only subjects, never user feeds', async () => {
+    const owner = await createTestUser({ username: 'exploreuser', email: 'exploreuser@test.com' });
+    const subjectId = uuidv4();
+    await Feeds.create({
+      feed_id: subjectId,
+      feed_name: 'exploresubject',
+      description: '',
+      feed_photo: 'default.jpg',
+      type: 'public',
+      is_group: true,
+      feed_owner: owner.user_id,
+      follower_count: 0,
+      follow_requests: 0,
+      connections: 0,
+      connect_requests: 0,
+      post_count: 0
+    });
+    const res = await supertest(app).post('/api/explore_feeds').send({ limit: 60, offset: 0 });
+    expect(res.status).toBe(200);
+    expect(res.body.feeds.every(f => f.is_group === true)).toBe(true);
+    expect(res.body.feeds.some(f => f.feed_id === subjectId)).toBe(true);
+  });
 });
 
 describe('POST /api/save_post', () => {

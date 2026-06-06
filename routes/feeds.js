@@ -1132,7 +1132,7 @@ router.post('/change_saved_channel_name', standardLimiter, authenticateCheck, as
 
 router.post('/explore_feeds', standardLimiter, async (req, res) => {
 	try {
-		const { exclude = [], limit: reqLimit, offset: reqOffset, search, subjectsOnly, usersOnly } = req.body;
+		const { exclude = [], limit: reqLimit, offset: reqOffset, search } = req.body;
 		const viewerId = req.session?.viewer_id;
 		const limit = parseInt(reqLimit, 10) || 60;
 		const offset = parseInt(reqOffset, 10) || 0;
@@ -1140,12 +1140,11 @@ router.post('/explore_feeds', standardLimiter, async (req, res) => {
 		if (viewerId) excludeArray.push(viewerId);
 		const feedWhere = {
 			type: { [Op.notIn]: ['private', 'hidden'] },
+			is_group: true,
 			is_locked: false,
 			feed_id: { [Op.notIn]: excludeArray }
 		};
 		if (search) feedWhere.feed_name = { [Op.like]: `%${search}%` };
-		if (subjectsOnly) feedWhere.is_group = true;
-		if (usersOnly) feedWhere.is_group = false;
         const { rows: feeds } = await Feeds.findAndCountAll({
             where: feedWhere,
             order: [['follower_count', 'DESC'], ['created_at', 'DESC']],
@@ -1165,7 +1164,7 @@ router.post('/explore_feeds', standardLimiter, async (req, res) => {
 		}));
 		// Include public combined subject paths on first page
 		let combinedFeeds = [];
-		if (offset === 0 && !usersOnly) {
+		if (offset === 0) {
 			const combinedWhere = { is_public: true, feed_type: 'subjects' };
 			if (search) combinedWhere.name = { [Op.like]: `%${search}%` };
 			const rows = await DeepFeeds.findAll({ where: combinedWhere, order: [['follower_count', 'DESC']], limit: 20, raw: true });

@@ -179,7 +179,7 @@ const ExplorePage = () => {
 								))
 						)}
 						{filterView === "subjects" && (() => {
-							const subjectFeeds = [...combinedFeeds, ...feeds.filter(f => f.is_group)];
+							const subjectFeeds = [...combinedFeeds, ...feeds];
 							return subjectFeeds.length === 0 && !isLoading
 								? <span className="large-text faded-text">No matches for this filter</span>
 								: (
