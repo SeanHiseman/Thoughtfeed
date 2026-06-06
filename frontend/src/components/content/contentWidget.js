@@ -772,6 +772,7 @@ const ContentWidget = ({ canRemove = false, collapsed = false, display = false, 
 							)}
 						</div>
 					)}
+					{/* Replies hidden
 					{!isDraft && !display && !sharedPost && !(post?.is_private && isViewingOwnPost) && (
 						<div className="post-button-group reply-buttons">
 							<button className="large-icon" data-content-id={post?.post_id} onClick={() => {
@@ -786,6 +787,7 @@ const ContentWidget = ({ canRemove = false, collapsed = false, display = false, 
 							</button>
 						</div>
 					)}
+					*/}
 					<div className="metadata-right-group">
 						{!sharedPost && isAuthenticated && (post?.poster_id === viewer?.feed_id || canRemoveState || canEditLesson) && !showAsParent && (
 							<div className="post-button-group options-buttons" style={{ position: 'relative', zIndex: showOptionsDropdown ? 1001 : 'auto' }} ref={dropdownRef}>
@@ -986,6 +988,7 @@ const ContentWidget = ({ canRemove = false, collapsed = false, display = false, 
 					</div>
 				</div>
 			</div>
+			{/* Replies hidden
 			{!isReplyMode && showReplies && (
 				<div className="reply-section">
 					{isAuthenticated && !feed?.is_locked && (
@@ -1026,6 +1029,7 @@ const ContentWidget = ({ canRemove = false, collapsed = false, display = false, 
 					)}
 				</div>
 			)}
+			*/}
 		</div>
 		<ConfirmModal isOpen={showDeleteConfirm} onConfirm={confirmDelete} onCancel={cancelDelete} title={`Delete ${pendingDeleteAction}`} message={`Are you sure you want to delete this ${pendingDeleteAction}?`} />
 		<LoginModal isOpen={showLoginModal} onClose={() => setShowLoginModal(false)} message="Please log in to vote on posts." title="Login Required" />

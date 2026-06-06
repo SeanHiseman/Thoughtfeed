@@ -30,7 +30,7 @@ const EmailVerification = () => {
                 if (response.data?.success) {
                     localStorage.setItem('user', JSON.stringify(response.data?.user));
                 }
-                setTimeout(() => navigate('/profile-setup'), 3000);
+                setTimeout(() => navigate('/onboarding'), 3000);
             } catch (error) {
                 setStatus('error');
                 setMessage(error.response?.data?.message || 'Verification failed');

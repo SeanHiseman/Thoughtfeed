@@ -55,8 +55,6 @@ const ProfileSetup = () => {
     }, []);
 
     const navigateAfter = () => {
-        const storedUser = JSON.parse(localStorage.getItem('user') || '{}');
-        if (!storedUser?.has_onboarded) { navigate('/onboarding'); return; }
         const storedPath = localStorage.getItem('authRedirectPath');
         localStorage.removeItem('authRedirectPath');
         const isExcluded = EXCLUDED_PATHS.some(p => storedPath?.startsWith(p));
