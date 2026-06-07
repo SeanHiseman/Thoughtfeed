@@ -200,7 +200,7 @@ const CreateSubjectModal = ({
                         maxLength={500}
                         onChange={e => setSubjectDesc(e.target.value)}
                         placeholder="Describe what this subject covers..."
-                        rows={2}
+                        rows={4}
                         value={subjectDesc}
                     />
 
@@ -236,16 +236,21 @@ const CreateSubjectModal = ({
                         </div>
                     )}
 
-                    <label className="modal-label">Visibility</label>
-                    <div className="modal-toggle">
-                        <button type="button" className={feedType === 'public' ? 'active' : ''} onClick={() => setFeedType('public')}>Public</button>
-                        <button type="button" className={feedType === 'private' ? 'active' : ''} onClick={() => setFeedType('private')}>Private</button>
-                    </div>
-
-                    <label className="modal-label">Topics</label>
-                    <div className="modal-toggle">
-                        <button type="button" className={topicMode === 'auto' ? 'active' : ''} onClick={() => setTopicMode('auto')}>Auto-create</button>
-                        <button type="button" className={topicMode === 'manual' ? 'active' : ''} onClick={() => setTopicMode('manual')}>Manual</button>
+                    <div className="modal-toggle-row">
+                        <div className="modal-toggle-col">
+                            <label className="modal-label">Visibility</label>
+                            <div className="modal-toggle">
+                                <button type="button" className={feedType === 'public' ? 'active' : ''} onClick={() => setFeedType('public')}>Public</button>
+                                <button type="button" className={feedType === 'private' ? 'active' : ''} onClick={() => setFeedType('private')}>Private</button>
+                            </div>
+                        </div>
+                        <div className="modal-toggle-col">
+                            <label className="modal-label">Topics</label>
+                            <div className="modal-toggle">
+                                <button type="button" className={topicMode === 'auto' ? 'active' : ''} onClick={() => setTopicMode('auto')}>Auto</button>
+                                <button type="button" className={topicMode === 'manual' ? 'active' : ''} onClick={() => setTopicMode('manual')}>Manual</button>
+                            </div>
+                        </div>
                     </div>
 
                     {topicMode === 'auto' ? (

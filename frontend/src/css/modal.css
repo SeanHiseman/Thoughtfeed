@@ -158,6 +158,19 @@ textarea.modal-input {
     padding: 4px;
     width: 80%;
 }
+.modal-toggle-row {
+    display: flex;
+    gap: var(--medium-margin);
+}
+.modal-toggle-col {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 4px;
+}
+.modal-toggle-col .modal-toggle {
+    width: 100%;
+}
 .modal-toggle button {
     background: none;
     border: none;
