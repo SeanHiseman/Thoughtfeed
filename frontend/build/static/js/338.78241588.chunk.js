@@ -1,0 +1,1 @@
+"use strict";(globalThis.webpackChunkfrontend=globalThis.webpackChunkfrontend||[]).push([[338],{7338(e,r,c){c.d(r,{createArchitectureServices:()=>t.S});var t=c(3064);c(3495)}}]);

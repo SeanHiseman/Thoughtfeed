@@ -207,7 +207,7 @@ router.post('/accept_connect_request', authenticateCheck, async (req, res) => {
             connection_id: v4(),
             feed1_id: senderId,
             feed2_id: receiverId,
-            connection_date: new Date()
+            created_at: new Date()
         }, { transaction });
         const encryptedTitle = encrypt("Main");
         const chat = await Chats.create({ 
@@ -524,7 +524,7 @@ router.get('/get_connections', authenticateCheck, async (req, res) => {
             return {
                 ...otherFeed.toJSON(),   //Return other feed's details
                 connection_id: connection.connection_id,
-                connection_date: connection.connection_date
+                connection_date: connection.created_at
             };
         });
         res.status(200).json({ connections: filteredConnections , success: true });

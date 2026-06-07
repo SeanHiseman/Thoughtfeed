@@ -102,6 +102,25 @@ describe('GET /api/get_connections', () => {
     expect(res.status).toBe(200);
     expect(Array.isArray(res.body.connections)).toBe(true);
   });
+
+  test('returns connection_date for the connection, not the feed created_at', async () => {
+    const other = await createTestUser({ username: 'connectiondate', email: 'connectiondate@test.com' });
+    const { agent, user } = await getAuthAgent(app);
+    const connectionDate = new Date('2020-01-01T00:00:00.000Z');
+    await Connections.create({
+      connection_id: uuidv4(),
+      feed1_id: user.feed_id,
+      feed2_id: other.feed_id,
+      created_at: connectionDate
+    });
+    const res = await agent.get('/api/get_connections').query({ feedId: user.feed_id });
+    expect(res.status).toBe(200);
+    const connection = res.body.connections.find(c => c.feed_id === other.feed_id);
+    expect(connection).toBeDefined();
+    expect(new Date(connection.connection_date).toISOString()).toBe(connectionDate.toISOString());
+    //The feed's own created_at must not stand in for the connection date
+    expect(new Date(connection.created_at).toISOString()).not.toBe(connectionDate.toISOString());
+  });
 });
 
 describe('DELETE /api/delete_connection', () => {

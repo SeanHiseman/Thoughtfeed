@@ -2,15 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FaCheck, FaTimes } from 'react-icons/fa';
 import { Link } from 'react-router-dom';
 import { MathText, RichText } from '../mathText';
+import LessonChart from './widgets/LessonChart';
+import LessonDiagram from './widgets/LessonDiagram';
+import LessonPlot from './widgets/LessonPlot';
 import api from '../../api';
-// import { BarChart, Bar, LineChart, Line, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip, Legend, Label, ResponsiveContainer } from 'recharts'; // charts disabled
-// import { FormatNumber } from '../../functions/formatNumber'; // used by charts only
-
-// const CHART_COLORS = ['#5cb832', '#6a9eff', '#e89b3e', '#a855f7', '#ef4444', '#06b6d4', '#f97316', '#ec4899']; // charts disabled
-
-// const DiagramIframe = ({ html, title }) => ( // diagrams disabled
-//     <iframe sandbox="allow-scripts" srcDoc={html} style={{ border: 'none', width: '100%', height: '600px' }} title={title} />
-// );
 
 const SectionRenderer = ({ sections, lessonTitle, postId, answers, setAnswers, writtenAnswers, setWrittenAnswers, assessments, setAssessments, assessing, setAssessing, score, setScore, user, viewer, displaySectionsRef, maxSections }) => {
 
@@ -35,8 +30,8 @@ const SectionRenderer = ({ sections, lessonTitle, postId, answers, setAnswers, w
             : [];
         let userSettings = {};
         try { userSettings = JSON.parse(localStorage.getItem('user'))?.lesson_settings || {}; } catch {}
-        // charts, diagrams, images, and interactives are disabled
-        const hiddenTypes = new Set(['chart', 'diagram', 'image', 'interactive']);
+        // legacy image-based and freeform-html section types remain disabled
+        const hiddenTypes = new Set(['image', 'interactive']);
         if (userSettings.includeQuiz === false) hiddenTypes.add('quiz');
         if (userSettings.includeWritten === false) hiddenTypes.add('written');
         if (userSettings.includeVideo === false) hiddenTypes.add('video');
@@ -48,6 +43,9 @@ const SectionRenderer = ({ sections, lessonTitle, postId, answers, setAnswers, w
             if (s.type === 'quiz' && !s.question && (!s.question_bank || !s.question_bank.length)) return false;
             if (s.type === 'written' && !s.question) return false;
             if (s.type === 'video' && !s.videoId) return false;
+            if (s.type === 'chart' && !(s.data?.length >= 2)) return false;
+            if (s.type === 'diagram' && !(s.nodes?.length >= 2)) return false;
+            if (s.type === 'plot' && !s.functions?.length) return false;
             if (s.type === 'takeaways' && !s.items?.length && !s.body) return false;
             return true;
         }).map((s, idx) => {
@@ -145,6 +143,22 @@ const SectionRenderer = ({ sections, lessonTitle, postId, answers, setAnswers, w
         } finally {
             setAssessing(prev => ({ ...prev, [sectionIdx]: false }));
         }
+    };
+
+    // Interactive widgets (chart/diagram/plot) are a membership feature. Non-members
+    // see a titled teaser with a membership prompt instead of the rendered widget.
+    const gateWidget = (title, content) => {
+        if (user?.has_membership) return content;
+        return (
+            <div className="lesson-content-section">
+                {title && <h2 className="lesson-section-title">{title}</h2>}
+                <p className="lesson-gate-message">
+                    {user
+                        ? <>Get <Link to={`/settings/${viewer?.feed_name}/membership`}>membership</Link> to explore interactive visuals.</>
+                        : 'Sign in with membership to explore interactive visuals.'}
+                </p>
+            </div>
+        );
     };
 
     return (
@@ -276,19 +290,6 @@ const SectionRenderer = ({ sections, lessonTitle, postId, answers, setAnswers, w
                             )}
                         </div>
                     )}
-                    {/* chart sections disabled
-                    {section.type === 'chart' && (() => { ... })()}
-                    */}
-                    {/* image sections disabled
-                    {section.type === 'image' && section.url && (
-                        <div className="lesson-content-section">
-                            <h2 className="lesson-section-title">{section.title}</h2>
-                            <div className="lesson-image-wrapper">
-                                <img src={section.url} alt={section.alt || section.title} className="lesson-image" />
-                            </div>
-                        </div>
-                    )}
-                    */}
                     {section.type === 'video' && section.videoId && (
                         <div className="lesson-content-section">
                             <h2 className="lesson-section-title">{section.title}</h2>
@@ -309,32 +310,9 @@ const SectionRenderer = ({ sections, lessonTitle, postId, answers, setAnswers, w
                             )}
                         </div>
                     )}
-                    {/* diagram sections disabled
-                    {section.type === 'diagram' && (
-                        <div className="lesson-content-section">
-                            <h2 className="lesson-section-title">{section.title}</h2>
-                            <div className="lesson-interactive-container">
-                                {section.html
-                                    ? <DiagramIframe html={section.html} title={section.title} />
-                                    : <div className="lesson-audio-loading"><div className="lesson-audio-spinner" /><p className="small-text faded-text">Building diagram…</p></div>
-                                }
-                            </div>
-                        </div>
-                    )}
-                    */}
-                    {/* interactive sections disabled
-                    {section.type === 'interactive' && (
-                        <div className="lesson-content-section">
-                            <h2 className="lesson-section-title">{section.title}</h2>
-                            <div className="lesson-interactive-container">
-                                {section.html
-                                    ? <AutoResizeIframe html={section.html} title={section.title} />
-                                    : <div className="lesson-audio-loading"><div className="lesson-audio-spinner" /><p className="small-text faded-text">Creating demo...</p></div>
-                                }
-                            </div>
-                        </div>
-                    )}
-                    */}
+                    {!section._loading && section.type === 'chart' && gateWidget(section.title, <LessonChart section={section} />)}
+                    {!section._loading && section.type === 'diagram' && gateWidget(section.title, <LessonDiagram section={section} />)}
+                    {!section._loading && section.type === 'plot' && gateWidget(section.title, <LessonPlot section={section} />)}
                     {!section._loading && section.type === 'takeaways' && Array.isArray(section.items) && (
                         <div className="lesson-takeaways">
                             <h3 className="lesson-takeaways-title">Key Takeaways</h3>

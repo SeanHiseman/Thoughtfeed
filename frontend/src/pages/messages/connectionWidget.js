@@ -25,7 +25,7 @@ const ConnectionWidget = ({ connection, connectRequest, onAccept, onReject, onRe
 			{!isViewer && (
 				<>
 					{connectRequest ? (
-						<div className="flex flex-col gap-1 mt-2 w-full">
+						<div className="connect-request-actions">
 							<button className="small-icon" onClick={() => onAccept(connectRequest)}>
 								<FaPlusCircle />
 								<p className="icon-text">Accept</p>
@@ -37,7 +37,7 @@ const ConnectionWidget = ({ connection, connectRequest, onAccept, onReject, onRe
 						</div>
 					) : (
 						<>
-							<p className="small-text faded-text">Connected since {formatConnectionDate(connection?.created_at)}</p>
+							<p className="small-text faded-text">Connected since {formatConnectionDate(connection?.connection_date)}</p>
 							{onRemove && (
 								<button className="small-icon" onClick={() => onRemove(connection)}>
 									<FaMinus />

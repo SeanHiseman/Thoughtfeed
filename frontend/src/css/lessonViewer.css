@@ -1937,3 +1937,43 @@
     background: var(--medium);
     border-color: var(--lightest);
 }
+
+/* ============================================================
+   INTERACTIVE WIDGETS (chart / diagram / plot)
+   ============================================================ */
+.lesson-widget {
+    background: var(--dark);
+    border-radius: 10px;
+    overflow: hidden;
+    padding: 12px 10px;
+}
+.lesson-diagram {
+    display: flex;
+    justify-content: center;
+}
+.lesson-diagram svg {
+    height: auto;
+    max-width: 100%;
+}
+.lesson-plot-controls {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 10px;
+    padding: 0 4px;
+}
+.lesson-plot-control {
+    align-items: center;
+    display: flex;
+    gap: 12px;
+}
+.lesson-plot-control-name {
+    color: var(--lightest);
+    flex: 0 0 auto;
+    font-size: var(--tiny-text);
+    min-width: 72px;
+}
+.lesson-plot-control input[type="range"] {
+    accent-color: var(--color-accent-green);
+    flex: 1 1 auto;
+}

@@ -1,5 +1,6 @@
 import { Posts } from '../../models/relationships.js';
 import { safeJsonRepair } from './lessonUtils.js';
+import { validateWidgetSection, WIDGET_TYPES } from './widgetValidation.js';
 
 const WIKI_HEADERS = { 'User-Agent': 'Thoughtfeed/1.0 (educational platform; contact@thoughtfeed.com)', 'Accept': 'application/json' };
 
@@ -238,29 +239,6 @@ const fetchMetImage = async (query) => {
     } catch (err) { console.error('[fetchMetImage] error:', err.message); return null; }
 };
 
-/** Search for a relevant data visualisation (chart/diagram/infographic).
- *  Wikipedia lead image first, then Wikimedia illustrations, then any Wikimedia image. */
-const fetchVisualizationImage = async (query) => {
-    const wikiLead = await fetchWikipediaLeadImage(query);
-    if (wikiLead) return wikiLead;
-    const { queries, scoreWords } = buildQueries(query);
-    if (!scoreWords.length) return null;
-    for (const q of queries) {
-        const illus = await searchOpenverse(q, scoreWords, { source: 'wikimedia', category: 'illustration' });
-        if (illus) {
-            //console.log(`[fetchVizImage] Wikimedia illustration for "${q}": "${illus.title}"`);
-            return toImageResult(illus, query, 'Wikimedia Commons');
-        }
-        const wiki = await searchOpenverse(q, scoreWords, { source: 'wikimedia' });
-        if (wiki) {
-            //console.log(`[fetchVizImage] Wikimedia image for "${q}": "${wiki.title}"`);
-            return toImageResult(wiki, query, 'Wikimedia Commons');
-        }
-    }
-    //console.log(`[fetchVizImage] no relevant result for "${query}"`);
-    return null;
-};
-
 const IMAGE_FETCHERS = { nasa: fetchNASAImage, met: fetchMetImage, wikimedia: fetchOpenverseImage };
 
 // ============================================================
@@ -272,19 +250,14 @@ const resolveAllSections = async (sections, lessonTitle) => {
     if (!Array.isArray(sections) || sections.length === 0) return sections;
     const _start = Date.now();
     const videoSections = sections.filter(s => s.type === 'video').length;
-    const imageSections = sections.filter(s => s.type === 'image' || s.type === 'chart' || s.type === 'diagram').length;
+    const imageSections = sections.filter(s => s.type === 'image').length;
     console.log(`[resolveAllSections] START: ${sections.length} sections (${videoSections} video, ${imageSections} image)`);
     const results = await Promise.all(sections.map(async (section) => {
         const _t = Date.now();
-        if (section.type === 'chart' || section.type === 'diagram') {
-            const cleanTitle = section.title.replace(/\([\d\s–-]+\)/g, '').replace(/[^\w\s]/g, ' ').replace(/\s+/g, ' ').trim();
-            const imageResult = await fetchVisualizationImage(cleanTitle);
-            console.log(`[resolveAllSections] ${section.type} "${section.title?.slice(0, 40)}" — ${Date.now() - _t}ms${imageResult ? '' : ' (no result)'}`);
-            if (imageResult) {
-                return { ...section, url: imageResult.url, image_alt: imageResult.alt, image_source: imageResult.source, image_source_url: imageResult.sourceUrl };
-            }
-            return section;
-        }
+        // Interactive widgets (chart/diagram/plot) are validated and sanitised here;
+        // malformed config is dropped (returns null) so a broken widget can never
+        // reach the client.
+        if (WIDGET_TYPES.has(section.type)) return validateWidgetSection(section);
         if (section.type === 'image') {
             const hint = section.source_hint || 'wikimedia';
             const primary = IMAGE_FETCHERS[hint] || fetchOpenverseImage;
@@ -412,7 +385,6 @@ export {
     fetchMetImage,
     fetchNASAImage,
     fetchOpenverseImage,
-    fetchVisualizationImage,
     fetchWikipediaLeadImage,
     fetchYouTubeVideo,
     IMAGE_FETCHERS,

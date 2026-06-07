@@ -1,0 +1,1 @@
+"use strict";(globalThis.webpackChunkfrontend=globalThis.webpackChunkfrontend||[]).push([[759],{5759(e,n,a){a.d(n,{createInfoServices:()=>r.v});var r=a(7614);a(3495)}}]);

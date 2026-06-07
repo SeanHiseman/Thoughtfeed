@@ -163,7 +163,7 @@ const NotificationsPage = () => {
                         try {
                             const response = await api.get(`/get_connection/${data.connectionName || data.receiverName}`);
                             if (response.data?.connection) {
-                                handleConnectionAddition(response.data.connection);
+                                handleConnectionAddition({ ...response.data.connection, connection_date: new Date().toISOString() });
                             }
                         } catch (error) {
                             console.error('Error fetching new connection:', error);
@@ -315,7 +315,7 @@ const NotificationsPage = () => {
                     });
                     localStorage.setItem('followedFeeds', JSON.stringify(storedFollowedFeeds));
                 }
-                handleRequestUpdate(request.sender, request?.sender_id);
+                handleRequestUpdate({ ...request.sender, connection_date: new Date().toISOString() }, request?.sender_id);
                 viewer.connections = (viewer.connections || 0) + 1;
                 viewer.connect_requests = (viewer.connect_requests || 1) - 1;
                 updateFeeds();
@@ -442,7 +442,7 @@ const NotificationsPage = () => {
                         connections.length === 0 ? (
                             <p className="medium-text faded-text">No connections</p>
                         ) : (
-                            <div className="grid grid-cols-3 md:grid-cols-4 gap-3 w-full">
+                            <div className="grid grid-cols-3 gap-3 w-100 large-mar-bottom">
                                 {connections.map(connection => (
                                     <ConnectionWidget
                                         key={connection?.connection_id}
@@ -456,7 +456,7 @@ const NotificationsPage = () => {
                     ) : connectRequests.length === 0 ? (
                         <p className="medium-text faded-text">No pending connect requests</p>
                     ) : (
-                        <div className="grid grid-cols-3 md:grid-cols-4 gap-3 w-full">
+                        <div className="grid grid-cols-3 gap-3 w-100 large-mar-bottom">
                             {connectRequests.map((request, idx) => (
                                 <ConnectionWidget
                                     key={request?.request_id || `request-${idx}`}

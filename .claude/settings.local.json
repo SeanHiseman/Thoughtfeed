@@ -48,7 +48,10 @@
       "PowerShell(Stop-Process *)",
       "Bash(python -c ' *)",
       "Bash(BABEL_ENV=development NODE_ENV=development node -e \"const b=require\\('@babel/core'\\);const fs=require\\('fs'\\);b.parse\\(fs.readFileSync\\('src/components/content/contentWidget.js','utf8'\\),{presets:[require.resolve\\('babel-preset-react-app'\\)]},\\(e,r\\)=>{console.log\\(e?\\('ERR: '+e.message\\):'PARSE OK'\\)}\\)\")",
-      "Bash(BABEL_ENV=development NODE_ENV=development node -e \"const b=require\\('@babel/core'\\);const fs=require\\('fs'\\);b.parse\\(fs.readFileSync\\('src/components/content/contentWidget.js','utf8'\\),{filename:'contentWidget.js',presets:[require.resolve\\('babel-preset-react-app'\\)]},\\(e,r\\)=>{console.log\\(e?\\('ERR: '+e.message\\):'PARSE OK'\\)}\\)\")"
+      "Bash(BABEL_ENV=development NODE_ENV=development node -e \"const b=require\\('@babel/core'\\);const fs=require\\('fs'\\);b.parse\\(fs.readFileSync\\('src/components/content/contentWidget.js','utf8'\\),{filename:'contentWidget.js',presets:[require.resolve\\('babel-preset-react-app'\\)]},\\(e,r\\)=>{console.log\\(e?\\('ERR: '+e.message\\):'PARSE OK'\\)}\\)\")",
+      "mcp__tokenless__tokenless_session",
+      "Bash(set CI=true)",
+      "Bash(git rm *)"
     ]
   },
   "enabledMcpjsonServers": [
