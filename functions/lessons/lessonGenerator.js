@@ -12,7 +12,14 @@ const NODE_SECTION_COUNT = LESSON_LENGTH_MAP['Medium'];
 const NODE_SECTION_LENGTH = SECTION_LENGTH_MAP['Medium'];
 const NODE_TOKEN_BUDGET = estimateTokenBudget(NODE_SECTION_COUNT, 'Medium');
 
-const GRAPH_SYSTEM_PROMPT = `Generate educational JSON lessons. The JSON response MUST include a top-level "concepts" array — this is mandatory, not optional. Advanced difficulty. Body: ${NODE_SECTION_LENGTH}, plain text, no markdown except Wikipedia links.
+const DIFFICULTY_LABEL = {
+    simple: 'Beginner difficulty. Use plain language, concrete everyday examples, and avoid jargon.',
+    intermediate: 'Intermediate difficulty. Balance theory with practical examples; introduce key terminology.',
+    advanced: 'Advanced difficulty. Assume prior knowledge; go deep on nuance, edge cases, and theory.',
+};
+
+const buildGraphSystemPrompt = (difficulty = 'intermediate') =>
+    `Generate educational JSON lessons. The JSON response MUST include a top-level "concepts" array — this is mandatory, not optional. ${DIFFICULTY_LABEL[difficulty] || DIFFICULTY_LABEL.intermediate} Body: ${NODE_SECTION_LENGTH}, plain text, no markdown except Wikipedia links.
 ${CONCEPTS_RULE}
 Stay strictly within the practical domain of the topic — teach only what is directly relevant and useful to the learner for that subject.
 ${LATEX_RULE}
@@ -24,7 +31,7 @@ ${SECTION_TYPES_DOC}
 For video search_query fields: use 2-4 specific words that uniquely identify the subject. Include disambiguating context.
 further_learning: include 3-5 topics the learner could explore next. Each needs a short title and a 1-2 sentence description.`;
 
-export const generateLessonFromNode = async ({ grok, node, feedId, channelId, isPrivate = false, callGrok, logPrefix = '[lesson]', attachmentContent = '', subjectName = '', topicName = '', prerequisiteNodes = [], subsequentNodes = [], prerequisiteConceptsList = []
+export const generateLessonFromNode = async ({ grok, node, feedId, channelId, isPrivate = false, callGrok, logPrefix = '[lesson]', attachmentContent = '', difficulty = 'intermediate', subjectName = '', topicName = '', prerequisiteNodes = [], subsequentNodes = [], prerequisiteConceptsList = []
 }) => {
     try {
         const contextParts = [subjectName, topicName].filter(Boolean);
@@ -44,7 +51,7 @@ export const generateLessonFromNode = async ({ grok, node, feedId, channelId, is
 {"title":"...","sections":[<${NODE_SECTION_COUNT} sections: mix of content, video where appropriate, quiz — LAST section MUST be takeaways>],"further_learning":[{"title":"...","description":"..."}],"concepts":["specific concept 1","specific concept 2","..."]}`;
         const { parsed: lesson } = await callGrok({
             client: grok,
-            systemPrompt: GRAPH_SYSTEM_PROMPT,
+            systemPrompt: buildGraphSystemPrompt(difficulty),
             userPrompt,
             imageAttachment: null,
             maxTokensOverride: NODE_TOKEN_BUDGET

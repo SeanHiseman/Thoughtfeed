@@ -1,8 +1,8 @@
 import api from '../../../api';
+import FollowerWidget from './followerWidget';
+import { FormatNumber } from '../../../functions/formatNumber';
 import { useState } from 'react';
 import { useOutletContext } from 'react-router-dom';
-import { FormatNumber } from '../../../functions/formatNumber';
-import FollowerWidget from './followerWidget';
 
 const FollowRequests = () => {
     const [errorMessage, setErrorMessage] = useState('');
@@ -31,10 +31,11 @@ const FollowRequests = () => {
     return (
         <div className="channel-content">
             <p className="large-text bold">{FormatNumber(followRequests.length)} {followRequests.length === 1 ? 'follow request' : 'follow requests'}</p>
+            {errorMessage && <div className="error-message">{errorMessage}</div>}
             {(!followRequests || followRequests.length === 0) ? (
                 <p className="medium-text faded-text">No pending requests</p>
             ) : (
-                <div className="grid grid-cols-3 md:grid-cols-4 gap-3 w-full">
+                <div className="grid grid-cols-3 gap-3 w-100 large-mar-bottom">
                     {followRequests.map((request, idx) => (
                         <FollowerWidget
                             key={request?.request_id || `request-${idx}`}
@@ -43,7 +44,7 @@ const FollowRequests = () => {
                                 follower_id: request?.sender_id
                             }}
                             feed={feed}
-                            user={{}} 
+                            user={{}}
                             acceptRequest={() => handleRequestAction(request, 'accept')}
                             rejectRequest={() => handleRequestAction(request, 'reject')}
                         />

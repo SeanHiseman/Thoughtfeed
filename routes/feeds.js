@@ -444,7 +444,8 @@ router.post('/create_feed', standardLimiter, authenticateCheck, checkProfileStor
         try {
             const photoFile = req.files?.['new_feed_photo']?.[0] || null;
             const attachmentFile = req.files?.['attachment']?.[0] || null;
-            const { feed_id: clientFeedId, feedName, type, isGroup, feedOwner, viewerFeedId, description, topics: topicsJson, autoGenerateTopics } = req.body;
+            const { feed_id: clientFeedId, feedName, type, isGroup, feedOwner, viewerFeedId, description, difficulty: rawDifficulty, topics: topicsJson, autoGenerateTopics } = req.body;
+            const difficulty = ['simple', 'intermediate', 'advanced'].includes(rawDifficulty) ? rawDifficulty : 'intermediate';
             console.log(`[create_feed] START "${feedName}" isGroup=${isGroup} autoTopics=${autoGenerateTopics} attachment=${attachmentFile?.originalname || 'none'}`);
             const nameCheck = ValidateTextInput(feedName, 3, 32);
             if (!nameCheck.valid) {
@@ -546,6 +547,7 @@ router.post('/create_feed', standardLimiter, authenticateCheck, checkProfileStor
                 res.status(201).json({ success: true, feed, setup_in_progress: true });
                 const hasMembership = req.currentUser?.has_membership || false;
                 // Capture closure vars before async
+                const bgDifficulty = difficulty;
                 const bgFeedId = feed.feed_id;
                 const bgFeedName = feed.feed_name;
                 const bgType = type;
@@ -596,7 +598,7 @@ router.post('/create_feed', standardLimiter, authenticateCheck, checkProfileStor
                         // Step 3: Generate knowledge graph
                         let graphResult = null;
                         try {
-                            graphResult = await createGraphForFeed(bgFeedId, bgFeedName, topicChannels, grok, hasMembership, attachmentContent || null);
+                            graphResult = await createGraphForFeed(bgFeedId, bgFeedName, topicChannels, grok, hasMembership, attachmentContent || null, bgDifficulty);
                         } catch (err) {
                             console.error(`[create_feed] Graph generation failed for "${bgFeedName}":`, err.message);
                         }
@@ -630,13 +632,14 @@ router.post('/create_feed', standardLimiter, authenticateCheck, checkProfileStor
                                 callGrok,
                                 logPrefix: '[create_feed:first]',
                                 attachmentContent: lessonAttachmentContent || '',
+                                difficulty: bgDifficulty,
                                 subjectName: bgFeedName,
                                 topicName: firstNode.topic_id ? (topicNameMap[firstNode.topic_id] || '') : '',
                                 prerequisiteNodes: firstNodePrereqs,
                                 subsequentNodes: firstNodeSubsequents,
                                 prerequisiteConceptsList: []
                             });
-                            generateGraphLessons(graphResult.graph_id, bgFeedId, grok, [firstNode.node_id], lessonAttachmentContent || '');
+                            generateGraphLessons(graphResult.graph_id, bgFeedId, grok, [firstNode.node_id], lessonAttachmentContent || '', bgDifficulty);
                         }
                     } catch (err) {
                         console.error(`[create_feed] Background setup failed for "${feed.feed_name}":`, err.message);

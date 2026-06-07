@@ -34,6 +34,7 @@ const CreateSubjectModal = ({
     const [manualTopics, setManualTopics] = useState(['']);
     const [subjectAttachment, setSubjectAttachment] = useState(null);
     const [subjectDesc, setSubjectDesc] = useState('');
+    const [difficulty, setDifficulty] = useState('intermediate');
     const [topicMode, setTopicMode] = useState('auto');
     const [zoom, setZoom] = useState(1);
 
@@ -51,6 +52,7 @@ const CreateSubjectModal = ({
         setFeedPhotoFile(null);
         setFeedType('public');
         setImageSrc(null);
+        setDifficulty('intermediate');
         setManualTopics(['']);
         setSubjectAttachment(null);
         setSubjectDesc('');
@@ -95,6 +97,7 @@ const CreateSubjectModal = ({
         const capturedTopicMode = topicMode;
         const capturedManualTopics = manualTopics.map(t => t.trim()).filter(Boolean);
         const capturedDesc = subjectDesc;
+        const capturedDifficulty = difficulty;
         const capturedFeedType = feedType;
 
         // Generate provisional feed data client-side for instant navigation
@@ -127,6 +130,7 @@ const CreateSubjectModal = ({
                 form.append('feedOwner', user?.user_id);
                 form.append('viewerFeedId', viewer?.feed_id);
                 form.append('description', capturedDesc);
+                form.append('difficulty', capturedDifficulty);
                 if (capturedTopicMode === 'auto') {
                     form.append('autoGenerateTopics', 'true');
                 } else {
@@ -275,6 +279,13 @@ const CreateSubjectModal = ({
                             )}
                         </div>
                     )}
+
+                    <label className="modal-label">Difficulty</label>
+                    <div className="modal-toggle">
+                        <button type="button" className={difficulty === 'simple' ? 'active' : ''} onClick={() => setDifficulty('simple')}>Simple</button>
+                        <button type="button" className={difficulty === 'intermediate' ? 'active' : ''} onClick={() => setDifficulty('intermediate')}>Intermediate</button>
+                        <button type="button" className={difficulty === 'advanced' ? 'active' : ''} onClick={() => setDifficulty('advanced')}>Advanced</button>
+                    </div>
 
                     {error && <p className="modal-error">{error}</p>}
                 </div>

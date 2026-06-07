@@ -174,19 +174,19 @@ async function buildGraphWithProgress(graph, userId) {
 // ============================================================
 // Shared helper — create a knowledge graph for an entire subject (feed)
 // ============================================================
-export async function createGraphForFeed(feedId, feedName, topics, grok, hasMembership = false, attachmentContent = null) {
+export async function createGraphForFeed(feedId, feedName, topics, grok, hasMembership = false, attachmentContent = null, difficulty = 'intermediate') {
     const existing = await KnowledgeGraphs.findOne({ where: { feed_id: feedId } });
     if (existing) return existing;
     const topicList = topics.map(t => t.channel_name || t).filter(Boolean);
     const topicNames = topicList.join(', ');
     const topicCount = topicList.length;
-    // Attachment-based subjects cover specific material — keep the graph small and targeted
-    const [minNodes, maxNodes] = attachmentContent
-        ? [3, 8]
-        : topicCount <= 2 ? [4, 10]
-        : topicCount <= 4 ? [8, 18]
-        : topicCount <= 6 ? [14, 24]
-        : [20, 35];
+    // Node ranges by difficulty; attachment-based subjects stay small regardless
+    const NODE_RANGES = {
+        simple:       attachmentContent ? [2,  5] : topicCount <= 2 ? [3,  6] : topicCount <= 4 ? [5, 11] : topicCount <= 6 ? [8,  14] : [12, 21],
+        intermediate: attachmentContent ? [3,  8] : topicCount <= 2 ? [4, 10] : topicCount <= 4 ? [8, 18] : topicCount <= 6 ? [14, 24] : [20, 35],
+        advanced:     attachmentContent ? [4, 12] : topicCount <= 2 ? [6, 15] : topicCount <= 4 ? [12, 27] : topicCount <= 6 ? [20, 36] : [30, 52],
+    };
+    const [minNodes, maxNodes] = NODE_RANGES[difficulty] || NODE_RANGES.intermediate;
     const systemPrompt = `You are an expert curriculum designer. Given a subject and its topics, generate a knowledge graph — a structured learning map that spans the entire subject.
 
 Return JSON with this exact structure:
@@ -254,7 +254,7 @@ Rules:
 // Pass excludeNodeIds to skip nodes already being handled by the main lesson flow
 // Pass excludeNodeIds to skip nodes already being handled by the main lesson flow
 // ============================================================
-export async function generateGraphLessons(graphId, feedId, grokClient, excludeNodeIds = [], attachmentContent = '') {
+export async function generateGraphLessons(graphId, feedId, grokClient, excludeNodeIds = [], attachmentContent = '', difficulty = 'intermediate') {
     setImmediate(async () => {
         try {
             const feed = await Feeds.findByPk(feedId, { attributes: ['type', 'feed_name'], raw: true });
@@ -313,6 +313,7 @@ export async function generateGraphLessons(graphId, feedId, grokClient, excludeN
                         callGrok,
                         logPrefix: '[graph]',
                         attachmentContent: sourceContent,
+                        difficulty,
                         subjectName,
                         topicName: node.topic_id ? (topicNameMap[node.topic_id] || '') : '',
                         prerequisiteNodes: prereqTitles,

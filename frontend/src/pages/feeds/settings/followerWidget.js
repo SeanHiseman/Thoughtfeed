@@ -1,36 +1,31 @@
 import FeedPhoto from '../../../components/common/FeedPhoto';
-import { Link } from 'react-router-dom';
+import feedNameFontSize from '../../../functions/feedNameFontSize';
 import { FaMinus, FaMinusCircle, FaPlusCircle, FaShieldAlt } from 'react-icons/fa';
+import { Link } from 'react-router-dom';
 
 const FollowerWidget = ({ acceptRequest, rejectRequest, follower, feed, user, onRemoveFollower }) => {
     const siteRole = follower?.followerFeed?.user?.site_role || null;
     const isOwner = follower?.followerFeed?.feed_owner === feed?.feed_owner;
-
     const viewerIsAdmin = user?.site_role === 'admin';
     const viewerIsMod = user?.site_role === 'mod' || viewerIsAdmin;
 
     return (
-        <div className="explore-block bg-gray-800 rounded-lg flex flex-col items-center">
-            <Link to={`/u/${follower?.followerFeed?.feed_name}`} className="w-20 h-20 rounded-full overflow-hidden mb-2">
-                <FeedPhoto photo={follower?.followerFeed?.feed_photo} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-            </Link>
-            <p className="text-lg font-bold text-white truncate mt-1 text-center">
-                {follower?.followerFeed?.feed_name}
-                {siteRole && !isOwner && <FaShieldAlt style={{ display: 'inline', marginLeft: '6px', fontSize: '12px', color: siteRole === 'admin' ? 'var(--color-accent-blue)' : 'var(--light)' }} title={siteRole === 'admin' ? 'Admin' : 'Moderator'} />}
-            </p>
+        <div className="explore-block bg-gray-800 rounded-lg flex flex-col items-flex-start feed-widget-container">
+            <div className="feed-widget-info">
+                <Link className="feed-widget-link" to={`/u/${follower?.followerFeed?.feed_name}/Main`}>
+                    <FeedPhoto className="small-feed-photo" photo={follower?.followerFeed?.feed_photo} loading="lazy" />
+                    <p className="feed-list-text feed-widget-name" style={feedNameFontSize(follower?.followerFeed?.feed_name || '', 18, 70)}>
+                        {follower?.followerFeed?.feed_name || "(Unknown)"}
+                        {siteRole && !isOwner && (
+                            <FaShieldAlt style={{ display: 'inline', marginLeft: '6px', fontSize: '12px', color: siteRole === 'admin' ? 'var(--color-accent-blue)' : 'var(--light)' }} title={siteRole === 'admin' ? 'Admin' : 'Moderator'} />
+                        )}
+                    </p>
+                </Link>
+            </div>
             {user?.user_id !== follower?.followerFeed?.user?.user_id && (
-                <div className="flex flex-col gap-1 mt-2 w-full">
-                    {!acceptRequest && !rejectRequest && onRemoveFollower ? (
-                        <>
-                            {(viewerIsMod || feed?.isOwner) && !siteRole && !isOwner && (
-                                <button className="small-icon" onClick={() => onRemoveFollower(follower)}>
-                                    <FaMinus />
-                                    <p className="icon-text">Remove follower</p>
-                                </button>
-                            )}
-                        </>
-                    ) : acceptRequest && rejectRequest ? (
-                        <>
+                <>
+                    {acceptRequest && rejectRequest ? (
+                        <div className="connect-request-actions">
                             <button className="small-icon" onClick={() => acceptRequest(follower)}>
                                 <FaPlusCircle />
                                 <p className="icon-text">Accept</p>
@@ -39,9 +34,14 @@ const FollowerWidget = ({ acceptRequest, rejectRequest, follower, feed, user, on
                                 <FaMinusCircle />
                                 <p className="icon-text">Reject</p>
                             </button>
-                        </>
+                        </div>
+                    ) : onRemoveFollower && (viewerIsMod || feed?.isOwner) && !siteRole && !isOwner ? (
+                        <button className="small-icon" onClick={() => onRemoveFollower(follower)}>
+                            <FaMinus />
+                            <p className="icon-text">Remove follower</p>
+                        </button>
                     ) : null}
-                </div>
+                </>
             )}
         </div>
     );
