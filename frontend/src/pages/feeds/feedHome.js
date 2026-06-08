@@ -61,7 +61,7 @@ const FeedHome = () => {
     const { isAuthenticated, user, viewer } = useContext(AuthContext);
     const location = useLocation();
     const { feed_name, channel_name, post_id } = useParams();
-    const isChatMode = location.pathname.endsWith('/chat');
+    const isChatMode = false; // location.pathname.endsWith('/chat') — chat mode disabled
     const isCreateMode = location.pathname.endsWith('/create');
     const isEditMode = location.pathname.endsWith('/edit');
     const isReplyMode = location.pathname.endsWith('/reply');
@@ -970,7 +970,8 @@ if (!channelRender) return null;
                             <FaGraduationCap /><p className="icon-text">Create lesson</p>
                         </button>
                     )}
-                    {channelRender && channelRender.is_posts && channelRender.is_chat && feed?.is_group &&(
+                    {/* Post/Chat toggle — disabled; chat mode unavailable */}
+                    {/* {channelRender && channelRender.is_posts && channelRender.is_chat && feed?.is_group &&(
                         <div className="modal-toggle med-mar-top">
                             <button
                                 className={channelMode === 'post' ? 'active' : ''}
@@ -988,7 +989,7 @@ if (!channelRender) return null;
                                 )}
                             </button>
                         </div>
-                    )}
+                    )} */}
                     {feed?.is_group && channelRender && (
                         knowledgeGraph ? (
                             <button className="small-icon med-mar-top" onClick={toggleKnowledgeGraph} title={showKnowledgeGraph ? 'Hide Knowledge Graph' : 'Show Knowledge Graph'}>

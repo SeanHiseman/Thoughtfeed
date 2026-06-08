@@ -297,7 +297,6 @@
 .lesson-explanation {
     margin-top: var(--small-margin);
     padding: var(--small-margin) var(--medium-margin);
-    border-radius: 8px;
     border-left: 3px solid var(--light);
     background: var(--dark);
 }
