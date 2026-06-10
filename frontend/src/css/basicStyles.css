@@ -257,9 +257,9 @@ h1, h2, h3, h4, h5, h6 {
 .lessons-xp-panel {
     display: flex;
     flex-direction: column;
-    gap: var(--small-margin);
-    margin-top: var(--medium-margin);
-    padding: var(--medium-margin) 0;
+    gap: var(--medium-margin);
+    margin-top: var(--large-margin);
+    padding: var(--large-margin) 0;
 }
 .lessons-xp-top {
     align-items: center;

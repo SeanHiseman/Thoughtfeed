@@ -43,9 +43,9 @@ const ExplorePage = () => {
 				exclude: [...excludedFeedIds],
 			});
 			const newFeeds = response.data?.feeds || [];
-			if (page === 0) {
-				setCombinedFeeds(response.data?.combinedFeeds || []);
-			}
+			// if (page === 0) {
+			// 	setCombinedFeeds(response.data?.combinedFeeds || []);
+			// }
 			if (newFeeds.length === 0) {
 				setHasMoreFeeds(false);
 				return;
@@ -114,7 +114,8 @@ const ExplorePage = () => {
 	const combinedItems = useMemo(() => {
 		if (filterView !== "all") return [];
 		// Interleave combined feeds into the regular feed list before chunking
-		const allFeeds = [...combinedFeeds, ...feeds];
+		// const allFeeds = [...combinedFeeds, ...feeds];
+		const allFeeds = [...feeds];
 		const feedTriplets = ChunkFeeds(allFeeds, 3).map(f => ({ type: "feedTriplet", data: f }));
 		const lessonItems = lessons.map(p => ({ type: "lesson", data: p }));
 		const interspersed = [];

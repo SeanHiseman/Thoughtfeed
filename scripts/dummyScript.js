@@ -17,6 +17,7 @@ import crypto from 'crypto';
 import dotenv from 'dotenv';
 import { Feeds, FeedChannels, Followers, SavedPostChannels } from '../models/feeds.js';
 import { Posts, PostVotes } from '../models/content.js';
+import { KnowledgeNodes } from '../models/relationships.js';
 import randomFeedColor from '../functions/randomFeedColor.js';
 import { Users } from '../models/users.js';
 import sequelize from '../databaseSetup.js';
@@ -292,8 +293,13 @@ async function followFeeds(feed_id, subjectFeeds, transaction) {
     }
 }
 
-async function upvotePosts(feed_id, posts, transaction) {
-    const toUpvote = pickRandom(posts, POSTS_TO_UPVOTE);
+const DEPTH_DECAY = 0.5;
+
+async function upvotePosts(feed_id, posts, postDepthMap, transaction) {
+    const toUpvote = pickWeighted(posts, POSTS_TO_UPVOTE, post => {
+        const depth = postDepthMap.get(post.post_id) ?? 10;
+        return (post.upvotes + 1) * Math.pow(DEPTH_DECAY, depth);
+    });
 
     for (const post of toUpvote) {
         await PostVotes.create({
@@ -314,6 +320,8 @@ async function seed() {
 
         const subjectFeeds = await Feeds.findAll({ where: { is_group: true } });
         const posts = await Posts.findAll({ where: { is_private: false }, limit: 500 });
+        const allNodes = await KnowledgeNodes.findAll({ attributes: ['post_id', 'depth'], raw: true });
+        const postDepthMap = new Map(allNodes.filter(n => n.post_id).map(n => [n.post_id, n.depth]));
 
         if (subjectFeeds.length === 0) console.warn('Warning: no subject feeds found — users will not follow anything.');
         if (posts.length === 0) console.warn('Warning: no posts found — users will not upvote anything.');
@@ -330,7 +338,7 @@ async function seed() {
                 }
 
                 if (posts.length > 0) {
-                    await upvotePosts(user.feed_id, posts, transaction);
+                    await upvotePosts(user.feed_id, posts, postDepthMap, transaction);
                 }
 
                 await transaction.commit();

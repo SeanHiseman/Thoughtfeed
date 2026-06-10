@@ -35,12 +35,18 @@ export const segments = {
 };
 
 function buildProductContext() {
-  return `Thoughtfeed is a learning/social-feed app. Users create or follow feeds that act as subjects or profile identities, organize them into channels, publish posts, and generate AI-backed lessons from posts, prompts, uploads, or knowledge-graph nodes.
+  return `Thoughtfeed is a learning/social-feed app. Users create or follow feeds that act as subjects or profile identities, organize them into channels, publish posts, and generate AI-backed lessons and learning paths from posts, prompts, uploads, or knowledge-graph nodes.
 
 Core user-visible promise:
-- turn any subject, PDF, lecture, post, or curiosity into a scrollable learning feed;
+- turn any subject, question, PDF, lecture, post, or curiosity into a structured learning path;
 - generate structured lessons with quizzes, written questions, takeaways, media, audio, flashcards, tutor chat, widgets, XP, progress, and knowledge graphs;
 - let people follow learners, subjects, channels, and curated deep feeds.
+
+Strategic contrast:
+- generic AI chat can answer questions;
+- Thoughtfeed is meant to provide progression, structure, and a durable curriculum over time.
+
+Thoughtfeed should be valuable whether the user starts from existing material or from a prompt describing what they want to learn.
 
 Objective: get real users onto Thoughtfeed, prioritizing conversations and activation over vanity research.`;
 }
@@ -86,7 +92,7 @@ export function buildMarketMapBrief(segment) {
 
 Task: build a market map for ${segment.label}.
 
-Focus on places where this segment already complains about learning friction: too many notes, passive videos, weak quizzes, lack of structure, expensive tutors, poor revision loops, or difficulty turning material into practice.
+Focus on places where this segment already complains about learning friction: too many notes, passive videos, weak quizzes, lack of structure, no clear progression, expensive tutors, poor revision loops, difficulty turning material into practice, or AI chat that helps in the moment but does not maintain a curriculum.
 
 Search or reason through the listed channels: ${segment.channels.join(', ')}.
 
@@ -107,7 +113,7 @@ Prioritize:
 - people with a visible learning/study workflow;
 - communities where asking for feedback is acceptable;
 - problems Thoughtfeed can demonstrate in one session;
-- activation into one concrete action: create/follow a feed, upload material, generate one lesson, complete one quiz, or share one deep feed.
+- activation into one concrete action: prompt a topic and generate a path, create/follow a feed, upload material, generate one lesson, complete one quiz, or share one deep feed.
 
 ${jsonContract(',\n  "interview_questions": ["non-leading customer discovery questions"],\n  "disqualifiers": ["signals this is not a good early segment"]')}
 `;
@@ -118,7 +124,7 @@ export function buildOutreachBrief(segment) {
 
 Task: draft high-signal outreach for ${segment.label}.
 
-Write copy that asks for feedback or offers to turn one real piece of material into a Thoughtfeed lesson path. Keep it specific, respectful, and easy to ignore. Do not imply endorsement. Do not claim results we do not have.
+Write copy that asks for feedback or offers either to turn one real piece of material into a Thoughtfeed lesson path or to turn one learning goal into a structured curriculum. Keep it specific, respectful, and easy to ignore. Do not imply endorsement. Do not claim results we do not have.
 
 Create variants for:
 - public community post;
@@ -137,8 +143,8 @@ export const stages = {
 };
 
 export function usage(command = 'node scripts/openclawGrowthPipeline.js') {
-  const segmentList = Object.keys(segments).join('|');
-  const stageList = Object.keys(stages).join('|');
+  const segmentList = [...Object.keys(segments), 'all'].join('|');
+  const stageList = [...Object.keys(stages), 'all'].join('|');
   console.error(`Usage: ${command} --segment ${segmentList} --stage ${stageList}`);
   console.error('Optional: --agent <openclaw-agent-name>');
 }
@@ -196,13 +202,14 @@ export async function writeGrowthArtifacts({
   parsed,
   stamp = timestampForFile(),
 }) {
-  await mkdir(outDir, { recursive: true });
+  const stageDir = join(outDir, segmentKey, stageKey);
+  await mkdir(stageDir, { recursive: true });
   const base = `${stamp}-${segmentKey}-${stageKey}`;
-  const promptPath = join(outDir, `${base}.prompt.txt`);
-  const rawPath = join(outDir, `${base}.raw.txt`);
-  const jsonPath = join(outDir, `${base}.json`);
+  const promptPath = join(stageDir, `${base}.prompt.txt`);
+  const rawPath = join(stageDir, `${base}.raw.txt`);
+  const jsonPath = join(stageDir, `${base}.json`);
   await writeFile(promptPath, message);
   await writeFile(rawPath, raw);
   await writeFile(jsonPath, `${JSON.stringify(parsed, null, 2)}\n`);
-  return { base, promptPath, rawPath, jsonPath };
+  return { base, promptPath, rawPath, jsonPath, stageDir };
 }

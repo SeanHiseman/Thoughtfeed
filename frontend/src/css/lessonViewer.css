@@ -1928,9 +1928,9 @@
     color: var(--lightest);
     cursor: pointer;
     display: flex;
-    font-size: var(--tiny-text);
-    gap: 5px;
-    padding: 5px 10px;
+    font-size: var(--small-text);
+    gap: 6px;
+    padding: 8px 14px;
 }
 .lessons-view-btn.active {
     background: var(--medium);
