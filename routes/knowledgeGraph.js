@@ -505,10 +505,14 @@ router.get('/knowledge/lessons_queue', authenticateCheck, async (req, res) => {
                 { model: FeedChannels, as: 'parentChannel', include: [{ model: Feeds }] }
             ]
         }) : [];
+        // const posts = await enrichPosts(rawPosts, viewerId, [
+        //     { model: Feeds, as: 'poster' },
+        //     { model: FeedChannels, as: 'parentChannel', include: [{ model: Feeds }] }
+        // ]);
         const posts = await enrichPosts(rawPosts, viewerId, [
             { model: Feeds, as: 'poster' },
             { model: FeedChannels, as: 'parentChannel', include: [{ model: Feeds }] }
-        ]);
+        ], { includeVotes: false });
         const postMap = {};
         for (const p of posts) postMap[p.post_id] = p;
         // 6. Build lesson feed items
@@ -524,8 +528,10 @@ router.get('/knowledge/lessons_queue', authenticateCheck, async (req, res) => {
                 node_depth: node.depth || 0,
                 graph_id: node.graph_id,
                 node_status: node.status,
-                has_upvoted: post.votes?.[0]?.upvotes > 0 || false,
-                has_downvoted: post.votes?.[0]?.downvotes > 0 || false,
+                // has_upvoted: post.votes?.[0]?.upvotes > 0 || false,
+                // has_downvoted: post.votes?.[0]?.downvotes > 0 || false,
+                has_upvoted: false,
+                has_downvoted: false,
             });
         }
         // Paginate lesson items

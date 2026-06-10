@@ -895,7 +895,8 @@ router.post('/deep_feed_posts', standardLimiter, async (req, res) => {
                 });
                 const orderMap = new Map(orderedIds.map((id, i) => [id, i]));
                 rawPosts.sort((a, b) => orderMap.get(a.post_id) - orderMap.get(b.post_id));
-                posts = await enrichPosts(rawPosts, viewerId, includeOptions);
+                // posts = await enrichPosts(rawPosts, viewerId, includeOptions);
+                posts = await enrichPosts(rawPosts, viewerId, includeOptions, { includeVotes: false });
             }
         }
 
@@ -1594,16 +1595,16 @@ router.get('/user_reposts/:feedId', higherLimiter, async (req, res) => {
 		//Fetch vote status for native posts
 		let voteMap = new Map();
 		if (viewerId && nativePostIds.length) {
-			const votes = await PostVotes.findAll({
-				where: {
-					post_id: { [Op.in]: nativePostIds },
-					voter_id: viewerId
-				}
-			});
-			voteMap = new Map(votes.map(v => [v.post_id, {
-				has_upvoted: v.upvotes > 0,
-				has_downvoted: v.downvotes > 0
-			}]));
+			// const votes = await PostVotes.findAll({
+			// 	where: {
+			// 		post_id: { [Op.in]: nativePostIds },
+			// 		voter_id: viewerId
+			// 	}
+			// });
+			// voteMap = new Map(votes.map(v => [v.post_id, {
+			// 	has_upvoted: v.upvotes > 0,
+			// 	has_downvoted: v.downvotes > 0
+			// }]));
 		}
 		//Fetch repost status
 		let repostMap = new Map();

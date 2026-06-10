@@ -112,13 +112,13 @@ router.post('/channel_posts', standardLimiter, async (req, res) => {
 				});
 				//Add vote and bookmark information for parent post
 				if (parentPost && viewerId) {
-					const parentVoteRow = await PostVotes.findOne({
-						attributes: ['upvotes', 'downvotes'],
-						where: { post_id: parentPost.post_id, voter_id: viewerId },
-						raw: true
-					});
-					parentPost.dataValues.has_upvoted = parentVoteRow ? parentVoteRow.upvotes > 0 : false;
-					parentPost.dataValues.has_downvoted = parentVoteRow ? parentVoteRow.downvotes > 0 : false;
+					// const parentVoteRow = await PostVotes.findOne({
+					// 	attributes: ['upvotes', 'downvotes'],
+					// 	where: { post_id: parentPost.post_id, voter_id: viewerId },
+					// 	raw: true
+					// });
+					parentPost.dataValues.has_upvoted = false;
+					parentPost.dataValues.has_downvoted = false;
 					const parentSaved = await SavedPosts.findOne({
 						where: { post_id: parentPost.post_id, saver_id: viewerId }
 					});
@@ -129,15 +129,15 @@ router.post('/channel_posts', standardLimiter, async (req, res) => {
 					parentPost.dataValues.has_reposted = Boolean(parentRepost);
 				}
 			}
-			const voteRow = viewerId
-				? await PostVotes.findOne({
-					attributes: ['upvotes', 'downvotes'],
-					where: { post_id: postId, voter_id: viewerId },
-					raw: true
-				})
-				: null;
-			singlePost.dataValues.has_upvoted = voteRow ? voteRow.upvotes > 0 : false;
-			singlePost.dataValues.has_downvoted = voteRow ? voteRow.downvotes > 0 : false;
+			// const voteRow = viewerId
+			// 	? await PostVotes.findOne({
+			// 		attributes: ['upvotes', 'downvotes'],
+			// 		where: { post_id: postId, voter_id: viewerId },
+			// 		raw: true
+			// 	})
+			// 	: null;
+			singlePost.dataValues.has_upvoted = false;
+			singlePost.dataValues.has_downvoted = false;
 			const existing = viewerId
 				? await SavedPosts.findOne({ where: { post_id: postId, saver_id: viewerId } })
 				: null;
@@ -259,7 +259,8 @@ router.post('/channel_posts', standardLimiter, async (req, res) => {
 				post.dataValues.reposted_at = repostMap[post.post_id].reposted_at;
 			}
 		}
-		const posts = await enrichPosts(filteredPosts, viewerId, includeOptions);
+		// const posts = await enrichPosts(filteredPosts, viewerId, includeOptions);
+		const posts = await enrichPosts(filteredPosts, viewerId, includeOptions, { includeVotes: false });
 		const status = 'ok';
 		const message = '';
 		const lessonPosts = posts.filter(p => (p.dataValues || p).lesson_content);
@@ -763,7 +764,8 @@ router.post("/explore_posts", standardLimiter, async (req, res) => {
             include: includeOptions,
             order: [['rank_hotness', 'DESC']],
         });
-        const enrichedPosts = await enrichPosts(posts, viewerId, includeOptions);
+        // const enrichedPosts = await enrichPosts(posts, viewerId, includeOptions);
+        const enrichedPosts = await enrichPosts(posts, viewerId, includeOptions, { includeVotes: false });
         await attachLessonNavigation(enrichedPosts);
         const hasMore = postIds.length === limit;
         res.status(200).json({ hasMore, posts: enrichedPosts });

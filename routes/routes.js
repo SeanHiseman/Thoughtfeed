@@ -174,7 +174,8 @@ router.post('/search', standardLimiter, async (req, res) => {
         }) : [];
         const orderMap = new Map(orderedIds.map((id, i) => [id, i]));
         rawPosts.sort((a, b) => orderMap.get(a.post_id) - orderMap.get(b.post_id));
-        const posts = await enrichPosts(rawPosts, searcherId, includeOptions);
+        // const posts = await enrichPosts(rawPosts, searcherId, includeOptions);
+        const posts = await enrichPosts(rawPosts, searcherId, includeOptions, { includeVotes: false });
         await attachLessonNavigation(posts);
         res.status(200).json({
             feeds: feedData,

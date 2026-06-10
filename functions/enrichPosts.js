@@ -3,18 +3,21 @@ import { Posts, PostVotes, Reposts, SavedPosts } from '../models/relationships.j
 
 const EXCLUDED_ATTRS = ['rank_hotness', 'rank_updated_at', 'language', 'boost_amount'];
 
-export async function enrichPosts(posts, viewerId, includeOptions = []) {
+export async function enrichPosts(posts, viewerId, includeOptions = [], options = {}) {
     if (!posts.length) return [];
+    const { includeVotes = true } = options;
 
     const nativeIds = posts.map(p => (p.dataValues || p).post_id);
 
     const [userVotes, savedRows, repostRows] = viewerId && nativeIds.length
         ? await Promise.all([
-            PostVotes.findAll({
-                attributes: ['post_id', 'upvotes', 'downvotes'],
-                where: { post_id: { [Op.in]: nativeIds }, voter_id: viewerId },
-                raw: true
-            }),
+            includeVotes
+                ? PostVotes.findAll({
+                    attributes: ['post_id', 'upvotes', 'downvotes'],
+                    where: { post_id: { [Op.in]: nativeIds }, voter_id: viewerId },
+                    raw: true
+                })
+                : [],
             SavedPosts.findAll({
                 attributes: ['post_id'],
                 where: { post_id: { [Op.in]: nativeIds }, saver_id: viewerId },

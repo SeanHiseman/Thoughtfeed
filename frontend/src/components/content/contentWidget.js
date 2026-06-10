@@ -741,7 +741,7 @@ const ContentWidget = ({ canRemove = false, collapsed = false, display = false, 
 					</div>
 				)}
 				<div className="metadata-bottom-row">
-					{!isDraft && (
+					{/* {!isDraft && (
 						<div className="vote-container">
 							{sharedPost ? (
 								<p className="small-text">{FormatNumber(upvotes - downvotes)} {Math.abs(upvotes - downvotes) === 1 ? 'vote' : 'votes'}</p>
@@ -771,7 +771,7 @@ const ContentWidget = ({ canRemove = false, collapsed = false, display = false, 
 								</div>
 							)}
 						</div>
-					)}
+					)} */}
 					{/* Replies hidden
 					{!isDraft && !display && !sharedPost && !(post?.is_private && isViewingOwnPost) && (
 						<div className="post-button-group reply-buttons">
