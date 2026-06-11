@@ -3,9 +3,10 @@ jest.mock('stripe');
 jest.mock('nodemailer');
 
 import supertest from 'supertest';
+import { v4 as uuidv4 } from 'uuid';
 import createApp from '../testApp.js';
-import { createTestUser, getAuthAgent } from '../helpers.js';
-import { Users } from '../../models/relationships.js';
+import { createTestUser, getAuthAgent, loginUser } from '../helpers.js';
+import { Feeds, UserSubjectXP, Users } from '../../models/relationships.js';
 
 let app;
 beforeAll(() => { app = createApp(); });
@@ -125,6 +126,56 @@ describe('GET /api/xp_stats/:feedName', () => {
     const res = await supertest(app).get(`/api/xp_stats/${user.username}`);
     expect(res.status).toBe(200);
     expect(res.body.success).toBe(true);
+  });
+
+  test('hides private subject xp on public profile views', async () => {
+    const user = await createTestUser({ username: 'xpprivateuser', email: 'xpprivate@test.com' });
+    const publicSubjectId = uuidv4();
+    const privateSubjectId = uuidv4();
+
+    await Feeds.create({
+      feed_id: publicSubjectId,
+      feed_name: 'PublicSubjectXP',
+      description: '',
+      feed_photo: 'default.jpg',
+      type: 'public',
+      is_group: true,
+      feed_owner: user.user_id,
+      follower_count: 0
+    });
+
+    await Feeds.create({
+      feed_id: privateSubjectId,
+      feed_name: 'PrivateSubjectXP',
+      description: '',
+      feed_photo: 'default.jpg',
+      type: 'private',
+      is_group: true,
+      feed_owner: user.user_id,
+      follower_count: 0
+    });
+
+    await UserSubjectXP.bulkCreate([
+      { id: uuidv4(), user_id: user.user_id, feed_id: publicSubjectId, xp: 50 },
+      { id: uuidv4(), user_id: user.user_id, feed_id: privateSubjectId, xp: 80 }
+    ]);
+
+    const publicRes = await supertest(app).get(`/api/xp_stats/${user.username}`);
+    expect(publicRes.status).toBe(200);
+    expect(publicRes.body.subjects).toHaveLength(1);
+    expect(publicRes.body.subjects[0].feed_id).toBe(publicSubjectId);
+
+    const { agent } = await getAuthAgent(app, { username: 'xpviewer', email: 'xpviewer@test.com' });
+    const ownRes = await agent.get(`/api/xp_stats/${user.username}`);
+    expect(ownRes.status).toBe(200);
+    expect(ownRes.body.subjects).toHaveLength(1);
+    expect(ownRes.body.subjects[0].feed_id).toBe(publicSubjectId);
+
+    const { agent: ownerAgent } = await loginUser(app, user.email, user.password);
+    const ownerRes = await ownerAgent.get(`/api/xp_stats/${user.username}`);
+    expect(ownerRes.status).toBe(200);
+    expect(ownerRes.body.subjects).toHaveLength(2);
+    expect(ownerRes.body.subjects.map(s => s.feed_id).sort()).toEqual([privateSubjectId, publicSubjectId].sort());
   });
 });
 

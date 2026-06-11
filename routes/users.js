@@ -281,7 +281,7 @@ cron.schedule('0 0 * * *', async () => {
     }
 });
 
-const buildXPStats = async (userId) => {
+const buildXPStats = async (userId, { includePrivate = true } = {}) => {
     const user = await Users.findOne({ where: { user_id: userId }, attributes: ['total_xp', 'level'] });
     if (!user) return null;
     const totalXp = user.total_xp || 0;
@@ -295,10 +295,18 @@ const buildXPStats = async (userId) => {
     // Fetch feeds separately to avoid cross-collation JOIN errors
     const feedIds = subjectRows.map(r => r.feed_id).filter(Boolean);
     const feedRows = feedIds.length
-        ? await Feeds.findAll({ where: { feed_id: feedIds }, attributes: ['feed_id', 'feed_name', 'feed_photo'] })
+        ? await Feeds.findAll({
+            where: {
+                feed_id: feedIds,
+                ...(includePrivate ? {} : { type: 'public' })
+            },
+            attributes: ['feed_id', 'feed_name', 'feed_photo']
+        })
         : [];
     const feedMap = Object.fromEntries(feedRows.map(f => [f.feed_id, f]));
-    const subjects = subjectRows.map(row => ({
+    const subjects = subjectRows
+        .filter(row => feedMap[row.feed_id])
+        .map(row => ({
         feed_id: row.feed_id,
         feed_name: feedMap[row.feed_id]?.feed_name || null,
         feed_photo: feedMap[row.feed_id]?.feed_photo || null,
@@ -310,7 +318,7 @@ const buildXPStats = async (userId) => {
 // Returns XP stats for the authenticated user (own profile)
 router.get('/my_xp_stats', authenticateCheck, standardLimiter, async (req, res) => {
     try {
-        const stats = await buildXPStats(req.session.user_id);
+        const stats = await buildXPStats(req.session.user_id, { includePrivate: true });
         if (!stats) return res.status(404).json({ success: false });
         res.json({ success: true, ...stats });
     } catch (error) {
@@ -324,7 +332,7 @@ router.get('/xp_stats/:feedName', standardLimiter, async (req, res) => {
     try {
         const feed = await Feeds.findOne({ where: { feed_name: req.params.feedName, is_group: false }, attributes: ['feed_owner'] });
         if (!feed) return res.status(404).json({ success: false, message: 'User not found' });
-        const stats = await buildXPStats(feed.feed_owner);
+        const stats = await buildXPStats(feed.feed_owner, { includePrivate: req.session?.user_id === feed.feed_owner });
         if (!stats) return res.status(404).json({ success: false });
         res.json({ success: true, ...stats });
     } catch (error) {
