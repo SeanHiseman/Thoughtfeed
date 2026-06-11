@@ -298,6 +298,7 @@ textarea.modal-input {
     margin-bottom: var(--small-margin);
 }
 
+
 /* ── Responsive ── */
 @media (max-width: 768px) {
     .modal-backdrop {

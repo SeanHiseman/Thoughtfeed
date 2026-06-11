@@ -8,7 +8,7 @@ import { useNavigate } from 'react-router-dom';
 
 const QuotePostModal = ({ post, onClose }) => {
     const navigate = useNavigate();
-    const { viewer } = useContext(AuthContext);
+    const { viewer } = useContext(AuthContext); // still needed for navigate path
 
     const handleQuote = () => {
         navigate(
@@ -29,8 +29,8 @@ const QuotePostModal = ({ post, onClose }) => {
                     <p className="modal-text">Create a new post with this post quoted. You'll be taken to the post editor.</p>
                     <div className="modal-quote-preview">
                         <div className="modal-quote-author">
-                            <FeedPhoto className="small-feed-photo" photo={post?.poster?.feed_photo} />
-                            <span>{post?.poster?.feed_name}</span>
+                            <FeedPhoto className="small-feed-photo" photo={post?.parentChannel?.feed?.feed_photo} />
+                            <span>{post?.parentChannel?.feed?.feed_name}</span>
                         </div>
                         {post?.title && <p style={{ fontWeight: 600, margin: '0 0 4px' }}>{post.title}</p>}
                         <p className="modal-text">

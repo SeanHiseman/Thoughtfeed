@@ -98,6 +98,13 @@
 .metadata-right-group {
     align-items: center;
     display: flex;
+    margin-left: auto;
+}
+.quoted-post-wrapper {
+    border: 1px solid var(--light);
+    border-radius: var(--small-margin);
+    margin: var(--medium-margin) var(--medium-margin) var(--medium-margin) var(--large-margin);
+    overflow: hidden;
 }
 .metadata-top-row {
     align-items: center;

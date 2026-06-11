@@ -10,7 +10,7 @@ import supertest from 'supertest';
 import { v4 as uuidv4 } from 'uuid';
 import createApp from '../testApp.js';
 import { createTestUser, getAuthAgent, createTestPost } from '../helpers.js';
-import { DeepFeeds, DeepFeedContent, DeepFeedFollowers, Feeds, FeedChannels, Followers } from '../../models/relationships.js';
+import { DeepFeeds, DeepFeedContent, DeepFeedFollowers, Feeds, FeedChannels, Followers, UserSubjectXP, XPEvents } from '../../models/relationships.js';
 
 let app;
 beforeAll(() => { app = createApp(); });
@@ -328,6 +328,45 @@ describe('DELETE /api/delete_feed', () => {
   test('returns 401 when not authenticated', async () => {
     const res = await supertest(app).delete('/api/delete_feed').send({ feedId: 'test' });
     expect(res.status).toBe(401);
+  });
+
+  test('deletes XP progress associated with the feed', async () => {
+    const { agent, user } = await getAuthAgent(app);
+    const feedId = uuidv4();
+
+    await Feeds.create({
+      feed_id: feedId,
+      feed_name: 'DeleteFeedXP',
+      description: '',
+      feed_photo: 'default.jpg',
+      type: 'public',
+      is_group: true,
+      feed_owner: user.user_id,
+      follower_count: 0
+    });
+
+    await UserSubjectXP.create({
+      id: uuidv4(),
+      user_id: user.user_id,
+      feed_id: feedId,
+      xp: 120
+    });
+
+    await XPEvents.create({
+      xp_id: uuidv4(),
+      user_id: user.user_id,
+      feed_id: feedId,
+      post_id: null,
+      source: 'quiz_correct',
+      xp_earned: 20
+    });
+
+    const res = await agent.delete('/api/delete_feed').send({ feedId });
+
+    expect(res.status).toBe(200);
+    expect(res.body.success).toBe(true);
+    expect(await UserSubjectXP.findOne({ where: { feed_id: feedId } })).toBeNull();
+    expect(await XPEvents.findOne({ where: { feed_id: feedId } })).toBeNull();
   });
 });
 

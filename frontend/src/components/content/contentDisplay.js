@@ -278,7 +278,7 @@ const ContentDisplay = ({ post, isAuthenticated = false, isFullscreen = false, o
 				})}
 			</div>
 			{quotedPostData && (
-				<div style={{ marginLeft: '20px', marginTop: '12px', marginBottom: '12px' }}>
+				<div className="quoted-post-wrapper">
 					<ContentWidget
 						post={quotedPostData}
 						readOnly={false}

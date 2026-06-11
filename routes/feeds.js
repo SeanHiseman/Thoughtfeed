@@ -8,7 +8,7 @@ import { logTokenCost } from '../functions/lessons/api.js';
 import { createGraphForFeed, generateGraphLessons } from './knowledgeGraph.js';
 import { generateLessonFromNode } from '../functions/lessons/lessonGenerator.js';
 import ConnectCheck from '../functions/checks/connectCheck.js';
-import { Concepts, ConnectRequests, CourseProgress, DeepFeeds, DeepFeedContent, DeepFeedFollowers, Feeds, FeedChannels, FeedChannelMessages, FeedChannelViews, Followers, FollowRequests, KnowledgeGraphs, KnowledgeNodes, LessonConcepts, LessonConversations, LessonScores, LessonSections, Posts, PostVotes, Reposts, SavedPosts, SavedPostChannels, UserNodeProgress, Users } from '../models/relationships.js';
+import { Concepts, ConnectRequests, CourseProgress, DeepFeeds, DeepFeedContent, DeepFeedFollowers, Feeds, FeedChannels, FeedChannelMessages, FeedChannelViews, Followers, FollowRequests, KnowledgeGraphs, KnowledgeNodes, LessonConcepts, LessonConversations, LessonScores, LessonSections, Posts, PostVotes, Reposts, SavedPosts, SavedPostChannels, UserNodeProgress, UserSubjectXP, Users, XPEvents } from '../models/relationships.js';
 import DeleteMedia from '../functions/media_handling/deleteMedia.js';
 import { DeleteFromS3, UploadToS3 } from '../functions/media_handling/s3Handling.js';
 import dotenv from 'dotenv';
@@ -1000,6 +1000,8 @@ router.delete('/delete_feed', standardLimiter, authenticateCheck, async (req, re
             await FeedChannels.destroy({ where: { feed_id: feedId }, transaction });
         }
         await DeepFeedContent.destroy({ where: { content_id: feedId }, transaction });
+        await XPEvents.destroy({ where: { feed_id: feedId }, transaction });
+        await UserSubjectXP.destroy({ where: { feed_id: feedId }, transaction });
         await Feeds.destroy({ where: { feed_id: feedId }, transaction });
         await transaction.commit();
         const feedPhoto = feed.feed_photo;
