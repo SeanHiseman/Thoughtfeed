@@ -531,6 +531,15 @@
     .feed-wiget-type {
         margin-left: 0;
     }
+    .feed-card-grid.grid-cols-3 {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .feed-widget-name {
+        font-size: var(--medium-text) !important;
+    }
+    .feed-widget-container .follow-container {
+        flex-direction: column;
+    }
     /* Add padding for mobile header only when it's present */
     .has-mobile-header .channel-feed {
         padding-top: calc(var(--mobile-feed-header-height) + var(--small-margin));

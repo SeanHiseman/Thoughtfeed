@@ -5,6 +5,7 @@ import CombinedFeedWidget from "../../components/content/combinedFeedWidget";
 import ContentWidget from "../../components/content/contentWidget";
 import FeedWidget from "../../components/content/feedWidget";
 import SwipeableAside from "../../components/swipeableAside";
+import useFeedsPerRow from "../../functions/useFeedsPerRow";
 import { useMemo, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { useOutletContext } from "react-router-dom";
 
@@ -25,6 +26,7 @@ const ExplorePage = () => {
 	const { isAuthenticated, viewer } = useContext(AuthContext);
 	const { rightClasses, updateFeeds, closeDrawers, mobileOpen } = useOutletContext();
 	const scrollRef = useRef(null);
+	const feedsPerRow = useFeedsPerRow();
 
 	const isMobile = () => window.matchMedia("(max-width:768px)").matches;
 
@@ -116,7 +118,7 @@ const ExplorePage = () => {
 		// Interleave combined feeds into the regular feed list before chunking
 		// const allFeeds = [...combinedFeeds, ...feeds];
 		const allFeeds = [...feeds];
-		const feedTriplets = ChunkFeeds(allFeeds, 3).map(f => ({ type: "feedTriplet", data: f }));
+		const feedTriplets = ChunkFeeds(allFeeds, feedsPerRow).map(f => ({ type: "feedTriplet", data: f }));
 		const lessonItems = lessons.map(p => ({ type: "lesson", data: p }));
 		const interspersed = [];
 		let feedIndex = 0;
@@ -132,7 +134,7 @@ const ExplorePage = () => {
 			}
 		}
 		return interspersed;
-	}, [combinedFeeds, feeds, lessons, filterView]);
+	}, [combinedFeeds, feeds, lessons, filterView, feedsPerRow]);
 
 	useEffect(() => {
 		setIsLoading(true);
@@ -162,7 +164,7 @@ const ExplorePage = () => {
 								<ContentWidget post={item.data} collapsed />
 							</div>
 						) : (
-							<div key={`feedtriplet-${idx}`} className="grid grid-cols-3 gap-3 w-full large-mar-bottom">
+							<div key={`feedtriplet-${idx}`} className="grid grid-cols-3 feed-card-grid gap-3 w-full large-mar-bottom">
 								{item.data.map(feed => feed?.is_combined_feed ? (
 									<CombinedFeedWidget key={feed.feed_id} feed={feed} onFollowChange={updateFeeds} />
 								) : (
@@ -184,7 +186,7 @@ const ExplorePage = () => {
 							return subjectFeeds.length === 0 && !isLoading
 								? <span className="large-text faded-text">No matches for this filter</span>
 								: (
-									<div className="grid grid-cols-3 gap-3 w-full large-mar-bottom">
+									<div className="grid grid-cols-3 feed-card-grid gap-3 w-full large-mar-bottom">
 										{subjectFeeds.map(feed => feed?.is_combined_feed ? (
 											<CombinedFeedWidget key={feed.feed_id} feed={feed} onFollowChange={updateFeeds} />
 										) : (

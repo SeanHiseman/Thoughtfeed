@@ -53,7 +53,8 @@
       "Bash(set CI=true)",
       "Bash(git rm *)",
       "Bash(sed -n '38,48p' pages/lessonsFeed.js)",
-      "Bash(sed -n '30,36p' pages/explore/explorePage.js)"
+      "Bash(sed -n '30,36p' pages/explore/explorePage.js)",
+      "mcp__tokenless__tokenless_memory"
     ]
   },
   "enabledMcpjsonServers": [

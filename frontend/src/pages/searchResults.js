@@ -5,6 +5,7 @@ import CombinedFeedWidget from '../components/content/combinedFeedWidget';
 import ContentWidget from '../components/content/contentWidget';
 import FeedWidget from '../components/content/feedWidget';
 import SwipeableAside from '../components/swipeableAside';
+import useFeedsPerRow from '../functions/useFeedsPerRow';
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useOutletContext, useSearchParams } from 'react-router-dom';
 
@@ -29,6 +30,7 @@ const SearchResults = () => {
 	const shownPostIdsRef = useRef([]);
 	const shownFeedIdsRef = useRef([]);
 	const scrollRef = useRef(null);
+	const feedsPerRow = useFeedsPerRow();
 
 	const isMobile = () => window.matchMedia("(max-width:768px)").matches;
 
@@ -148,7 +150,7 @@ const SearchResults = () => {
 	const combinedItems = useMemo(() => {
 		if (filterView !== 'all') return [];
 		const allFeeds = [...combinedFeeds, ...feeds];
-		const feedTriplets = ChunkFeeds(allFeeds, 3).map(f => ({ type: 'feedTriplet', data: f }));
+		const feedTriplets = ChunkFeeds(allFeeds, feedsPerRow).map(f => ({ type: 'feedTriplet', data: f }));
 		const postItems = posts.map(p => ({ type: 'post', data: p }));
 		const interspersed = [];
 		const POSTS_PER_BLOCK = 5;
@@ -165,7 +167,7 @@ const SearchResults = () => {
 			}
 		}
 		return interspersed;
-	}, [filterView, combinedFeeds, posts, feeds]);
+	}, [filterView, combinedFeeds, posts, feeds, feedsPerRow]);
 
 	useEffect(() => {
 		if (!keyword) return;
@@ -228,7 +230,7 @@ const SearchResults = () => {
 									item.type === 'post' ? (
 										renderPostWidget(item.data)
 									) : (
-										<div key={`feedtriplet-${idx}`} className="grid grid-cols-3 gap-3 w-full large-mar-bottom">
+										<div key={`feedtriplet-${idx}`} className="grid grid-cols-3 feed-card-grid gap-3 w-full large-mar-bottom">
 											{item.data.map(feed => feed?.is_combined_feed ? (
 												<CombinedFeedWidget key={feed.feed_id} feed={feed} onFollowChange={updateFeeds} />
 											) : (
@@ -250,7 +252,7 @@ const SearchResults = () => {
 								? <span className="large-text faded-text">No matches for this filter</span>
 								: (
 									<div className="flex flex-col w-99">
-										<div className="grid grid-cols-3 gap-3 w-full large-mar-bottom">
+										<div className="grid grid-cols-3 feed-card-grid gap-3 w-full large-mar-bottom">
 											{subjectFeeds.map(feed => feed?.is_combined_feed ? (
 												<CombinedFeedWidget key={feed.feed_id} feed={feed} onFollowChange={updateFeeds} />
 											) : (
@@ -265,7 +267,7 @@ const SearchResults = () => {
 								? <span className="large-text faded-text">No matches for this filter</span>
 								: (
 									<div className="flex flex-col w-99">
-										<div className="grid grid-cols-3 gap-3 w-full large-mar-bottom">
+										<div className="grid grid-cols-3 feed-card-grid gap-3 w-full large-mar-bottom">
 											{visibleFeeds.map(feed => (
 												<FeedWidget key={feed.feed_id} feed={feed} isAuthenticated={isAuthenticated} updateFeeds={updateFeeds} viewerId={viewer?.feed_id} />
 											))}
