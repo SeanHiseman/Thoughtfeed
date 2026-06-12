@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,300..700;1,9..40,300..700&family=Inter:wght@300..700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:ital,wght@0,400..900;1,400..900&family=Cormorant+Garamond:ital,wght@0,300..700;1,300..700&display=swap');
 @import url('variables.css');
 * {
   color-interpolation: sRGB;
@@ -10,9 +10,11 @@ a {
 body, html {
 	background-color: var(--darkest);
 	color: var(--lightest);
-	font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+	font-family: var(--font-body);
 	font-size: var(--small-text);
 	height: 100%;
+	-webkit-font-smoothing: antialiased;
+	line-height: 1.5;
 	margin: 0;
 	overflow-x: hidden;
 	overflow-y: auto;
@@ -21,21 +23,24 @@ body, html {
 	width: 100%;
 	max-width: 100%;
 	overscroll-behavior-x: none;
-	touch-action: pan-y; 
+	touch-action: pan-y;
 }
-input, textarea, select {
+input, textarea, select, button {
+	font-family: var(--font-body);
 	font-size: var(--small-text);
 }
 .bold {
-    font-weight: bold;
+    font-weight: 700;
 }
 .button, .dark-button {
-    background-color: var(--darkest);
-    border-radius: var(--small-margin);
+    background-color: var(--medium);
+    border-radius: var(--radius-md);
     border: none;
+    box-shadow: inset 0 1px 0 var(--hairline);
     color: var(--lightest);
-    padding: var(--small-margin);
-    margin:  var(--small-margin);
+    font-weight: 600;
+    padding: var(--small-margin) var(--medium-margin);
+    margin: var(--small-margin);
 }
 .button, .dark-button, .dark-button-disabled {
     font-size: var(--small-text);
@@ -53,10 +58,11 @@ input, textarea, select {
     cursor: default;
 }
 .dropdown-menu {
-  background-color: var(--dark);
-  border: 1px solid var(--light);
-  border-radius: var(--small-margin);
-  color: var(--light);
+  background-color: var(--surface-overlay);
+  border: none;
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-pop);
+  color: var(--text-secondary);
   padding: var(--small-margin);
   position: absolute;
   right: 0;
@@ -82,6 +88,16 @@ input, textarea, select {
 input[type="text"] {
     outline: none;
 }
+input:focus-visible, textarea:focus-visible, select:focus-visible {
+    box-shadow: var(--focus-ring);
+    outline: none;
+}
+/* Inputs inside a wrapper that shows its own focus ring (e.g. the header
+   learn bar, sidebar search) must not draw a second ring */
+.learn-input-wrapper :is(input, textarea):focus-visible,
+.sidebar-search-form input:focus-visible {
+    box-shadow: none;
+}
 label {
     margin: var(--medium-margin);
 }
@@ -89,7 +105,7 @@ label {
     align-items: center;
     background: none;
     border: none;
-    border-radius: 8px;
+    border-radius: var(--radius-sm);
     color: var(--lightest);
     display: flex;
     justify-content: center;
@@ -100,12 +116,14 @@ label {
 }
 .main-button {
     align-items: center;
-	background: var(--dark);
-	border-radius: var(--medium-margin);
+	background: var(--medium);
+	border-radius: var(--radius-md);
+	box-shadow: inset 0 1px 0 var(--hairline);
 	color: var(--lightest);
 	cursor: pointer;
     display: flex;
 	font-size: var(--small-text);
+	font-weight: 600;
     margin: var(--medium-margin);
 	padding: var(--medium-margin);
 }
@@ -119,7 +137,15 @@ p, h1, h2, h3, h4, h5, h6 {
     margin: var(--small-margin);
 }
 h1, h2, h3, h4, h5, h6 {
-    font-family: 'DM Sans', 'Inter', sans-serif;
+    font-family: var(--font-body);
+    font-weight: 700;
+    letter-spacing: -0.015em;
+    line-height: 1.25;
+}
+h1, h2 {
+    font-family: var(--font-display);
+    font-weight: 600;
+    letter-spacing: 0;
 }
 .small-icon {
     font-size: var(--small-text)
@@ -128,8 +154,12 @@ h1, h2, h3, h4, h5, h6 {
     animation: spin 1s linear infinite;
 }
 .button.active, .button:hover, .button.selected:focus, .chat-channel-button:hover, .conversation-button:hover, .dark-button:hover, .follow-button:hover, .icon-button:hover, .large-icon:hover, .main-button:hover, #messages-button:hover, .posts-channel-button:hover, .small-icon:hover {
-    background-color: var(--light);
+    background-color: var(--surface-overlay);
+    box-shadow: inset 0 1px 0 var(--hairline-strong);
     cursor: pointer;
+}
+.large-icon:hover, .small-icon:hover, .icon-button:hover {
+    box-shadow: none;
 }
 .tiny-text {
     font-size: var(--tiny-text);
@@ -140,10 +170,10 @@ h1, h2, h3, h4, h5, h6 {
 .medium-text {
     font-size: var(--medium-text);
 }
-.large-text { 
+.large-text {
     font-size: var(--large-text);
 }
-.xl-text { 
+.xl-text {
     font-size: var(--xl-text);
 }
 .tiny-text, .small-text, .medium-text, .large-text, .xl-text {
@@ -154,14 +184,14 @@ h1, h2, h3, h4, h5, h6 {
 .level-badge {
     align-items: center;
     background-color: var(--color-accent-orange);
-    border-radius: 4px;
-    color: var(--darkest);
+    border-radius: var(--radius-sm);
+    color: #1a1208;
     display: inline-flex;
     font-size: var(--tiny-text);
-    font-weight: bold;
+    font-weight: 700;
     justify-content: center;
     line-height: 1;
-    padding: 2px 5px;
+    padding: 3px 6px;
 }
 
 /* Progress page */
@@ -173,13 +203,17 @@ h1, h2, h3, h4, h5, h6 {
     width: 100%;
 }
 .progress-header {
-    border-bottom: 1px solid var(--medium);
     padding-bottom: var(--medium-margin);
+}
+.progress-header h2 {
+    font-size: var(--xl-text);
+    margin: 0;
 }
 .progress-level-card {
     align-items: center;
     background-color: var(--dark);
-    border-radius: var(--small-margin);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-card);
     display: flex;
     gap: var(--large-margin);
     padding: var(--large-margin);
@@ -187,8 +221,9 @@ h1, h2, h3, h4, h5, h6 {
 .progress-level-badge.large {
     align-items: center;
     background-color: var(--color-accent-orange);
-    border-radius: 8px;
-    color: var(--darkest);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-xs);
+    color: #1a1208;
     display: flex;
     flex-shrink: 0;
     height: 56px;
@@ -197,7 +232,7 @@ h1, h2, h3, h4, h5, h6 {
 }
 .progress-level-number {
     font-size: var(--medium-text);
-    font-weight: bold;
+    font-weight: 700;
 }
 .progress-level-info {
     display: flex;
@@ -211,15 +246,15 @@ h1, h2, h3, h4, h5, h6 {
     gap: 3px;
 }
 .progress-xp-bar {
-    background-color: var(--medium);
-    border-radius: 4px;
+    background-color: var(--surface-sunken);
+    border-radius: var(--radius-full);
     height: 8px;
     overflow: hidden;
     width: 100%;
 }
 .progress-xp-fill {
     background-color: var(--color-accent-orange);
-    border-radius: 4px;
+    border-radius: var(--radius-full);
     height: 100%;
 }
 .progress-subjects h3 {
@@ -233,7 +268,8 @@ h1, h2, h3, h4, h5, h6 {
 .progress-subject-row {
     align-items: center;
     background-color: var(--dark);
-    border-radius: var(--small-margin);
+    border-radius: var(--radius-md);
+    box-shadow: inset 0 1px 0 var(--hairline);
     display: flex;
     justify-content: space-between;
     padding: var(--medium-margin);
@@ -244,7 +280,7 @@ h1, h2, h3, h4, h5, h6 {
     gap: var(--medium-margin);
 }
 .progress-subject-photo {
-    border-radius: 4px;
+    border-radius: var(--radius-sm);
     height: 32px;
     width: 32px;
 }
@@ -273,7 +309,7 @@ h1, h2, h3, h4, h5, h6 {
 @media (max-width: 768px) {
     .lessons-xp-mobile {
         background-color: var(--dark);
-        border-bottom: 1px solid var(--medium);
+        box-shadow: var(--shadow-header);
         display: flex;
         flex-direction: column;
         gap: var(--small-margin);
@@ -302,10 +338,11 @@ h1, h2, h3, h4, h5, h6 {
 }
 .xp-toast {
     background-color: var(--color-accent-orange);
-    border-radius: var(--small-margin);
-    color: var(--darkest);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-raised);
+    color: #1a1208;
     font-size: var(--small-text);
-    font-weight: bold;
+    font-weight: 700;
     padding: var(--small-margin) var(--medium-margin);
 }
 

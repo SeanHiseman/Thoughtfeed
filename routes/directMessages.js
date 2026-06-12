@@ -366,7 +366,7 @@ router.get('/get_chat_messages', authenticateCheck, async (req, res) => {
         const messages = await Messages.findAll({
             where: { chat_id: channelId },
             include: [
-                { model: Feeds, attributes: { exclude: feedExcludeAttributes }, as: 'sender' },
+                { model: Feeds, attributes: { exclude: feedExcludeAttributes }, as: 'feed' },
                 {
                     model: Posts,
                     as: 'sharedPost',
@@ -482,7 +482,23 @@ router.get('/get_connection/:connectionName', authenticateCheck, async (req, res
         if (!connectionFeed) {
             return res.status(404).json({ success: false, message: 'Connection not found' });
         }
-        return res.status(200).json({ success: true, connection: connectionFeed });
+        const connection = await Connections.findOne({
+            where: {
+                [Op.or]: [
+                    { feed1_id: req.session.viewer_id, feed2_id: connectionFeed.feed_id },
+                    { feed1_id: connectionFeed.feed_id, feed2_id: req.session.viewer_id }
+                ]
+            },
+            attributes: ['connection_id', 'created_at']
+        });
+        return res.status(200).json({
+            success: true,
+            connection: {
+                ...connectionFeed.toJSON(),
+                connection_id: connection?.connection_id,
+                connection_date: connection?.created_at || null
+            }
+        });
     } catch (error) {
         console.error(new Date().toISOString(), '/get_connection error:', error);
         res.status(500).json({ success: false, message: 'Error getting connection' });

@@ -166,7 +166,7 @@ const MoveLessonModal = ({ isOpen, onClose, onMoved, post }) => {
                             {showCreateOption && (
                                 <button
                                     className="modal-list-item"
-                                    style={{ color: 'var(--color-accent-purple)', marginTop: subjects.length ? '8px' : '0' }}
+                                    style={{ color: 'var(--color-accent-green)', marginTop: subjects.length ? '8px' : '0' }}
                                     onClick={() => { setCreatingSubject(true); setNewSubjectName(search.trim()); }}
                                 >
                                     <FaPlus style={{ flexShrink: 0 }} />

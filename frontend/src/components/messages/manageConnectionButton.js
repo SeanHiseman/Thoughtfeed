@@ -49,7 +49,8 @@ const ManageConnectionButton = ({ connectRequest, feed, isConnected, viewerId, o
                             feed_id: senderId,
                             feed_name: feed.feed_name,
                             feed_photo: feed.feed_photo,
-                            is_group: feed.is_group
+                            is_group: feed.is_group,
+                            connection_date: new Date().toISOString()
                         });
                         localStorage.setItem('connections', JSON.stringify(storedConnections));
                     }

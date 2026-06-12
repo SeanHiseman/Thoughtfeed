@@ -1,6 +1,6 @@
 import api from '../../../api';
 import FeedPhoto from '../../../components/common/FeedPhoto';
-import { applyTheme, DEFAULT_THEME_COLORS, ThemeContext } from '../../../themeProvider';
+import { applyTheme, ThemeContext } from '../../../themeProvider';
 import { AuthContext } from '../../../components/authContext';
 import { FaSignOutAlt } from 'react-icons/fa';
 import feedNameFontSize from '../../../functions/feedNameFontSize';
@@ -71,9 +71,8 @@ const FeedSettings = () => {
             const response = await api.post('/logout');
             if (response.data?.success) {
                 localStorage.clear();
-                const defaultTheme = DEFAULT_THEME_COLORS.dark;
-                setTheme(defaultTheme);
-                applyTheme(defaultTheme);
+                setTheme('dark');
+                applyTheme('dark');
                 navigate('/login');
                 setTimeout(() => window.location.reload(), 0);
             } else {
@@ -147,7 +146,7 @@ const FeedSettings = () => {
                         )}
                         {feed?.isOwner && (
                             <li className="channel-link">
-                                <Link to={`/settings/${feed_name}/deletion`} style={{color: 'red'}}>
+                                <Link to={`/settings/${feed_name}/deletion`} style={{color: 'var(--color-error)'}}>
                                     {feed?.is_group ? 'Delete subject' : 'Delete account'}
                                 </Link>
                             </li>

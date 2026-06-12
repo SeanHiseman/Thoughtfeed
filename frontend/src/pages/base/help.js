@@ -56,9 +56,9 @@ const Help = () => {
         alignSelf: 'center',
 		marginBottom: 'var(--xl-margin)',
 		padding: 'calc(var(--large-margin) * 1.5)',
-		background: 'linear-gradient(135deg, var(--darker) 0%, var(--darkest) 100%)',
-		borderRadius: 'var(--medium-margin)',
-		border: '2px solid var(--dark)',
+		background: 'var(--dark)',
+		borderRadius: 'var(--radius-lg)',
+		boxShadow: 'var(--shadow-card)',
 	};
 	const descriptionStyle = {
 		marginBottom: 'var(--xl-margin)',

@@ -172,10 +172,13 @@ const FeedItem = ({ dragged, feed, isChat, parentDeepFeedId, unreadCount }) => {
                         )}
                     </div>
                 );
+                const feedPath = isChat
+                    ? `/connections/${encodeURIComponent(feed?.feed_name || '')}`
+                    : `/${linkType}/${encodeURIComponent(feed?.feed_name || '')}`;
                 return (
-                    <div className={`feed-list-link-container ${location.pathname.startsWith(isChat ? `/connections/${feed?.feed_name}` : `/${linkType}/${feed?.feed_name}`) ? 'selected' : ''}`}>
+                    <div className={`feed-list-link-container ${location.pathname.startsWith(feedPath) ? 'selected' : ''}`}>
                         {!dragged ? (
-                            <Link to={isChat ? `/connections/${feed?.feed_name}` : `/${linkType}/${feed?.feed_name}`} title={`Go to ${feed?.feed_name}`} draggable={false}>
+                            <Link to={feedPath} title={`Go to ${feed?.feed_name}`} draggable={false}>
                                 {feedContent}
                             </Link>
                         ) : (

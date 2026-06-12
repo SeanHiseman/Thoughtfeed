@@ -18,11 +18,12 @@
 }
 .content-item {
     background: var(--dark);
-    border-radius: calc(8px + var(--medium-margin));
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-card);
     cursor: pointer;
 }
 .content-item.private-post {
-    border-color: var(--color-accent-purple);
+    box-shadow: var(--shadow-card), inset 3px 0 0 var(--color-accent-blue);
 }
 .content-item.reply {
     border-radius: 0;
@@ -63,7 +64,7 @@
     align-items: center;
     display: flex;
     flex-direction: row;
-    font-size: var(--medium-text);
+    font-size: var(--small-text);
     gap: var(--large-margin);
     padding: var(--medium-margin);
 }
@@ -101,10 +102,19 @@
     margin-left: auto;
 }
 .quoted-post-wrapper {
-    border: 1px solid var(--light);
-    border-radius: var(--small-margin);
+    background: var(--surface-sunken);
+    border-radius: var(--radius-md);
+    box-shadow: inset 0 1px 0 var(--hairline);
     margin: var(--medium-margin) var(--medium-margin) var(--medium-margin) var(--large-margin);
     overflow: hidden;
+}
+/* A quoted post nests one content card inside another — strip the inner
+   card chrome so it reads as one inset block, not a card in a card */
+.quoted-post-wrapper .content-item {
+    background: transparent;
+    border-radius: 0;
+    box-shadow: none;
+    margin: 0;
 }
 .metadata-top-row {
     align-items: center;
@@ -126,17 +136,16 @@
     margin: 0;
 }
 .feed-channel-link {
-    border: 1px solid transparent;
-    border-radius: var(--small-margin);
+    border-radius: var(--radius-sm);
     cursor: pointer;
     margin: 0 !important;
     overflow: hidden;
-    padding: 2px;
+    padding: 2px 4px;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
 .feed-channel-link:hover {
-    border: 1px solid var(--medium);
+    background: var(--medium);
 }
 .feed-photo {
     width: var(--xl-margin);
@@ -177,13 +186,13 @@
 	align-items: center;
 	gap: 8px;
 	padding: 8px;
-	background-color: var(--darkest);
-	border-top: 1px solid var(--light);
+	background-color: var(--surface-sunken);
+	border-top: 1px solid var(--dark-line);
 	font-size: var(--small-text);
 	color: var(--lightest);
 }
 .repost-icon {
-	color: #17bf63;
+	color: var(--color-accent-green);
 	font-size: var(--medium-text);
 }
 .reposter-link {
@@ -299,9 +308,9 @@
     min-height: calc(12 * var(--medium-margin));
     padding: var(--medium-margin);
     padding-bottom: var(--xl-margin);
-    border: 1px solid var(--light);
-    border-radius: var(--medium-margin);
-    background-color: var(--darkest);
+    border-radius: var(--radius-md);
+    background-color: var(--surface-overlay);
+    box-shadow: var(--shadow-raised);
     cursor: pointer;
     overflow: visible;
 }
@@ -329,7 +338,7 @@
     align-items: center;
     margin-top: var(--medium-margin);
     padding-top: var(--small-margin);
-    border-top: 1px solid #eee;
+    border-top: 1px solid var(--dark-line);
     font-size: var(--small-text)
 }
 .expand-reply-btn {
@@ -340,8 +349,9 @@
     width: var(--large-margin);
     height: var(--large-margin);
     border-radius: 50%;
-    background-color: #fff;
-    border: 2px solid #ddd;
+    background-color: var(--medium);
+    box-shadow: var(--shadow-raised);
+    color: var(--lightest);
     display: flex;
     justify-content: center;
     align-items: center;
@@ -351,12 +361,11 @@
     font-size: var(--small-text);
 }
 .expand-reply-btn:hover:not(:disabled) {
-    background-color: #f0f0f0;
-    border-color: #999;
+    background-color: var(--surface-overlay);
 }
 .expand-reply-btn:disabled {
-    background-color: #e0e0e0;
-    color: #999;
+    background-color: var(--dark);
+    color: var(--light);
     cursor: not-allowed;
 }
 .tree-controls {
@@ -371,15 +380,16 @@
     width: var(--xl-margin);
     height: var(--xl-margin);
     border-radius: 50%;
-    background-color: white;
-    border: 1px solid #ddd;
+    background-color: var(--medium);
+    box-shadow: var(--shadow-raised);
+    color: var(--lightest);
     display: flex;
     justify-content: center;
     align-items: center;
     cursor: pointer;
 }
 .control-btn:hover {
-    background-color: var(--light);
+    background-color: var(--surface-overlay);
     transform: translateY(-2px);
 }
 .control-btn:active {
@@ -403,18 +413,8 @@
     font-size: var(--small-text);
     line-height: 1.4;
 }
-@keyframes drawLine {
-    from { 
-        stroke-dashoffset: 1000; 
-    }
-    to { 
-        stroke-dashoffset: 0; 
-    }
-}
 .tree-connection {
-    stroke-dasharray: 1000;
-    stroke-dashoffset: 1000;
-    animation: drawLine 1s ease forwards;
+    stroke-dasharray: none;
 }
 
 /* Mobile Styles */

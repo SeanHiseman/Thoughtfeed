@@ -40,9 +40,10 @@
 .stem-widget-hint-btn:hover { opacity: 0.7; }
 
 .stem-widget-input {
-    background: var(--darkest);
-    border: 1px solid var(--medium);
-    border-radius: 6px;
+    background: var(--surface-sunken);
+    border: none;
+    border-radius: var(--radius-md);
+    box-shadow: inset 0 1px 0 var(--hairline);
     color: var(--lightest);
     font-family: inherit;
     font-size: var(--tiny-text);
@@ -54,7 +55,7 @@
 }
 .stem-widget-input::placeholder { color: var(--light); }
 .stem-widget-input:focus {
-    border-color: var(--color-accent-blue);
+    box-shadow: inset 0 1px 0 var(--hairline), var(--focus-ring);
     outline: none;
 }
 
@@ -92,16 +93,17 @@
 }
 
 .stem-widget-step {
-    border: 1px solid var(--medium);
-    border-radius: 6px;
+    background: var(--surface-sunken);
+    border-radius: var(--radius-md);
+    box-shadow: inset 0 1px 0 var(--hairline);
     margin-bottom: var(--medium-margin);
     padding: var(--medium-margin);
 }
 .stem-widget-step.step-correct {
-    border-color: var(--color-success);
+    box-shadow: inset 3px 0 0 var(--color-success);
 }
 .stem-widget-step.step-incorrect {
-    border-color: var(--color-error);
+    box-shadow: inset 3px 0 0 var(--color-error);
 }
 
 .stem-widget-step-feedback {
@@ -148,11 +150,12 @@
 }
 
 .stem-widget-submit-btn {
-    background: var(--color-accent-blue);
+    background: var(--color-accent-green);
     border: none;
-    border-radius: 8px;
-    color: #fff;
+    border-radius: var(--radius-md);
+    color: #0d1607;
     cursor: pointer;
+    font-weight: 700;
     font-size: var(--tiny-text);
     margin-top: var(--medium-margin);
     padding: 8px 16px;

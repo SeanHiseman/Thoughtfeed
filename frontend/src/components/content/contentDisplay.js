@@ -264,10 +264,10 @@ const ContentDisplay = ({ post, isAuthenticated = false, isFullscreen = false, o
 								key={i}
 								dangerouslySetInnerHTML={{ __html: block?.html }}
 								style={{
-									borderLeft: '3px solid #1d9bf0',
+									borderLeft: '3px solid var(--color-accent-blue)',
 									paddingLeft: '12px',
 									margin: '12px 5px',
-									background: 'rgba(29, 155, 240, 0.05)',
+									background: 'var(--color-accent-blue-a8)',
 									borderRadius: '8px',
 									padding: '12px'
 								}}

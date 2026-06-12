@@ -24,7 +24,7 @@ const Team = () => {
                         fontSize: 'clamp(18px, 3vw, 24px)',
                         fontWeight: '600',
                         marginBottom: 'var(--small-margin)',
-                        color: 'rgba(255, 255, 255, 0.95)'
+                        color: 'var(--text-a90)'
                     }}>
                         Sean Hiseman
                     </p>
@@ -33,7 +33,7 @@ const Team = () => {
                     <p className="welcome-box-header" style={{ marginBottom: 'clamp(16px, 3vw, 24px)' }}>Acknowledgements</p>
                     <p style={{
                         lineHeight: '1.7',
-                        color: 'rgba(255, 255, 255, 0.85)',
+                        color: 'var(--text-a85)',
                         fontSize: 'clamp(15px, 2.5vw, 18px)'
                     }}>
                         Special thanks to Masood Entrepreneurship Centre

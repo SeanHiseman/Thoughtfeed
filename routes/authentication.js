@@ -559,6 +559,17 @@ router.post('/login', loginLimiter, async (req, res) => {
             const connectionFeeds = await Feeds.findAll({
                 where: { feed_id: { [Op.in]: connectionFeedIds } },
             });
+            const connectionMetaByFeedId = Object.fromEntries(connections.map(conn => {
+                const connectionFeedId = conn.feed1_id === feed.feed_id ? conn.feed2_id : conn.feed1_id;
+                return [connectionFeedId, {
+                    connection_id: conn.connection_id,
+                    connection_date: conn.created_at
+                }];
+            }));
+            const serializedConnections = connectionFeeds.map(connectionFeed => ({
+                ...connectionFeed.toJSON(),
+                ...connectionMetaByFeedId[connectionFeed.feed_id]
+            }));
             const connectionChatsMap = {};
             for (const conn of connections) {
                 const connectionFeedId = conn.feed1_id === feed.feed_id ? conn.feed2_id : conn.feed1_id;
@@ -689,7 +700,7 @@ router.post('/login', loginLimiter, async (req, res) => {
                     connect_requests: feed.connect_requests, //Connect request count
                     lesson_settings: user.lesson_settings || { addToSubject: true, includeQuiz: true, includeVideo: true, includeWritten: true }
                 },
-                connections: connectionFeeds, //Users that have been connected with
+                connections: serializedConnections, //Users that have been connected with
                 connectionChats: connectionChatsMap, //Chats with other users
                 deepFeeds,
                 deepFeedContentsMap,

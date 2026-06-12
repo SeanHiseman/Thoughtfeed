@@ -5,23 +5,23 @@ export const ThemeContext = createContext();
 
 const DEFAULT_THEME = 'dark';
 const DEFAULT_THEMES = ['dark','blue','green','white','purple','red'];
+//Must match the theme palettes in variables.css (used for the settings swatches)
 const DEFAULT_THEME_COLORS = {
-	dark: { dark: '#1b1b1b', darkest: '#0f0f0f', medium: '#333333', light: '#737484', lightest: '#ffffff' },
-	blue: { dark: '#273049', darkest: '#0b132b', medium: '#303a5a', light: '#3d52a0', lightest: '#ffffff' },
-	green: { dark: '#003325', darkest: '#001a0c', medium: '#034c38', light: '#5a8a6c', lightest: '#ffffff' },
+	dark: { dark: '#14181f', darkest: '#0b0d11', medium: '#1f2530', light: '#8b93a7', lightest: '#f4f6fa' },
+	blue: { dark: '#121d33', darkest: '#0a1120', medium: '#1d2c4c', light: '#8294b8', lightest: '#f0f4fc' },
+	green: { dark: '#0e1f16', darkest: '#07120c', medium: '#16301f', light: '#7e9c8b', lightest: '#eef6f0' },
 	purple: { dark: '#240343', darkest: '#13001c', medium: '#35085e', light: '#5b1e7a', lightest: '#ffffff' },
-	red: { dark: '#312626', darkest: '#210303', medium: '#463a3a', light: '#873333', lightest: '#dddddd' },
-	white: { dark: '#e1e1e1', darkest: '#c7c7c7', medium: '#f8f8f8', light: '#ffffff', lightest: '#5b5b5b' }
+	red: { dark: '#251414', darkest: '#160b0b', medium: '#382020', light: '#a98884', lightest: '#f6efee' },
+	white: { dark: '#ffffff', darkest: '#e9ecf1', medium: '#dde2ea', light: '#5f6776', lightest: '#181c23' }
 };
 
 const applyTheme = (theme) => {
 	if (typeof theme === 'string' && DEFAULT_THEMES.includes(theme)) {
 		document.body.className = theme;
-		//Apply the default theme colors with sRGB specification
-		const themeColors = DEFAULT_THEME_COLORS[theme];
-		Object.entries(themeColors).forEach(([key, value]) => {
-			const cssColor = `color(srgb ${HexToRgb(value)})`;
-			document.documentElement.style.setProperty(`--${key}`, cssColor);
+		//Default themes are fully defined in variables.css — clear any inline
+		//overrides left by a custom theme so the stylesheet values apply
+		Object.keys(DEFAULT_THEME_COLORS.dark).forEach(key => {
+			document.documentElement.style.removeProperty(`--${key}`);
 		});
 	} else if (theme && typeof theme === 'object') {
 		document.body.className = '';

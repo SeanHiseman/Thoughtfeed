@@ -10,7 +10,7 @@ const FollowerWidget = ({ acceptRequest, rejectRequest, follower, feed, user, on
     const viewerIsMod = user?.site_role === 'mod' || viewerIsAdmin;
 
     return (
-        <div className="explore-block bg-gray-800 rounded-lg flex flex-col items-flex-start feed-widget-container">
+        <div className="explore-block flex flex-col items-flex-start feed-widget-container">
             <div className="feed-widget-info">
                 <Link className="feed-widget-link" to={`/u/${follower?.followerFeed?.feed_name}/Main`}>
                     <FeedPhoto className="small-feed-photo" photo={follower?.followerFeed?.feed_photo} loading="lazy" />

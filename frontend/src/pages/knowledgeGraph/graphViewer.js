@@ -928,7 +928,7 @@ const GraphViewer = ({ graph, setGraph, progress, setProgress, feedName: feedNam
                                 const barW = NODE_W - 20;
                                 return (
                                     <>
-                                        <rect x={10} y={NODE_H - 10} width={barW} height={4} rx={2} fill="rgba(255,255,255,0.15)" />
+                                        <rect x={10} y={NODE_H - 10} width={barW} height={4} rx={2} fill="var(--hairline-strong)" />
                                         <rect x={10} y={NODE_H - 10} width={barW * pct} height={4} rx={2} fill={cp.is_completed ? 'rgba(16,185,129,0.8)' : 'rgba(59,130,246,0.8)'} />
                                     </>
                                 );

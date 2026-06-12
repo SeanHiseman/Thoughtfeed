@@ -118,8 +118,15 @@ const NotificationsPage = () => {
             const storedConnections = localStorage.getItem('connections');
             if (storedConnections && storedConnections !== 'undefined' && storedConnections !== 'null') {
                 const parsed = JSON.parse(storedConnections);
-                setConnections(parsed);
-                setConnectionsOffset(parsed.length);
+                const hasLegacyConnections = parsed.some(connection => !connection?.connection_date || !connection?.connection_id);
+                if (hasLegacyConnections) {
+                    setConnections([]);
+                    localStorage.removeItem('connections');
+                    loadMoreConnections();
+                } else {
+                    setConnections(parsed);
+                    setConnectionsOffset(parsed.length);
+                }
             } else {
                 loadMoreConnections();
             }
@@ -163,7 +170,7 @@ const NotificationsPage = () => {
                         try {
                             const response = await api.get(`/get_connection/${data.connectionName || data.receiverName}`);
                             if (response.data?.connection) {
-                                handleConnectionAddition({ ...response.data.connection, connection_date: new Date().toISOString() });
+                                handleConnectionAddition(response.data.connection);
                             }
                         } catch (error) {
                             console.error('Error fetching new connection:', error);

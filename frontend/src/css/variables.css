@@ -1,9 +1,46 @@
 :root {
-    --darkest: #0f0f0f;
-    --dark: #1b1b1b;
-    --medium: #333333;
-    --light: #737484;
-    --lightest: #ffffff;
+    /* ── Surfaces: page → card → raised. Depth comes from elevation
+       (shadow + hairline highlight), not borders. ── */
+    --darkest: #0b0d11;
+    --dark: #14181f;
+    --medium: #1f2530;
+    --light: #8b93a7;
+    --lightest: #f4f6fa;
+
+    /* Derived from the five base colors so they track any theme,
+       including user-defined custom themes that only set the base five */
+    --surface-sunken: color-mix(in srgb, var(--darkest) 88%, black);
+    --surface-overlay: color-mix(in srgb, var(--medium) 55%, var(--dark));
+    --hairline: color-mix(in srgb, var(--lightest) 6%, transparent);
+    --hairline-strong: color-mix(in srgb, var(--lightest) 11%, transparent);
+    --dark-line: color-mix(in srgb, var(--light) 25%, var(--darkest));
+    --text-secondary: color-mix(in srgb, var(--lightest) 50%, var(--light));
+    --faded-text-color: var(--light);
+
+    /* ── Legacy aliases (referenced across older sheets) ── */
+    --accent: var(--color-accent-green);
+    --background-color: var(--darkest);
+    --bg-hover: var(--medium);
+    --bg-secondary: var(--dark);
+    --border: var(--dark-line);
+    --border-color: var(--dark-line);
+    --border-radius: var(--radius-md);
+    --color-text-primary: var(--lightest);
+    --error-color: var(--color-error);
+    --faded: var(--light);
+    --faded-text: var(--light);
+    --hover-color: var(--medium);
+    --regular-text: var(--small-text);
+    --shadow: var(--shadow-card);
+    --text24: var(--large-text);
+    --text36: var(--xl-text);
+    --text-a85: color-mix(in srgb, var(--lightest) 85%, transparent);
+    --text-a90: color-mix(in srgb, var(--lightest) 90%, transparent);
+    --text-color: var(--lightest);
+
+    /* ── Typography ── */
+    --font-body: 'Schibsted Grotesk', 'Segoe UI', -apple-system, sans-serif;
+    --font-display: 'Cormorant Garamond', Georgia, serif;
 
     --header-height: clamp(60px, 14vw, 70px);
     --mobile-feed-header-height: 72px;
@@ -12,17 +49,33 @@
     --medium-margin: clamp(6px, 2vw, 10px);
     --small-margin: clamp(3px, 1vw, 5px);
 
-    --xl-text: clamp(24px, 3.5vw, 32px);
-    --large-text: clamp(20px, 3vw, 28px);
-    --medium-text: clamp(18px, 2.5vw, 24px);
-    --small-text: clamp(16px, 2vw, 18px);
-    --tiny-text: clamp(10px, 1.5vw, 12px);
+    --xl-text: clamp(26px, 3.5vw, 34px);
+    --large-text: clamp(20px, 2.8vw, 26px);
+    --medium-text: clamp(16px, 2.3vw, 20px);
+    --small-text: clamp(14px, 1.9vw, 15px);
+    --tiny-text: clamp(11px, 1.5vw, 12px);
 
-    --transition-regular: 0.3s ease;
+    /* Interactions are instant — no timed transitions */
+    --transition-regular: 0s;
     --left-width: 18vw;
     --right-width: 18vw;
 
-    --color-accent-purple: #a855f7;
+    /* ── Radius scale ── */
+    --radius-sm: 6px;
+    --radius-md: 10px;
+    --radius-lg: 14px;
+    --radius-xl: 20px;
+    --radius-full: 999px;
+
+    /* ── Elevation ── */
+    --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.4);
+    --shadow-card: inset 0 1px 0 var(--hairline), 0 1px 2px rgba(0, 0, 0, 0.3), 0 12px 32px -16px rgba(0, 0, 0, 0.55);
+    --shadow-raised: inset 0 1px 0 var(--hairline-strong), 0 2px 6px rgba(0, 0, 0, 0.35), 0 16px 40px -16px rgba(0, 0, 0, 0.6);
+    --shadow-pop: inset 0 1px 0 var(--hairline-strong), 0 4px 12px rgba(0, 0, 0, 0.45), 0 32px 64px -24px rgba(0, 0, 0, 0.7);
+    /* Hairline only — a soft drop shadow here reads as a dark box on light themes */
+    --shadow-header: 0 1px 0 var(--hairline-strong);
+    --focus-ring: 0 0 0 2px var(--color-accent-green-a40);
+
     --color-accent-blue: #3b82f6;
     --color-accent-blue-light: #93bbfd;
     --color-accent-green: #5cb832;
@@ -72,37 +125,60 @@
     --color-error-a4: rgba(239, 68, 68, 0.04);
     --color-error-a8: rgba(239, 68, 68, 0.08);
     --color-error-a40: rgba(239, 68, 68, 0.4);
-    
+
     /* Accent cyan tints */
     --color-accent-cyan-a8: rgba(6, 182, 212, 0.08);
     --color-accent-cyan-a12: rgba(6, 182, 212, 0.12);
-    --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
-    --shadow-xl: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
+    --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.3), 0 4px 6px -2px rgba(0, 0, 0, 0.2);
+    --shadow-xl: 0 20px 25px -5px rgba(0, 0, 0, 0.35), 0 10px 10px -5px rgba(0, 0, 0, 0.2);
 
     color-scheme: light dark;
     color-profile: sRGB;
 
 }
 body.white {
-    --medium: #f8f8f8;
-    --darkest: #c7c7c7;
-    --dark: #e1e1e1;
-    --light: #ffffff;
-    --lightest: #5b5b5b;
+    --darkest: #e9ecf1;
+    --dark: #ffffff;
+    --medium: #dde2ea;
+    --light: #5f6776;
+    --lightest: #181c23;
+    --surface-sunken: #dde1e8;
+    --surface-overlay: #ffffff;
+    --hairline: rgba(15, 23, 42, 0.06);
+    --hairline-strong: rgba(15, 23, 42, 0.12);
+    --dark-line: #d4dae3;
+    --text-secondary: #444b59;
+    --faded-text-color: #5f6776;
+    --shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.1);
+    --shadow-card: inset 0 1px 0 rgba(255, 255, 255, 0.7), 0 1px 2px rgba(15, 23, 42, 0.06), 0 12px 32px -16px rgba(15, 23, 42, 0.18);
+    --shadow-raised: 0 2px 6px rgba(15, 23, 42, 0.08), 0 16px 40px -16px rgba(15, 23, 42, 0.22);
+    --shadow-pop: 0 4px 12px rgba(15, 23, 42, 0.12), 0 32px 64px -24px rgba(15, 23, 42, 0.3);
+    --text-a85: rgba(24, 28, 35, 0.85);
+    --text-a90: rgba(24, 28, 35, 0.9);
 }
 body.blue {
-    --medium: #303a5a;
-    --darkest: #0b132b;
-    --dark: #273049;
-    --light: #3d52a0;
-    --lightest: #ffffff;
+    --darkest: #0a1120;
+    --dark: #121d33;
+    --medium: #1d2c4c;
+    --light: #8294b8;
+    --lightest: #f0f4fc;
+    --surface-sunken: #060b16;
+    --surface-overlay: #182744;
+    --dark-line: #24365c;
+    --text-secondary: #b4c1da;
+    --faded-text-color: #8294b8;
 }
 body.green {
-    --medium: #034c38;
-    --darkest: #001a0c;
-    --dark: #003325;
-    --light: #5a8a6c;
-    --lightest: #ffffff;
+    --darkest: #07120c;
+    --dark: #0e1f16;
+    --medium: #16301f;
+    --light: #7e9c8b;
+    --lightest: #eef6f0;
+    --surface-sunken: #040b07;
+    --surface-overlay: #132a1d;
+    --dark-line: #1e3a2a;
+    --text-secondary: #b3c8bb;
+    --faded-text-color: #7e9c8b;
 }
 body.purple {
     --medium: #35085e;
@@ -112,23 +188,28 @@ body.purple {
     --lightest: #ffffff;
 }
 body.red {
-    --medium: #463a3a;
-    --darkest: #210303;
-    --dark: #312626;
-    --light: #873333;
-    --lightest: #dddddd;
+    --darkest: #160b0b;
+    --dark: #251414;
+    --medium: #382020;
+    --light: #a98884;
+    --lightest: #f6efee;
+    --surface-sunken: #0e0606;
+    --surface-overlay: #2f1b1b;
+    --dark-line: #422828;
+    --text-secondary: #d6c3c0;
+    --faded-text-color: #a98884;
 }
 ::-webkit-scrollbar {
-    width: 14px;
+    width: 12px;
 }
 ::-webkit-scrollbar-track {
     background-color: transparent;
 }
 ::-webkit-scrollbar-thumb {
     background-clip: padding-box;
-    background-color: var(--dark);
-    border: 3px solid transparent;
-    border-radius: 7px;
+    background-color: var(--medium);
+    border: 4px solid transparent;
+    border-radius: var(--radius-full);
 }
 ::-webkit-scrollbar-thumb:hover {
     background-color: var(--light);

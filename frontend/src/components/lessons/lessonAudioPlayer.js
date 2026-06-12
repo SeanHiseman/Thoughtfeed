@@ -83,7 +83,7 @@ const AudioPlayer = ({ postId, partKey, user, existingAudioUrl, existingTranscri
             {status === 'generate' && (
                 <button className="lesson-audio-generate-btn" onClick={handleGenerate}>
                     <FaVolumeUp />
-                    <span>Generate audio overview</span>
+                    <span>Create audio overview</span>
                 </button>
             )}
             {status === 'polling' && (

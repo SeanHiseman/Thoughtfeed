@@ -8,6 +8,8 @@ import { Link, useLocation } from 'react-router-dom';
 import { UnreadContext } from '../messages/unreadContext';
 import { useCallback, useContext, useEffect, useState } from 'react';
 
+const encodePathSegment = (segment) => encodeURIComponent(segment || '');
+
 const SortableFeedChannelItem = ({ channel, id, onChannelClick, url }) => {
 	const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id });
 	const location = useLocation();
@@ -209,8 +211,8 @@ const ChannelList = ({ canReorder = false, channels, feedId, feedName, isChat, i
 							<ul>
 								{mainChannel && (() => {
 									const url = isSaved
-										? `/saved/${mainChannel?.channel_name}`
-										: `/${urlLetter}/${feedName}/${mainChannel?.channel_name}`;
+										? `/saved/${encodePathSegment(mainChannel?.channel_name)}`
+										: `/${urlLetter}/${encodePathSegment(feedName)}/${encodePathSegment(mainChannel?.channel_name)}`;
 									const isSelected = location.pathname === url;
 									return (
 										<Link key={mainChannel?.channel_id} to={url} onClick={onChannelClick}>
@@ -226,7 +228,7 @@ const ChannelList = ({ canReorder = false, channels, feedId, feedName, isChat, i
 										id={channel?.channel_id}
 										channel={channel}
 										onChannelClick={onChannelClick}
-										url={isSaved ? `/saved/${channel?.channel_name}` : `/${urlLetter}/${feedName}/${channel?.channel_name}`}
+										url={isSaved ? `/saved/${encodePathSegment(channel?.channel_name)}` : `/${urlLetter}/${encodePathSegment(feedName)}/${encodePathSegment(channel?.channel_name)}`}
 									/>
 								))}
 							</ul>
@@ -240,7 +242,7 @@ const ChannelList = ({ canReorder = false, channels, feedId, feedName, isChat, i
 				{errorMessage && <div className="error-message">{errorMessage}</div>}
 				<ul>
 					{orderedChannels.map(channel => {
-						const url = `/${urlLetter}/${feedName}/${channel?.channel_name}`;
+						const url = `/${urlLetter}/${encodePathSegment(feedName)}/${encodePathSegment(channel?.channel_name)}`;
 						const isSelected = location.pathname === url;
 						const hasUnread = hasUnreadMessages(channel?.channel_id, channel?.updated_at, channel?.is_chat);
 						return (
@@ -264,7 +266,7 @@ const ChannelList = ({ canReorder = false, channels, feedId, feedName, isChat, i
 			{errorMessage && <div className="error-message">{errorMessage}</div>}
 			<ul>
 				{orderedChannels.map(channel => {
-					const chatUrl = `/connections/${feedName}/${channel?.chat_id}`;
+					const chatUrl = `/connections/${encodePathSegment(feedName)}/${channel?.chat_id}`;
 					const isSelected = location.pathname === chatUrl;
 					return (
 					<Link key={channel?.chat_id} to={chatUrl}>

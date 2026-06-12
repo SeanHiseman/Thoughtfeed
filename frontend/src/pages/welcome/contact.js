@@ -23,13 +23,12 @@ const Contact = () => {
                     <a href="mailto:contact@thoughtfeed.org" style={{
                         fontSize: 'clamp(16px, 2.8vw, 22px)',
                         fontWeight: '600',
-                        color: '#6a6aff',
+                        color: 'var(--color-accent-green)',
                         textDecoration: 'none',
-                        transition: 'color 0.3s ease',
                         display: 'inline-block'
                     }}
-                    onMouseEnter={(e) => e.target.style.color = '#8a8aff'}
-                    onMouseLeave={(e) => e.target.style.color = '#6a6aff'}>
+                    onMouseEnter={(e) => e.target.style.color = 'var(--lightest)'}
+                    onMouseLeave={(e) => e.target.style.color = 'var(--color-accent-green)'}>
                         contact@thoughtfeed.org
                     </a>
                 </div>

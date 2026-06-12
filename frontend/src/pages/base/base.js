@@ -866,7 +866,7 @@ const BaseLayout = () => {
                                 alignItems: 'center',
                                 flex: 1,
                                 maxWidth: '600px',
-                                margin: '0 var(--medium-margin)',
+                                margin: '0 auto',
                                 gap: '4px'
                             }}
                         >
@@ -930,7 +930,7 @@ const BaseLayout = () => {
                                             <textarea
                                                 ref={learnRef}
                                                 className="learn-input"
-                                                placeholder={isTranscribing ? "Transcribing..." : isRecording ? "Listening..." : isAuthenticated ? "What do you want to learn?" : "Log in to generate lessons"}
+                                                placeholder={isTranscribing ? "Transcribing..." : isRecording ? "Listening..." : isAuthenticated ? "What do you want to learn?" : "Log in to create lessons"}
                                                 value={learnPrompt}
                                                 onChange={e => {
                                                     if (isAuthenticated && e.target.value.length <= 500) {

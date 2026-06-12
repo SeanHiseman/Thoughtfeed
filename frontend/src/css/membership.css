@@ -61,8 +61,8 @@
 }
 .feature-card {
     background-color: var(--dark);
-    border: 1px solid var(--medium);
-    border-radius: var(--medium-margin);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-card);
     padding: var(--large-margin);
 }
 .feature-content {
@@ -102,8 +102,9 @@
 }
 .main-title {
     color: var(--color-text-primary);
+    font-family: var(--font-display);
     font-size: var(--xl-text);
-    font-weight: 700;
+    font-weight: 600;
     margin-bottom: var(--medium-margin);
 }
 .member-feature-check {
@@ -121,16 +122,15 @@
     padding: var(--small-margin) 0;
 }
 .member-features-list {
-    border-top: 1px solid var(--medium);
+    border-top: 1px solid var(--dark-line);
     margin-bottom: var(--large-margin);
     padding-top: var(--large-margin);
     text-align: left;
 }
 .membership-card {
     background-color: var(--dark);
-    border: 1px solid var(--medium);
-    border-radius: var(--large-margin);
-    box-shadow: var(--shadow-xl);
+    border-radius: var(--radius-xl);
+    box-shadow: var(--shadow-raised);
     margin: 0 auto;
     max-width: 560px;
     padding: var(--large-margin);
@@ -163,9 +163,9 @@
 }
 .plan-card {
     background-color: var(--dark);
-    border: 2px solid var(--medium);
-    border-radius: var(--large-margin);
-    box-shadow: var(--shadow-lg);
+    border: 2px solid transparent;
+    border-radius: var(--radius-xl);
+    box-shadow: var(--shadow-card);
     padding: var(--large-margin);
     position: relative;
 }
@@ -205,8 +205,8 @@
 }
 .save-badge {
     background-color: var(--color-accent-green);
-    border-radius: var(--large-margin);
-    color: var(--color-white);
+    border-radius: var(--radius-full);
+    color: #0d1607;
     font-size: var(--small-text);
     font-weight: 700;
     left: 50%;
@@ -250,7 +250,7 @@
     flex-wrap: wrap;
     gap: var(--large-margin);
     justify-content: center;
-    margin-bottom: var(--large-margin);
+    padding-bottom: var(--xl-margin);
 }
 .trust-item {
     align-items: center;
@@ -267,7 +267,7 @@
 }
 .yearly-button {
     background-color: var(--color-accent-green);
-    color: var(--color-white);
+    color: #0d1607;
 }
 .yearly-plan {
     border-color: var(--color-accent-green-a30);

@@ -76,7 +76,7 @@ const CombinedFeedWidget = ({ feed, onFollowChange }) => {
     const subjects = (feed?.contents || []).map(c => c.feed).filter(Boolean);
 
     return (
-        <div className="explore-block bg-gray-800 rounded-lg flex flex-col items-flex-start feed-widget-container combined-feed-widget">
+        <div className="explore-block flex flex-col items-flex-start feed-widget-container combined-feed-widget">
             <div className="feed-widget-info">
                 <Link className="feed-widget-link" to={`/c/${feed?.deep_feed_id}`}>
                     <FaUsers className="combined-feed-icon" />

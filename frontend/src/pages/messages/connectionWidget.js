@@ -14,7 +14,7 @@ const ConnectionWidget = ({ connection, connectRequest, onAccept, onReject, onRe
 	};
 
 	return (
-		<div className="explore-block bg-gray-800 rounded-lg flex flex-col items-flex-start feed-widget-container">
+		<div className="explore-block flex flex-col items-flex-start feed-widget-container">
 			<div className="feed-widget-info">
 				<Link className="feed-widget-link" to={`/connections/${connection?.feed_name}`}>
 					<FeedPhoto className="small-feed-photo" photo={connection?.feed_photo} />

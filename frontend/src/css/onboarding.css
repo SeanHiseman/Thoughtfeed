@@ -23,7 +23,9 @@
 }
 .onboarding-title {
     color: var(--lightest);
+    font-family: var(--font-display);
     font-size: calc(1.5 * var(--xl-text));
+    font-weight: 600;
     margin: 0 0 var(--large-margin);
 }
 .onboarding-subtitle {
@@ -43,7 +45,8 @@
 .onboarding-subject-card {
     align-items: center;
     background: var(--dark);
-    border-radius: calc(var(--medium-margin) + 8px);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-card);
     cursor: pointer;
     display: flex;
     gap: var(--medium-margin);
@@ -82,7 +85,9 @@
     margin: 2px 0 0;
 }
 .onboarding-create-card {
-    border-style: dashed;
+    background: none;
+    border: 1px dashed var(--dark-line);
+    box-shadow: none;
 }
 .onboarding-create-icon {
     align-items: center;
@@ -91,7 +96,7 @@
     font-size: var(--small-text);
 }
 .onboarding-check {
-    color: var(--color-accent-blue);
+    color: var(--color-accent-green);
     flex-shrink: 0;
     font-size: 16px;
     margin-left: auto;
@@ -106,14 +111,15 @@
 .onboarding-tutorial-step {
     align-items: flex-start;
     background: var(--dark);
-    border-radius: var(--medium-margin);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-card);
     display: flex;
     gap: var(--large-margin);
     padding: var(--large-margin);
 }
 .onboarding-step-icon {
     align-items: center;
-    background: var(--dark);
+    background: var(--medium);
     border-radius: 50%;
     color: var(--light);
     display: flex;
@@ -150,14 +156,14 @@
 }
 .onboarding-next-btn {
     align-items: center;
-    background: var(--color-accent-blue);
+    background: var(--color-accent-green);
     border: none;
-    border-radius: var(--medium-margin);
-    color: var(--color-white);
+    border-radius: var(--radius-full);
+    color: #0d1607;
     cursor: pointer;
     display: flex;
     font-size: var(--small-text);
-    font-weight: 600;
+    font-weight: 700;
     gap: var(--small-margin);
     padding: var(--medium-margin) var(--large-margin);
 }
@@ -165,16 +171,18 @@
     opacity: 0.9;
 }
 .onboarding-back-btn {
-    background: none;
-    border: 1px solid var(--medium);
-    border-radius: var(--medium-margin);
+    background: var(--medium);
+    border: none;
+    border-radius: var(--radius-full);
+    box-shadow: inset 0 1px 0 var(--hairline);
     color: var(--lightest);
     cursor: pointer;
     font-size: var(--small-text);
+    font-weight: 600;
     padding: var(--medium-margin) var(--large-margin);
 }
 .onboarding-back-btn:hover {
-    border-color: var(--light);
+    background: var(--surface-overlay);
 }
 .onboarding-hint {
     color: var(--light);

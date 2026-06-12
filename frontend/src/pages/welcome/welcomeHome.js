@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { useEffect, useState } from 'react';
 import '../../css/welcome.css';
 import { FaArrowRight, FaBookOpen, FaCheck, FaChartBar, FaComments, FaFileAlt, FaFilePdf, FaGraduationCap, FaHeadphones, FaLightbulb, FaRoute, FaSitemap, FaSlideshare, FaTimes, FaUpload, FaUserCircle, FaUsers, FaVideo } from 'react-icons/fa';
+import { MathText } from '../../components/mathText';
 
 const WelcomeHome = () => {
     const [quizAnswer, setQuizAnswer] = useState(null);
@@ -34,17 +35,17 @@ const WelcomeHome = () => {
                     </p>
                     <div className="welcome-hero-pillars">
                         <div className="welcome-pillar">
-                            <FaGraduationCap className="welcome-pillar-icon" style={{ color: '#a855f7' }} />
+                            <FaGraduationCap className="welcome-pillar-icon" style={{ color: 'var(--color-accent-orange)' }} />
                             <span>Lessons on anything</span>
                         </div>
                         <div className="welcome-pillar-divider" />
                         <div className="welcome-pillar">
-                            <FaSitemap className="welcome-pillar-icon" style={{ color: '#3b82f6' }} />
+                            <FaSitemap className="welcome-pillar-icon" style={{ color: 'var(--color-accent-blue)' }} />
                             <span>Knowledge graphs</span>
                         </div>
                         <div className="welcome-pillar-divider" />
                         <div className="welcome-pillar">
-                            <FaBookOpen className="welcome-pillar-icon" style={{ color: '#10b981' }} />
+                            <FaBookOpen className="welcome-pillar-icon" style={{ color: 'var(--color-accent-green)' }} />
                             <span>Multi-subject feeds</span>
                         </div>
                     </div>
@@ -160,7 +161,7 @@ const WelcomeHome = () => {
                                 <svg viewBox="0 0 440 300" className="welcome-graph-svg">
                                     <defs>
                                         <marker id="wg-arrow" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="6" markerHeight="6" orient="auto">
-                                            <path d="M0,1 L10,5 L0,9 Z" fill="rgba(255,255,255,0.25)" />
+                                            <path d="M0,1 L10,5 L0,9 Z" fill="var(--light)" />
                                         </marker>
                                     </defs>
                                     {/* Edges — depth 0 to 1 */}
@@ -174,7 +175,7 @@ const WelcomeHome = () => {
                                     <line x1="350" y1="122" x2="220" y2="172" stroke="rgba(251,191,36,0.3)" strokeWidth="1.5" markerEnd="url(#wg-arrow)" />
                                     <line x1="350" y1="122" x2="350" y2="172" stroke="rgba(59,130,246,0.3)" strokeWidth="1.5" markerEnd="url(#wg-arrow)" />
                                     {/* Cross-link */}
-                                    <line x1="220" y1="122" x2="350" y2="172" stroke="rgba(255,255,255,0.08)" strokeWidth="1" strokeDasharray="4" markerEnd="url(#wg-arrow)" />
+                                    <line x1="220" y1="122" x2="350" y2="172" stroke="var(--dark-line)" strokeWidth="1" strokeDasharray="4" markerEnd="url(#wg-arrow)" />
                                     {/* Edges — depth 2 to 3 */}
                                     <line x1="90" y1="202" x2="155" y2="252" stroke="rgba(115,116,132,0.25)" strokeWidth="1.5" markerEnd="url(#wg-arrow)" />
                                     <line x1="220" y1="202" x2="155" y2="252" stroke="rgba(115,116,132,0.25)" strokeWidth="1.5" markerEnd="url(#wg-arrow)" />
@@ -182,26 +183,26 @@ const WelcomeHome = () => {
                                     <line x1="350" y1="202" x2="285" y2="252" stroke="rgba(115,116,132,0.25)" strokeWidth="1.5" markerEnd="url(#wg-arrow)" />
                                     {/* Depth 0 — completed */}
                                     <rect x="170" y="18" width="100" height="30" rx="6" fill="rgba(16,185,129,0.1)" stroke="#10b981" strokeWidth="1.5" />
-                                    <text x="220" y="38" textAnchor="middle" fill="#e0e0ff" fontSize="11" fontWeight="600">Intro</text>
+                                    <text x="220" y="38" textAnchor="middle" fill="var(--lightest)" fontSize="11" fontWeight="600">Intro</text>
                                     {/* Depth 1 — all completed */}
                                     <rect x="40" y="92" width="100" height="30" rx="6" fill="rgba(16,185,129,0.1)" stroke="#10b981" strokeWidth="1.5" />
-                                    <text x="90" y="112" textAnchor="middle" fill="#e0e0ff" fontSize="11">Topic A</text>
+                                    <text x="90" y="112" textAnchor="middle" fill="var(--lightest)" fontSize="11">Topic A</text>
                                     <rect x="170" y="92" width="100" height="30" rx="6" fill="rgba(16,185,129,0.1)" stroke="#10b981" strokeWidth="1.5" />
-                                    <text x="220" y="112" textAnchor="middle" fill="#e0e0ff" fontSize="11">Topic B</text>
+                                    <text x="220" y="112" textAnchor="middle" fill="var(--lightest)" fontSize="11">Topic B</text>
                                     <rect x="300" y="92" width="100" height="30" rx="6" fill="rgba(16,185,129,0.1)" stroke="#10b981" strokeWidth="1.5" />
-                                    <text x="350" y="112" textAnchor="middle" fill="#e0e0ff" fontSize="11">Topic C</text>
+                                    <text x="350" y="112" textAnchor="middle" fill="var(--lightest)" fontSize="11">Topic C</text>
                                     {/* Depth 2 — mixed states */}
                                     <rect x="40" y="172" width="100" height="30" rx="6" fill="rgba(16,185,129,0.1)" stroke="#10b981" strokeWidth="1.5" />
-                                    <text x="90" y="192" textAnchor="middle" fill="#e0e0ff" fontSize="11">Topic D</text>
+                                    <text x="90" y="192" textAnchor="middle" fill="var(--lightest)" fontSize="11">Topic D</text>
                                     <rect x="170" y="172" width="100" height="30" rx="6" fill="rgba(251,191,36,0.1)" stroke="#fbbf24" strokeWidth="2" />
                                     <text x="220" y="192" textAnchor="middle" fill="#fbbf24" fontSize="11" fontWeight="600">Topic E</text>
                                     <rect x="300" y="172" width="100" height="30" rx="6" fill="rgba(59,130,246,0.08)" stroke="#3b82f6" strokeWidth="1.5" />
-                                    <text x="350" y="192" textAnchor="middle" fill="#e0e0ff" fontSize="11">Topic F</text>
+                                    <text x="350" y="192" textAnchor="middle" fill="var(--lightest)" fontSize="11">Topic F</text>
                                     {/* Depth 3 — locked */}
                                     <rect x="105" y="252" width="100" height="30" rx="6" fill="rgba(115,116,132,0.06)" stroke="rgba(115,116,132,0.4)" strokeWidth="1.5" />
-                                    <text x="155" y="272" textAnchor="middle" fill="rgba(255,255,255,0.35)" fontSize="11">Topic G</text>
+                                    <text x="155" y="272" textAnchor="middle" fill="var(--light)" fontSize="11">Topic G</text>
                                     <rect x="235" y="252" width="100" height="30" rx="6" fill="rgba(115,116,132,0.06)" stroke="rgba(115,116,132,0.4)" strokeWidth="1.5" />
-                                    <text x="285" y="272" textAnchor="middle" fill="rgba(255,255,255,0.35)" fontSize="11">Topic H</text>
+                                    <text x="285" y="272" textAnchor="middle" fill="var(--light)" fontSize="11">Topic H</text>
                                 </svg>
                             </div>
                         </div>
@@ -227,13 +228,28 @@ const WelcomeHome = () => {
                         Every lesson includes interactive quizzes to test your understanding.
                     </p>
                     <div className="welcome-demo-card">
-                        <p className="welcome-demo-question">What is the approximate speed of light in a vacuum?</p>
+                        <p className="welcome-demo-question">
+                            <MathText text="What is the approximate speed of light in a vacuum?" />
+                            {quizAnswer === null && <span className="welcome-demo-xp-hint">+5 XP</span>}
+                        </p>
                         <div className="welcome-demo-options">
                             {[
-                                { text: '3 \u00D7 10\u2076 m/s', correct: false },
-                                { text: '3 \u00D7 10\u2078 m/s', correct: true },
-                                { text: '3 \u00D7 10\u00B9\u2070 m/s', correct: false },
-                                { text: '3 \u00D7 10\u00B9\u00B2 m/s', correct: false },
+                                {
+                                    text: <>3 × 10<sup className="welcome-demo-sup">6</sup> m/s</>,
+                                    correct: false,
+                                },
+                                {
+                                    text: <>3 × 10<sup className="welcome-demo-sup">8</sup> m/s</>,
+                                    correct: true,
+                                },
+                                {
+                                    text: <>3 × 10<sup className="welcome-demo-sup">10</sup> m/s</>,
+                                    correct: false,
+                                },
+                                {
+                                    text: <>3 × 10<sup className="welcome-demo-sup">12</sup> m/s</>,
+                                    correct: false,
+                                },
                             ].map((opt, i) => (
                                 <button
                                     key={i}
@@ -246,21 +262,25 @@ const WelcomeHome = () => {
                                                     : ' faded'
                                             : ''
                                     }`}
+                                    disabled={quizAnswer !== null}
                                     onClick={() => handleQuizAnswer(i)}
                                 >
-                                    <span>{opt.text}</span>
-                                    {quizAnswer !== null && opt.correct && <FaCheck />}
-                                    {quizAnswer === i && !opt.correct && <FaTimes />}
+                                    <span className="welcome-demo-option-letter">{String.fromCharCode(65 + i)}</span>
+                                    <span className="welcome-demo-option-text">{opt.text}</span>
+                                    {quizAnswer !== null && opt.correct && <FaCheck className="welcome-demo-option-icon welcome-demo-option-icon-correct" />}
+                                    {quizAnswer === i && !opt.correct && <FaTimes className="welcome-demo-option-icon welcome-demo-option-icon-incorrect" />}
                                 </button>
                             ))}
                         </div>
                         {quizAnswer !== null && (
-                            <p className={`welcome-demo-explanation${quizAnswer === quizCorrectIndex ? ' correct' : ''}`}>
-                                {quizAnswer === quizCorrectIndex
-                                    ? 'Correct! Light travels at approximately 3 \u00D7 10\u2078 metres per second, or about 300,000 km/s.'
-                                    : 'Not quite. Light travels at approximately 3 \u00D7 10\u2078 metres per second, or about 300,000 km/s.'
-                                }
-                            </p>
+                            <div className={`welcome-demo-explanation${quizAnswer === quizCorrectIndex ? ' correct' : ''}`}>
+                                <p className={quizAnswer === quizCorrectIndex ? 'welcome-demo-explanation-label-correct' : 'welcome-demo-explanation-label-incorrect'}>
+                                    {quizAnswer === quizCorrectIndex ? 'Correct!' : 'Incorrect'}
+                                </p>
+                                <p className="welcome-demo-explanation-text">
+                                    Light travels at approximately 3 × 10<sup className="welcome-demo-sup">8</sup> metres per second, or about 300,000 km/s.
+                                </p>
+                            </div>
                         )}
                     </div>
                 </section>
@@ -454,7 +474,7 @@ const WelcomeHome = () => {
                     </div>
                 </div>
                 <div className="footer-bottom">
-                    <p>&copy; 2026 Aether Social Limited. All rights reserved.</p>
+                    <p>&copy; 2026 Sean Hiseman. All rights reserved.</p>
                 </div>
             </footer>
         </>
