@@ -184,7 +184,7 @@ const ContentDisplay = ({ post, isAuthenticated = false, isFullscreen = false, o
 				{blocks.map((block, i) => {
 					if (block?.type === 'text') {
 						return (
-							<div dangerouslySetInnerHTML={{ __html: block?.html }} key={i} onClick={redirect && !post?.is_external ? handleRedirect : null} style={{ cursor: 'pointer', paddingTop: 20, paddingLeft: 20, paddingRight: 20 }} />
+							<div dangerouslySetInnerHTML={{ __html: block?.html }} key={i} onClick={redirect && !post?.is_external ? handleRedirect : null} style={{ cursor: 'pointer', paddingTop: 20 }} />
 						);
 					}
 					if (block?.type === 'code') {
