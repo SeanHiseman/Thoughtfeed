@@ -969,7 +969,7 @@ body.white .welcome-grid-bg {
     align-items: start;
 }
 .footer-section h3 {
-    font-size: clamp(6px, 2.2vw, 17.6px);
+    font-size: clamp(15px, 2.2vw, 17.6px);
     font-weight: 600;
     margin-bottom: clamp(8px, 2vw, 12px);
     color: var(--lightest);
@@ -983,7 +983,7 @@ body.white .welcome-grid-bg {
 .footer-links a {
     color: var(--text-secondary);
     text-decoration: none;
-    font-size: clamp(6px, 1.9vw, 15.2px);
+    font-size: clamp(14px, 1.9vw, 15.2px);
     padding: clamp(1px, 0.5vw, 4px) 0;
 }
 .footer-links a:hover {
