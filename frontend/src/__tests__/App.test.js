@@ -14,6 +14,9 @@ import ForgotPassword from '../pages/site_entrance/forgotPassword';
 import ResetPassword from '../pages/site_entrance/resetPassword';
 import EmailVerification from '../pages/site_entrance/verification';
 import WelcomeHome from '../pages/welcome/welcomeHome';
+import Licenses from '../pages/welcome/licenses';
+import Security from '../pages/welcome/security';
+import Tos from '../pages/welcome/tos';
 import NotFound from '../notFound';
 import { renderWithProviders } from './testUtils';
 
@@ -93,5 +96,38 @@ describe('NotFound page', () => {
       </TestWrapper>
     );
     expect(container).toBeTruthy();
+  });
+});
+
+describe('Tos page', () => {
+  test('renders terms of service heading', () => {
+    render(
+      <TestWrapper>
+        <Tos />
+      </TestWrapper>
+    );
+    expect(screen.getByText('Terms of Service')).toBeInTheDocument();
+  });
+});
+
+describe('Security page', () => {
+  test('renders security heading', () => {
+    render(
+      <TestWrapper>
+        <Security />
+      </TestWrapper>
+    );
+    expect(screen.getByText('Security')).toBeInTheDocument();
+  });
+});
+
+describe('Licenses page', () => {
+  test('renders licenses heading', () => {
+    render(
+      <TestWrapper>
+        <Licenses />
+      </TestWrapper>
+    );
+    expect(screen.getByText('Licenses')).toBeInTheDocument();
   });
 });

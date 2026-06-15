@@ -127,7 +127,7 @@ const Privacy = () => {
                         <strong>Email:</strong> contact@thoughtfeed.org
                     </p>
                 </div>
-                <div className="content-card" style={{ backgroundColor: 'var(--color-accent-blue-a12)', boxShadow: 'inset 3px 0 0 var(--color-accent-blue)' }}>
+                <div className="content-card">
                     <p className="welcome-box-header" style={{ marginBottom: '16px', color: 'var(--color-accent-blue)' }}>Your Data, Your Control</p>
                     <p style={{ fontSize: 'clamp(15px, 2.5vw, 17px)', lineHeight: '1.7', color: 'var(--text-a90)', fontWeight: '500' }}>
                         At Thoughtfeed, your privacy matters. We believe in transparency, user control, and data protection. Your personal data stays with us and is never sold to third parties.

@@ -2,7 +2,7 @@ import AuthCard from '../../components/authCard';
 import { Link } from 'react-router-dom';
 import { useEffect, useState } from 'react';
 import '../../css/welcome.css';
-import { FaArrowRight, FaBookOpen, FaCheck, FaChartBar, FaComments, FaFileAlt, FaFilePdf, FaGraduationCap, FaHeadphones, FaLightbulb, FaRoute, FaSitemap, FaSlideshare, FaTimes, FaUpload, FaUserCircle, FaUsers, FaVideo } from 'react-icons/fa';
+import { FaArrowRight, FaBookOpen, FaCheck, FaChartBar, FaFileAlt, FaFilePdf, FaGraduationCap, FaHeadphones, FaLightbulb, FaRoute, FaSitemap, FaSlideshare, FaTimes, FaTrophy, FaUpload, FaUserCircle, FaUsers, FaVideo } from 'react-icons/fa';
 import { MathText } from '../../components/mathText';
 
 const WelcomeHome = () => {
@@ -30,8 +30,7 @@ const WelcomeHome = () => {
                         Scroll smarter.
                     </h1>
                     <p className="welcome-subtitle">
-                        Create personalised lessons on anything. Follow subjects across every field.
-                        Navigate your learning with knowledge graphs that map out exactly what to explore next.
+                        Create a personalised feed of lessons on any subject.
                     </p>
                     <div className="welcome-hero-pillars">
                         <div className="welcome-pillar">
@@ -116,10 +115,10 @@ const WelcomeHome = () => {
                             <ul className="welcome-feature-list">
                                 <li><FaCheck className="welcome-check" /> Interactive quizzes with instant feedback</li>
                                 <li><FaCheck className="welcome-check" /> Written questions with personalised assessment</li>
-                                <li><FaCheck className="welcome-check" /> Charts and data visualisations</li>
+                                <li><FaCheck className="welcome-check" /> Interactive charts, plots, and data visualisations</li>
                                 <li><FaCheck className="welcome-check" /> Videos, images, and diagrams</li>
                                 <li><FaCheck className="welcome-check" /> Audio overviews you can listen to</li>
-                                <li><FaCheck className="welcome-check" /> Flashcards for revision</li>
+                                <li><FaCheck className="welcome-check" /> Flashcards and key takeaways for revision</li>
                             </ul>
                         </div>
                         <div className="welcome-showcase-visual">
@@ -284,36 +283,56 @@ const WelcomeHome = () => {
                         )}
                     </div>
                 </section>
-                {/* Personal tutor */}
-                <section className="welcome-showcase">
+                {/* Progress & levels */}
+                <section className="welcome-showcase reverse">
                     <div className="welcome-showcase-content">
-                        <div className="welcome-showcase-text">
-                            <h2 className="welcome-section-title">Your personal tutor</h2>
-                            <p className="welcome-section-body">
-                                Stuck on something? Ask questions while you learn. Get explanations
-                                tailored to the lesson you're studying, with support for images and
-                                voice input.
-                            </p>
-                            <ul className="welcome-feature-list">
-                                <li><FaComments className="welcome-check" /> Ask questions about any lesson</li>
-                                <li><FaComments className="welcome-check" /> Get contextual explanations</li>
-                                <li><FaComments className="welcome-check" /> Share images for help</li>
-                                <li><FaComments className="welcome-check" /> Use voice input</li>
-                            </ul>
-                        </div>
                         <div className="welcome-showcase-visual">
-                            <div className="welcome-mock-chat">
-                                <div className="welcome-chat-msg user">How does photosynthesis work?</div>
-                                <div className="welcome-chat-msg assistant">
-                                    Plants convert sunlight, water, and CO&#8322; into glucose and oxygen.
-                                    The light reactions happen in the thylakoid membranes...
+                            <div className="welcome-mock-xp">
+                                <div className="welcome-xp-header">
+                                    <div className="welcome-xp-badge">12</div>
+                                    <div className="welcome-xp-level-info">
+                                        <p className="welcome-xp-level">Level 12</p>
+                                        <p className="welcome-xp-total">8,450 total XP</p>
+                                        <div className="welcome-xp-bar">
+                                            <div className="welcome-xp-fill" style={{ width: '68%' }} />
+                                        </div>
+                                        <p className="welcome-xp-next">2,050 XP to Level 13</p>
+                                    </div>
                                 </div>
-                                <div className="welcome-chat-msg user">What are thylakoid membranes?</div>
-                                <div className="welcome-chat-msg assistant">
-                                    They're internal membrane structures inside chloroplasts where
-                                    light energy is captured and converted into chemical energy.
+                                <div className="welcome-xp-subjects">
+                                    <div className="welcome-xp-subject">
+                                        <span className="welcome-xp-subject-name">Philosophy</span>
+                                        <div className="welcome-xp-subject-bar">
+                                            <div className="welcome-xp-subject-fill" style={{ width: '90%' }} />
+                                        </div>
+                                    </div>
+                                    <div className="welcome-xp-subject">
+                                        <span className="welcome-xp-subject-name">Astrophysics</span>
+                                        <div className="welcome-xp-subject-bar">
+                                            <div className="welcome-xp-subject-fill" style={{ width: '55%' }} />
+                                        </div>
+                                    </div>
+                                    <div className="welcome-xp-subject">
+                                        <span className="welcome-xp-subject-name">Economics</span>
+                                        <div className="welcome-xp-subject-bar">
+                                            <div className="welcome-xp-subject-fill" style={{ width: '30%' }} />
+                                        </div>
+                                    </div>
                                 </div>
                             </div>
+                        </div>
+                        <div className="welcome-showcase-text">
+                            <h2 className="welcome-section-title">Track your progress</h2>
+                            <p className="welcome-section-body">
+                                Earn XP as you complete lessons and answer questions. Level up over
+                                time and see exactly how much you've learned across every subject you follow.
+                            </p>
+                            <ul className="welcome-feature-list">
+                                <li><FaTrophy className="welcome-check" /> Earn XP from lessons and quizzes</li>
+                                <li><FaTrophy className="welcome-check" /> Level up as you keep learning</li>
+                                <li><FaTrophy className="welcome-check" /> See your XP broken down by subject</li>
+                                <li><FaTrophy className="welcome-check" /> Watch your knowledge grow over time</li>
+                            </ul>
                         </div>
                     </div>
                 </section>
@@ -454,29 +473,6 @@ const WelcomeHome = () => {
                     </Link>
                 </section>
             </div>
-            <footer className="footer">
-                <div className="footer-content">
-                    <div className="footer-section">
-                        <h3 style={{ marginLeft: 0 }}>Business</h3>
-                        <div className="footer-links">
-                            <Link to="/team">Team</Link>
-                            <Link to="/support">Support</Link>
-                            <Link to="/security">Security</Link>
-                        </div>
-                    </div>
-                    <div className="footer-section">
-                        <h3 style={{ marginLeft: 0 }}>Legal</h3>
-                        <div className="footer-links">
-                            <Link to="/terms">Terms of Service</Link>
-                            <Link to="/licenses">Licenses</Link>
-                            <Link to="/privacy">Privacy Policy</Link>
-                        </div>
-                    </div>
-                </div>
-                <div className="footer-bottom">
-                    <p>&copy; 2026 Sean Hiseman. All rights reserved.</p>
-                </div>
-            </footer>
         </>
     );
 };

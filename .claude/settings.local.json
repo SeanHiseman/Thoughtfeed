@@ -55,7 +55,8 @@
       "Bash(sed -n '38,48p' pages/lessonsFeed.js)",
       "Bash(sed -n '30,36p' pages/explore/explorePage.js)",
       "mcp__tokenless__tokenless_memory",
-      "PowerShell(npx jest tests/routes/knowledgeGraph.test.js 2>&1 | Select-Object -Last 30)"
+      "PowerShell(npx jest tests/routes/knowledgeGraph.test.js 2>&1 | Select-Object -Last 30)",
+      "PowerShell(cd frontend; $env:CI='true'; npx react-scripts test src/__tests__/App.test.js --watchAll=false | Out-String)"
     ]
   },
   "enabledMcpjsonServers": [

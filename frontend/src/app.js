@@ -30,20 +30,23 @@ import NotificationsPage from './pages/messages/notificationsPage';
 import NotFound from './notFound';
 import Onboarding from './pages/onboarding';
 import ProgressPage from './pages/progress';
-import Placeholder from './pages/welcome/placeholder';
+import Licenses from './pages/welcome/licenses';
 import Privacy from './pages/welcome/privacy';
 import ProfileSetup from './pages/site_entrance/profileSetup';
 import ResetPassword from './pages/site_entrance/resetPassword';
 import SavedPosts from './pages/feeds/savedPosts';
+import Security from './pages/welcome/security';
 import Support from './pages/welcome/support';
 import Team from './pages/welcome/team';
 import Theme from './pages/feeds/settings/theme';
+import Tos from './pages/welcome/tos';
 import { QueryProvider } from './components/search/queryContext';
 import SearchResults from './pages/searchResults';
 import { SocketProvider } from './socketProvider';
 import { ThemeProvider as CustomThemeProvider } from './themeProvider';
 import { UnreadProvider } from './components/messages/unreadContext';
 import WelcomeHome from './pages/welcome/welcomeHome';
+import WelcomeLayout from './pages/welcome/welcomeLayout';
 
 //Routes to each layout, some with the base layout wrapper
 const App = () => {
@@ -63,16 +66,18 @@ const App = () => {
 				<SocketProvider>
 					<Router>
 						<Routes>
-							<Route path="/" element={<PublicAuthProvider><WelcomeHome /></PublicAuthProvider>} />
-							<Route path="/welcome" element={<PublicAuthProvider><WelcomeHome /></PublicAuthProvider>} />
+							<Route element={<PublicAuthProvider><WelcomeLayout /></PublicAuthProvider>}>
+								<Route path="/" element={<WelcomeHome />} />
+								<Route path="/welcome" element={<WelcomeHome />} />
+								<Route path="/contact" element={<Contact />} />
+								<Route path="/licenses" element={<Licenses />} />
+								<Route path="/privacy" element={<Privacy />} />
+								<Route path="/security" element={<Security />} />
+								<Route path="/support" element={<Support />} />
+								<Route path="/team" element={<Team />} />
+								<Route path="/terms" element={<Tos />} />
+							</Route>
 							<Route path="/auth/google/success" element={<GoogleAuthSuccess />} />
-							<Route path="/contact" element={<PublicAuthProvider><Contact /></PublicAuthProvider>} />
-							<Route path="/licenses" element={<PublicAuthProvider><Placeholder /></PublicAuthProvider>} />
-							<Route path="/privacy" element={<PublicAuthProvider><Privacy /></PublicAuthProvider>} />
-							<Route path="/security" element={<PublicAuthProvider><Placeholder /></PublicAuthProvider>} />
-							<Route path="/support" element={<PublicAuthProvider><Support /></PublicAuthProvider>} />
-							<Route path="/team" element={<PublicAuthProvider><Team /></PublicAuthProvider>} />
-							<Route path="/terms" element={<PublicAuthProvider><Placeholder /></PublicAuthProvider>} />
 							<Route path="/feedback" element={<PublicAuthProvider><Feedback /></PublicAuthProvider>} />
 							<Route path="/forgot-password" element={<ForgotPassword />}/>
 							<Route path="/join" element={<Join />} />
