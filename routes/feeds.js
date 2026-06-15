@@ -7,6 +7,7 @@ import { extractImageContent, extractPdfContent, extractPdfText } from '../funct
 import { logTokenCost } from '../functions/lessons/api.js';
 import { createGraphForFeed, generateGraphLessons } from './knowledgeGraph.js';
 import { generateLessonFromNode } from '../functions/lessons/lessonGenerator.js';
+import { getNodeTargetConcepts } from '../functions/lessons/lessonContext.js';
 import ConnectCheck from '../functions/checks/connectCheck.js';
 import { Concepts, ConnectRequests, CourseProgress, DeepFeeds, DeepFeedContent, DeepFeedFollowers, Feeds, FeedChannels, FeedChannelMessages, FeedChannelViews, Followers, FollowRequests, KnowledgeGraphs, KnowledgeNodes, LessonConcepts, LessonConversations, LessonScores, LessonSections, Posts, PostVotes, Reposts, SavedPosts, SavedPostChannels, UserNodeProgress, UserSubjectXP, Users, XPEvents } from '../models/relationships.js';
 import DeleteMedia from '../functions/media_handling/deleteMedia.js';
@@ -637,7 +638,8 @@ router.post('/create_feed', standardLimiter, authenticateCheck, checkProfileStor
                                 topicName: firstNode.topic_id ? (topicNameMap[firstNode.topic_id] || '') : '',
                                 prerequisiteNodes: firstNodePrereqs,
                                 subsequentNodes: firstNodeSubsequents,
-                                prerequisiteConceptsList: []
+                                prerequisiteConceptsList: [],
+                                targetConcepts: await getNodeTargetConcepts(firstNode.node_id)
                             });
                             generateGraphLessons(graphResult.graph_id, bgFeedId, grok, [firstNode.node_id], lessonAttachmentContent || '', bgDifficulty);
                         }

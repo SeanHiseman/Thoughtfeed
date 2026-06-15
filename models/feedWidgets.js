@@ -29,6 +29,7 @@ const FeedWidgets = sequelize.define('feed_widgets', {
     content_id: { type: STRING(36), allowNull: true },   // FK to widget_bank
     created_at: { type: DataTypes.DATE(3), defaultValue: sequelize.literal('CURRENT_TIMESTAMP(3)') },
     feed_id: { type: STRING(36), allowNull: true },
+    next_review_at: { type: DataTypes.DATE(3), allowNull: true },   // earliest re-serve time after a wrong answer
     score: { type: FLOAT, allowNull: true },
     source_post_id: { type: STRING(36), allowNull: true },
     status: { type: STRING(20), defaultValue: 'pending' },

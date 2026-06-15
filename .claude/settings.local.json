@@ -54,7 +54,8 @@
       "Bash(git rm *)",
       "Bash(sed -n '38,48p' pages/lessonsFeed.js)",
       "Bash(sed -n '30,36p' pages/explore/explorePage.js)",
-      "mcp__tokenless__tokenless_memory"
+      "mcp__tokenless__tokenless_memory",
+      "PowerShell(npx jest tests/routes/knowledgeGraph.test.js 2>&1 | Select-Object -Last 30)"
     ]
   },
   "enabledMcpjsonServers": [

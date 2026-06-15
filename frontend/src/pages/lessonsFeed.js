@@ -50,7 +50,7 @@ const LessonsFeed = () => {
         const response = await api.get('/knowledge/lessons_queue');
         const serverItems = Array.isArray(response.data?.feed_items) ? response.data.feed_items
             : (response.data?.posts || []).map(p => ({ feed_item_type: 'lesson', ...p }));
-        fetchOffsetRef.current = serverItems.filter(i => i.feed_item_type === 'lesson').length;
+        fetchOffsetRef.current = serverItems.filter(i => i.feed_item_type === 'lesson' && !i.is_review).length;
         initialOffsetSetRef.current = true;
         if (!response.data?.has_more) setNoMoreQueue(true);
         // Preserve locally-inserted lessons (e.g. just created) that aren't in the server response yet
@@ -81,7 +81,7 @@ const LessonsFeed = () => {
     // Set initial offset from cached data if fresh fetch hasn't run yet
     useEffect(() => {
         if (!initialOffsetSetRef.current && feedItems.length > 0) {
-            fetchOffsetRef.current = feedItems.filter(i => i.feed_item_type === 'lesson').length;
+            fetchOffsetRef.current = feedItems.filter(i => i.feed_item_type === 'lesson' && !i.is_review).length;
         }
     }, [feedItems]);
 
@@ -679,6 +679,15 @@ const LessonsFeed = () => {
                                         <WidgetCard widget={item} />
                                     ) : (
                                         <>
+                                            {item.is_review && (
+                                                <div className="lesson-review-banner">
+                                                    {item.review_reason === 'revisit'
+                                                        ? 'Revisit — you skipped this earlier'
+                                                        : item.review_concepts?.length
+                                                            ? `Review — ${item.review_concepts.slice(0, 3).join(', ')}`
+                                                            : 'Review — refresh what you learned'}
+                                                </div>
+                                            )}
                                             {item.is_repost && (
                                                 <RepostIndicator
                                                     reposter={{ feed_id: item.reposted_by, feed_name: item.reposted_by_name || 'Unknown' }}

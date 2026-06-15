@@ -4,6 +4,7 @@ import { Op } from 'sequelize';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { Posts, WidgetBank } from '../../models/relationships.js';
+import { UTILITY_MODEL } from './api.js';
 import { UploadToS3 } from '../media_handling/s3Handling.js';
 import { safeJsonRepair } from './lessonUtils.js';
 import { v4 } from 'uuid';
@@ -23,6 +24,7 @@ const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
 
 const COST_PER_1K = {
     'grok-4-1-fast-non-reasoning': { input: 0.0002, output: 0.0005 },
+    'grok-4-1-fast-reasoning': { input: 0.0002, output: 0.0005 },
     'tts-1': { perChar: 0.000015 },
 };
 
@@ -195,7 +197,7 @@ const generateLessonFlashcards = async (postId, lessonContent, title) => {
         const rawText = extractLessonText(lessonContent);
         if (!rawText) { console.log(`[generateLessonFlashcards] No text for ${postId}`); return; }
         const completion = await grok.chat.completions.create({
-            model: 'grok-4-1-fast-non-reasoning',
+            model: UTILITY_MODEL,
             max_tokens: 2048,
             response_format: { type: 'json_object' },
             messages: [
@@ -206,7 +208,7 @@ const generateLessonFlashcards = async (postId, lessonContent, title) => {
                 { role: 'user', content: `Lesson: "${title}"\n\n${rawText}` }
             ]
         });
-        logLLMCost(`generateLessonFlashcards ${postId}`, 'grok-4-1-fast-non-reasoning', completion.usage);
+        logLLMCost(`generateLessonFlashcards ${postId}`, UTILITY_MODEL, completion.usage);
         const parsed = JSON.parse(safeJsonRepair(completion.choices[0].message.content.trim(), 'flashcards'));
         const flashcards = parsed.flashcards || [];
         if (!flashcards.length) { console.log(`[generateLessonFlashcards] No flashcards returned for ${postId}`); return; }
@@ -256,7 +258,13 @@ const createQuizBankEntries = async (postId, lessonContent, feedId, channelId) =
             ? String(prevSection.body).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 600)
             : null;
         for (const q of s.question_bank) {
-            if (!q.question || !Array.isArray(q.options) || q.correct === undefined) continue;
+            if (!q.question) continue;
+            const isInput = q.format === 'input';
+            if (isInput) {
+                if (!Array.isArray(q.accepted_answers) || !q.accepted_answers.length) continue;
+            } else if (!Array.isArray(q.options) || q.correct === undefined) {
+                continue;
+            }
             quizBankEntries.push({
                 bank_id: v4(),
                 channel_id: channelId,
@@ -264,12 +272,13 @@ const createQuizBankEntries = async (postId, lessonContent, feedId, channelId) =
                 source_post_id: postId,
                 widget_data: {
                     concepts: q.concepts || [],
-                    correct: q.correct,
                     explanation: q.explanation || '',
-                    options: q.options,
                     question: q.question,
                     source_content: sourceContent,
                     source_lesson_title: lessonContent.title || '',
+                    ...(isInput
+                        ? { format: 'input', accepted_answers: q.accepted_answers }
+                        : { correct: q.correct, options: q.options }),
                 },
                 widget_type: 'standalone_quiz',
             });

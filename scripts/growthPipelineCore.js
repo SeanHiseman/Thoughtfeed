@@ -83,9 +83,36 @@ function jsonContract(extraFields = '') {
       "activation_goal": "what action should happen inside Thoughtfeed",
       "success_metric": "measurable result"
     }
+  ],
+  "actions": [
+    {
+      "platform": "reddit|x|linkedin|discord|hackernews|youtube|tiktok|quora|facebook|forum|blog|other",
+      "action_type": "reply|comment|post|dm|apply",
+      "url": "DIRECT link to the specific post, thread, comment, or profile to act on (must be a real URL you actually found, never invented)",
+      "context": "what this specific post/thread asks or says (short quote or summary)",
+      "posted_at": "ISO date (YYYY-MM-DD) this item was posted; must be within the last few days",
+      "why": "why this is a good fit and what pain it shows",
+      "draft": "ready-to-paste reply or post text tailored to THIS specific item",
+      "confidence": "low|medium|high"
+    }
   ]${extraFields}
 }`;
 }
+
+const RECENCY_WINDOW_DAYS = 3;
+const RECENCY_CUTOFF = new Date(Date.now() - RECENCY_WINDOW_DAYS * 24 * 60 * 60 * 1000)
+  .toISOString()
+  .slice(0, 10);
+
+const ACTIONS_INSTRUCTION = `Most important deliverable: populate "actions" with specific, individual things the founder can do right now. Each action must point at ONE concrete item to act on (a single post, thread, comment, question, or profile), not a whole community.
+
+Requirements for actions:
+- Use as many platforms as possible, not just Reddit. Cover Reddit, X/Twitter, LinkedIn, Discord, Hacker News, YouTube comments, TikTok, Quora, Stack Exchange, niche forums, Facebook groups, blogs, and any other place this segment actually gathers.
+- Every action needs a DIRECT url to that exact item. Only include urls you actually found via search or browsing; never guess, shorten, or invent a url. If you cannot find a real direct link, leave that action out.
+- Pair every action with ready-to-paste "draft" text tailored to that specific post: respectful, specific, easy to ignore, no fake endorsement, no mass-spam phrasing.
+- Aim for at least 8-15 actions spread across multiple platforms when the evidence supports it.
+- Recency is mandatory: only include items posted within the last ${RECENCY_WINDOW_DAYS} days (on or after ${RECENCY_CUTOFF}). Check each item's own timestamp and discard anything older, even if it is highly relevant — never include posts from weeks, months, or years ago.
+- Among items inside that window, prefer still-active threads where a helpful reply is welcome.`;
 
 export function buildMarketMapBrief(segment) {
   return `${buildProductContext()}
@@ -97,6 +124,8 @@ Focus on places where this segment already complains about learning friction: to
 Search or reason through the listed channels: ${segment.channels.join(', ')}.
 
 Do not send messages. Do not create accounts. Do not invent proof. Prefer specific communities, creators, search terms, and observable pains over generic TAM claims.
+
+${ACTIONS_INSTRUCTION}
 
 ${jsonContract(',\n  "search_queries": ["queries worth running next"],\n  "positioning": ["specific landing-page or post angles to test"]')}
 `;
@@ -115,6 +144,8 @@ Prioritize:
 - problems Thoughtfeed can demonstrate in one session;
 - activation into one concrete action: prompt a topic and generate a path, create/follow a feed, upload material, generate one lesson, complete one quiz, or share one deep feed.
 
+${ACTIONS_INSTRUCTION}
+
 ${jsonContract(',\n  "interview_questions": ["non-leading customer discovery questions"],\n  "disqualifiers": ["signals this is not a good early segment"]')}
 `;
 }
@@ -131,6 +162,8 @@ Create variants for:
 - short DM;
 - creator/tutor collaboration note;
 - follow-up after someone replies.
+
+${ACTIONS_INSTRUCTION}
 
 ${jsonContract(',\n  "copy_variants": [{"channel": "string", "copy": "string", "risk": "why this might fail or feel spammy"}],\n  "manual_gate": "what the founder must approve before sending"')}
 `;

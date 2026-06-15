@@ -31,8 +31,8 @@ const LessonChart = ({ section }) => {
                         />
                         <Tooltip contentStyle={TOOLTIP_STYLE} cursor={{ fill: 'var(--color-accent-green-a8)' }} />
                         {isLine
-                            ? <Line type="monotone" dataKey="value" stroke="var(--color-accent-green)" strokeWidth={2} dot={{ r: 3 }} isAnimationActive={false} />
-                            : <Bar dataKey="value" fill="var(--color-accent-green)" radius={[4, 4, 0, 0]} isAnimationActive={false} />}
+                            ? <Line type="monotone" dataKey="value" name={section.y_label || 'Value'} stroke="var(--color-accent-green)" strokeWidth={2} dot={{ r: 3 }} isAnimationActive={false} />
+                            : <Bar dataKey="value" name={section.y_label || 'Value'} fill="var(--color-accent-green)" radius={[4, 4, 0, 0]} isAnimationActive={false} />}
                     </Chart>
                 </ResponsiveContainer>
             </div>

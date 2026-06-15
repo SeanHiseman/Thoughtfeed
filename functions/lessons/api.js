@@ -4,6 +4,11 @@ import dotenv from 'dotenv';
 
 dotenv.config();
 
+// Reasoning model for lesson body generation (quality); fast non-reasoning model for
+// cheap utility tasks (answer assessment, concept extraction, flashcards, quiz-bank).
+const GENERATION_MODEL = 'grok-4-1-fast-reasoning';
+const UTILITY_MODEL = 'grok-4-1-fast-non-reasoning';
+
 /**
  * Log token counts and USD cost for a Grok call.
  * Returns { input, output, total, cost } for accumulation.
@@ -108,7 +113,7 @@ const callGrokStreaming = async ({ client, systemPrompt, userPrompt, imageAttach
         userContent = userPrompt;
     }
     const tokens = maxTokensOverride || 16384;
-    const model = 'grok-4-1-fast-non-reasoning';
+    const model = GENERATION_MODEL;
     const stream = await client.chat.completions.create({
         model,
         max_tokens: tokens,
@@ -124,8 +129,10 @@ const callGrokStreaming = async ({ client, systemPrompt, userPrompt, imageAttach
     let lastSectionCount = 0;
     let lastPartialKey = null;
     let usage = null;
+    let finishReason = null;
     for await (const chunk of stream) {
         buffer += chunk.choices[0]?.delta?.content || '';
+        if (chunk.choices[0]?.finish_reason) finishReason = chunk.choices[0].finish_reason;
         if (chunk.usage) usage = chunk.usage;
         if (!titleEmitted) {
             const title = extractStreamTitle(buffer);
@@ -148,6 +155,7 @@ const callGrokStreaming = async ({ client, systemPrompt, userPrompt, imageAttach
             }
         }
     }
+    if (finishReason === 'length') console.warn(`[grok] ${model} streaming response truncated (max_tokens=${tokens}) — lesson may be missing sections`);
     const parsed = JSON.parse(safeJsonRepair(buffer.trim(), 'lesson'));
     return { parsed, completion: { usage } };
 };
@@ -164,8 +172,7 @@ const callGrok = async ({ client, systemPrompt, userPrompt, imageAttachment = nu
         userContent = userPrompt;
     }
     const tokens = maxTokensOverride || 16384;
-    const model = 'grok-4-1-fast-non-reasoning';
-    //console.log(`[grok] ${model} (${tokens} tokens)`);
+    const model = GENERATION_MODEL;
     const completion = await client.chat.completions.create({
         model,
         max_tokens: tokens,
@@ -175,8 +182,9 @@ const callGrok = async ({ client, systemPrompt, userPrompt, imageAttachment = nu
             { role: 'user', content: userContent }
         ]
     });
+    if (completion.choices[0]?.finish_reason === 'length') console.warn(`[grok] ${model} response truncated (max_tokens=${tokens}) — lesson may be missing sections`);
     const parsed = JSON.parse(safeJsonRepair(completion.choices[0].message.content.trim(), 'lesson'));
     return { parsed, completion };
 };
 
-export { callGrok, callGrokStreaming, logTokenCost, trackUsage };
+export { callGrok, callGrokStreaming, GENERATION_MODEL, UTILITY_MODEL, logTokenCost, trackUsage };

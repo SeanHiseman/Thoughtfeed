@@ -1,11 +1,11 @@
 import { existsSync } from 'fs';
-import { mkdir, readFile, writeFile, appendFile, readdir, rename } from 'fs/promises';
+import { mkdir, readFile, writeFile, appendFile, readdir, rename, unlink } from 'fs/promises';
 import { spawn } from 'child_process';
 import { join } from 'path';
+import { pathToFileURL } from 'url';
 import {
   GROWTH_ROOT,
   OUT_DIR,
-  REPO_ROOT,
   TF_ADMIN_ROOT,
   WORKSPACE_ROOT,
   buildStageMessage,
@@ -30,7 +30,10 @@ import {
   upsertWeeklyMetricsTable,
 } from './growthAutomationLib.js';
 
-const DEFAULT_HERMES_EXE = 'C:\\Users\\seanh\\AppData\\Local\\hermes\\hermes-agent\\venv\\Scripts\\hermes.exe';
+const CODEX_HOME = join(process.env.USERPROFILE || process.env.HOME || '.', '.codex');
+const CODEX_AUTH_FILE = join(CODEX_HOME, 'auth.json');
+const CODEX_CONFIG_FILE = join(CODEX_HOME, 'config.toml');
+const DEFAULT_CODEX_MODEL = process.env.THOUGHTFEED_CODEX_MODEL || 'gpt-5.4';
 const AUTOMATION_ROOT = join(GROWTH_ROOT, 'automation');
 const REVIEW_QUEUE_DIR = join(GROWTH_ROOT, 'review-queue');
 const OUTREACH_DIR = join(GROWTH_ROOT, 'outreach-drafts');
@@ -42,13 +45,12 @@ const ACTIVATION_LOG = join(METRICS_DIR, 'activation-log.csv');
 const COST_LOG = join(METRICS_DIR, 'growth-cost-log.csv');
 const COST_BREAKDOWN_LOG = join(METRICS_DIR, 'growth-cost-breakdown.csv');
 const WEEKLY_METRICS = join(METRICS_DIR, 'weekly-metrics.md');
-const RUNTIME = 'hermes';
-const TRACKED_TOOL_NAMES = ['read_file', 'web_search', 'web_extract', 'browser_navigate', 'terminal', 'todo'];
+const RUNTIME = 'codex';
 
 function usage() {
   const segmentList = Object.keys(segments).join(',');
   const stageList = Object.keys(stages).join(',');
-  console.error('Usage: node scripts/hermesGrowthAutomation.js <cycle|weekly|log-activation>');
+  console.error('Usage: node scripts/codexGrowthAutomation.js <cycle|weekly|log-activation>');
   console.error(`  cycle: --segments ${segmentList} --stages ${stageList} [--dry-run] [--force]`);
   console.error('  weekly: [--week 2026-W23]');
   console.error('  log-activation: --segment students --source reddit --campaign pdf-to-lesson --user alice --event lesson_completed [--notes "..."]');
@@ -61,28 +63,22 @@ function formatElapsed(ms) {
   return `${minutes}m ${String(seconds).padStart(2, '0')}s`;
 }
 
-function parseSessionIdsFromList(output) {
-  const ids = [];
-  for (const line of output.split(/\r?\n/)) {
-    const match = line.match(/(\d{8}_\d{6}_[A-Za-z0-9]+)\s*$/);
-    if (match) {
-      ids.push(match[1]);
-    }
-  }
-  return ids;
-}
-
 function runCommand(command, args, options = {}) {
   return new Promise((resolve, reject) => {
     const startedAt = Date.now();
     const proc = spawn(command, args, {
       cwd: options.cwd,
       env: { ...process.env, ...options.env },
-      stdio: ['ignore', 'pipe', 'pipe'],
+      stdio: ['pipe', 'pipe', 'pipe'],
     });
 
     let stdout = '';
     let stderr = '';
+
+    if (options.stdin != null) {
+      proc.stdin.write(options.stdin);
+      proc.stdin.end();
+    }
 
     proc.stdout.on('data', (chunk) => {
       stdout += chunk.toString();
@@ -111,39 +107,47 @@ function runCommand(command, args, options = {}) {
   });
 }
 
-async function listHermesSessionIds(hermesExe) {
-  const output = await runCommand(hermesExe, ['sessions', 'list'], {
-    cwd: WORKSPACE_ROOT,
-  });
-  return parseSessionIdsFromList(output);
+export function parseCodexExecEvents(output) {
+  const events = [];
+  for (const line of output.split(/\r?\n/)) {
+    const text = line.trim();
+    if (!text) {
+      continue;
+    }
+    try {
+      const parsed = JSON.parse(text);
+      if (parsed && typeof parsed === 'object' && parsed.type) {
+        events.push(parsed);
+      }
+    } catch {
+      // Ignore non-JSON progress lines.
+    }
+  }
+  return events;
 }
 
-async function exportHermesSession(hermesExe, sessionId) {
-  const output = await runCommand(hermesExe, ['sessions', 'export', '-', '--session-id', sessionId], {
-    cwd: WORKSPACE_ROOT,
-  });
-  const [firstLine] = output.split(/\r?\n/).filter(Boolean);
-  return firstLine ? JSON.parse(firstLine) : null;
-}
-
-async function findNewHermesSession(hermesExe, beforeIds) {
-  const afterIds = await listHermesSessionIds(hermesExe);
-  const newId = afterIds.find((id) => !beforeIds.includes(id));
-  if (!newId) {
+async function readCodexCliPathFromConfig() {
+  if (!existsSync(CODEX_CONFIG_FILE)) {
     return null;
   }
-  return exportHermesSession(hermesExe, newId);
+  const config = await readFile(CODEX_CONFIG_FILE, 'utf8');
+  const match = config.match(/^CODEX_CLI_PATH\s*=\s*['"](.+?)['"]$/m);
+  return match ? match[1] : null;
 }
 
-function safeJsonLength(value) {
-  if (typeof value === 'string') {
-    return value.length;
+async function resolveCodexCli() {
+  const configuredPath = process.env.THOUGHTFEED_CODEX_CLI
+    || process.env.CODEX_CLI_PATH
+    || await readCodexCliPathFromConfig();
+  if (!configuredPath) {
+    throw new Error(
+      `Could not resolve Codex CLI. Set THOUGHTFEED_CODEX_CLI or CODEX_CLI_PATH, or ensure ${CODEX_CONFIG_FILE} contains CODEX_CLI_PATH.`
+    );
   }
-  try {
-    return JSON.stringify(value ?? '').length;
-  } catch {
-    return 0;
+  if (!existsSync(configuredPath)) {
+    throw new Error(`Codex CLI not found at ${configuredPath}.`);
   }
+  return configuredPath;
 }
 
 function percent(numerator, denominator) {
@@ -151,116 +155,84 @@ function percent(numerator, denominator) {
   return Number(((numerator / denominator) * 100).toFixed(2));
 }
 
-function summarizeHermesSession(session, { message, raw }) {
-  const messages = Array.isArray(session?.messages) ? session.messages : [];
-  const toolStats = new Map();
-  let userMessageCount = 0;
-  let assistantMessageCount = 0;
-  let toolMessageCount = 0;
-  let otherMessageCount = 0;
-  let toolOutputChars = 0;
-  let assistantOutputChars = 0;
-  let userInputChars = 0;
-  let maxToolOutputChars = 0;
-
-  for (const item of messages) {
-    const contentChars = safeJsonLength(item?.content);
-    if (item?.role === 'user') {
-      userMessageCount += 1;
-      userInputChars += contentChars;
-      continue;
-    }
-    if (item?.role === 'assistant') {
-      assistantMessageCount += 1;
-      assistantOutputChars += contentChars;
-      continue;
-    }
-    if (item?.role !== 'tool') {
-      otherMessageCount += 1;
-      continue;
-    }
-
-    toolMessageCount += 1;
-    toolOutputChars += contentChars;
-    maxToolOutputChars = Math.max(maxToolOutputChars, contentChars);
-    const toolName = item.tool_name || 'unknown';
-    const current = toolStats.get(toolName) || { count: 0, chars: 0 };
-    current.count += 1;
-    current.chars += contentChars;
-    toolStats.set(toolName, current);
+async function ensureSubscriptionBackedCodexAuth() {
+  if (process.env.OPENAI_API_KEY) {
+    throw new Error('OPENAI_API_KEY is set in the environment. Refusing to run because this pipeline must use ChatGPT/Codex subscription auth only.');
   }
+  if (!existsSync(CODEX_AUTH_FILE)) {
+    throw new Error(`Codex auth file not found at ${CODEX_AUTH_FILE}. Run \`codex login\` with your ChatGPT account first.`);
+  }
+  const raw = await readFile(CODEX_AUTH_FILE, 'utf8');
+  const auth = JSON.parse(raw);
+  if (auth?.auth_mode !== 'chatgpt') {
+    throw new Error(`Codex auth mode is ${auth?.auth_mode || 'unknown'}. Re-run \`codex login\` with your ChatGPT account to avoid API billing.`);
+  }
+  if (auth?.OPENAI_API_KEY) {
+    throw new Error('Codex auth.json contains an OPENAI_API_KEY. Remove API-key auth before running this pipeline.');
+  }
+}
 
+export function summarizeCodexRun(session, { message, raw }) {
   const inputTokens = session?.input_tokens ?? 0;
   const outputTokens = session?.output_tokens ?? 0;
   const cacheReadTokens = session?.cache_read_tokens ?? 0;
   const cacheWriteTokens = session?.cache_write_tokens ?? 0;
   const reasoningTokens = session?.reasoning_tokens ?? 0;
   const totalTokens = inputTokens + outputTokens + cacheReadTokens + cacheWriteTokens + reasoningTokens;
-  const readFile = toolStats.get('read_file') || { count: 0, chars: 0 };
-  const webSearch = toolStats.get('web_search') || { count: 0, chars: 0 };
-  const webExtract = toolStats.get('web_extract') || { count: 0, chars: 0 };
-  const browserNavigate = toolStats.get('browser_navigate') || { count: 0, chars: 0 };
-  const terminal = toolStats.get('terminal') || { count: 0, chars: 0 };
-  const todo = toolStats.get('todo') || { count: 0, chars: 0 };
-  const webToolCalls = webSearch.count + webExtract.count + browserNavigate.count;
-  const webToolChars = webSearch.chars + webExtract.chars + browserNavigate.chars;
-  const otherToolNames = [...toolStats.keys()].filter((name) => !TRACKED_TOOL_NAMES.includes(name));
-  const otherToolCalls = otherToolNames.reduce((sum, name) => sum + (toolStats.get(name)?.count || 0), 0);
-  const otherToolChars = otherToolNames.reduce((sum, name) => sum + (toolStats.get(name)?.chars || 0), 0);
-  const topToolByChars = [...toolStats.entries()]
-    .sort((a, b) => b[1].chars - a[1].chars)[0]?.[0] || '';
+  const promptChars = message.length;
+  const rawResponseChars = raw.length;
 
   let dominantCostDriver = 'mixed';
   if (cacheReadTokens >= Math.max(inputTokens, outputTokens, reasoningTokens)) {
     dominantCostDriver = 'context_replay';
-  } else if (webToolChars >= Math.max(readFile.chars, assistantOutputChars, toolOutputChars / 2)) {
-    dominantCostDriver = 'web_retrieval';
-  } else if (readFile.chars >= Math.max(webToolChars, assistantOutputChars)) {
-    dominantCostDriver = 'local_context_reads';
-  } else if (assistantOutputChars >= Math.max(webToolChars, readFile.chars)) {
+  } else if (reasoningTokens >= Math.max(inputTokens, outputTokens)) {
+    dominantCostDriver = 'reasoning';
+  } else if (outputTokens >= Math.max(inputTokens, reasoningTokens)) {
     dominantCostDriver = 'model_output';
+  } else if (promptChars >= rawResponseChars) {
+    dominantCostDriver = 'prompting';
   }
 
   return {
     sessionStartedAt: session?.started_at || '',
     sessionEndedAt: session?.ended_at || '',
-    messageCount: session?.message_count ?? messages.length,
-    toolCallCount: session?.tool_call_count ?? toolMessageCount,
-    userMessageCount,
-    assistantMessageCount,
-    toolMessageCount,
-    otherMessageCount,
-    promptChars: message.length,
-    rawResponseChars: raw.length,
-    systemPromptChars: safeJsonLength(session?.system_prompt),
-    userInputChars,
-    assistantOutputChars,
-    toolOutputChars,
-    avgToolOutputChars: toolMessageCount ? Math.round(toolOutputChars / toolMessageCount) : 0,
-    maxToolOutputChars,
-    readFileCalls: readFile.count,
-    readFileChars: readFile.chars,
-    webSearchCalls: webSearch.count,
-    webSearchChars: webSearch.chars,
-    webExtractCalls: webExtract.count,
-    webExtractChars: webExtract.chars,
-    browserNavigateCalls: browserNavigate.count,
-    browserNavigateChars: browserNavigate.chars,
-    terminalCalls: terminal.count,
-    terminalChars: terminal.chars,
-    todoCalls: todo.count,
-    todoChars: todo.chars,
-    webToolCalls,
-    webToolChars,
-    otherToolCalls,
-    otherToolChars,
-    otherToolNames: otherToolNames.join('|'),
+    messageCount: session?.message_count ?? 2,
+    toolCallCount: session?.tool_call_count ?? '',
+    userMessageCount: 1,
+    assistantMessageCount: 1,
+    toolMessageCount: 0,
+    otherMessageCount: 0,
+    promptChars,
+    rawResponseChars,
+    systemPromptChars: '',
+    userInputChars: promptChars,
+    assistantOutputChars: rawResponseChars,
+    toolOutputChars: 0,
+    avgToolOutputChars: 0,
+    maxToolOutputChars: 0,
+    readFileCalls: '',
+    readFileChars: '',
+    webSearchCalls: '',
+    webSearchChars: '',
+    webExtractCalls: '',
+    webExtractChars: '',
+    browserNavigateCalls: '',
+    browserNavigateChars: '',
+    terminalCalls: '',
+    terminalChars: '',
+    todoCalls: '',
+    todoChars: '',
+    webToolCalls: '',
+    webToolChars: '',
+    otherToolCalls: '',
+    otherToolChars: '',
+    otherToolNames: '',
     cacheReadPct: percent(cacheReadTokens, totalTokens),
     cacheWritePct: percent(cacheWriteTokens, totalTokens),
     inputPct: percent(inputTokens, totalTokens),
     outputPct: percent(outputTokens, totalTokens),
     reasoningPct: percent(reasoningTokens, totalTokens),
-    topToolByChars,
+    topToolByChars: '',
     dominantCostDriver,
   };
 }
@@ -409,9 +381,14 @@ async function archiveGrowthOutputs({
   return moved.length ? { archiveRoot, moved } : null;
 }
 
-function buildHermesMessage(segmentKey, stageKey) {
+function buildCodexMessage(segmentKey, stageKey) {
   const message = buildStageMessage(segmentKey, stageKey);
   return `${message}
+
+Execution requirements:
+- Use Codex native web search for internet research when needed.
+- Do not use Hermes, Firecrawl, external scraping services, or API-key-backed tools.
+- You may inspect local repository files for context.
 
 Local context you may inspect before answering:
 - tf-admin/POSITIONING.md
@@ -423,28 +400,67 @@ Local context you may inspect before answering:
 Return valid JSON only.`;
 }
 
-async function runHermesStage({ segmentKey, stageKey }) {
-  const hermesExe = process.env.THOUGHTFEED_HERMES_EXE || DEFAULT_HERMES_EXE;
-  if (!existsSync(hermesExe)) {
-    throw new Error(`Hermes executable not found at ${hermesExe}. Set THOUGHTFEED_HERMES_EXE first.`);
-  }
-
-  const beforeSessionIds = await listHermesSessionIds(hermesExe);
-  const skillOverride = process.env.THOUGHTFEED_GROWTH_HERMES_SKILLS;
-  const args = ['--oneshot', buildHermesMessage(segmentKey, stageKey)];
-  if (skillOverride) {
-    args.push('--skills', skillOverride);
-  }
-
-  const raw = await runCommand(hermesExe, args, {
+async function runCodexStage({ segmentKey, stageKey }) {
+  await ensureSubscriptionBackedCodexAuth();
+  const codexCli = await resolveCodexCli();
+  const message = buildCodexMessage(segmentKey, stageKey);
+  const outputPath = join(
+    AUTOMATION_ROOT,
+    `${timestampForFile(new Date())}-${segmentKey}-${stageKey}.codex-last-message.txt`
+  );
+  const startedAt = new Date().toISOString();
+  const stdout = await runCommand(codexCli, [
+    '--search',
+    'exec',
+    '--ignore-user-config',
+    '--ignore-rules',
+    '--sandbox',
+    'read-only',
+    '--skip-git-repo-check',
+    '--json',
+    '-C',
+    WORKSPACE_ROOT,
+    '-m',
+    DEFAULT_CODEX_MODEL,
+    '-o',
+    outputPath,
+    '-',
+  ], {
     cwd: WORKSPACE_ROOT,
-    heartbeatLabel: `hermes ${segmentKey}/${stageKey}`,
+    stdin: message,
+    heartbeatLabel: `codex ${segmentKey}/${stageKey}`,
   });
-  const session = await findNewHermesSession(hermesExe, beforeSessionIds);
+  const endedAt = new Date().toISOString();
+  const events = parseCodexExecEvents(stdout);
+  const thread = events.find((event) => event.type === 'thread.started');
+  const turn = [...events].reverse().find((event) => event.type === 'turn.completed');
+  const item = [...events].reverse().find((event) => event.type === 'item.completed' && event.item?.type === 'agent_message');
+  let raw = item?.item?.text || '';
+  if (existsSync(outputPath)) {
+    raw = (await readFile(outputPath, 'utf8')).trim();
+    await unlink(outputPath);
+  }
   return {
-    message: buildHermesMessage(segmentKey, stageKey),
+    message,
     raw,
-    session,
+    session: {
+      id: thread?.thread_id || null,
+      model: DEFAULT_CODEX_MODEL,
+      started_at: startedAt,
+      ended_at: endedAt,
+      input_tokens: turn?.usage?.input_tokens ?? 0,
+      output_tokens: turn?.usage?.output_tokens ?? 0,
+      cache_read_tokens: turn?.usage?.cached_input_tokens ?? 0,
+      cache_write_tokens: 0,
+      reasoning_tokens: turn?.usage?.reasoning_output_tokens ?? 0,
+      estimated_cost_usd: '',
+      actual_cost_usd: '',
+      cost_status: 'included_in_chatgpt',
+      billing_mode: 'chatgpt_subscription',
+      api_call_count: 1,
+      message_count: 2,
+      tool_call_count: '',
+    },
   };
 }
 
@@ -514,18 +530,12 @@ async function maybeNotify({ runCount, reviewFiles, weeklyFile, dryRun }) {
   const target = process.env.THOUGHTFEED_GROWTH_NOTIFY_TARGET;
   if (!target) return;
   if (dryRun) {
-    console.log(`[dry-run] Would send Hermes notification to ${target}`);
+    console.log(`[dry-run] Would write Codex runtime notification summary for ${target}`);
     return;
   }
-  const hermesExe = process.env.THOUGHTFEED_HERMES_EXE || DEFAULT_HERMES_EXE;
-  await runCommand(hermesExe, [
-    'send',
-    '--to',
-    target,
-    buildNotificationText({ runCount, reviewFiles, weeklyFile }),
-  ], {
-    cwd: WORKSPACE_ROOT,
-  });
+  const notificationFile = join(AUTOMATION_ROOT, `${timestampForFile(new Date())}-notification.txt`);
+  await writeFile(notificationFile, `${buildNotificationText({ runCount, reviewFiles, weeklyFile })}\n`);
+  console.log(`Notification target ${target} is configured, but Hermes delivery is disabled under the Codex runtime. Wrote summary to ${notificationFile}.`);
 }
 
 async function runCycle(args) {
@@ -577,14 +587,14 @@ async function runCycle(args) {
     const stagePrefix = runnablePlan.length
       ? `[${announcedCount}/${runnablePlan.length}] `
       : '';
-    console.log(`${dryRun ? '[dry-run] ' : ''}${stagePrefix}Running hermes for ${item.segmentKey}/${item.stageKey}`);
+    console.log(`${dryRun ? '[dry-run] ' : ''}${stagePrefix}Running codex for ${item.segmentKey}/${item.stageKey}`);
     if (dryRun) {
       continue;
     }
 
     const stageStartedAt = Date.now();
-    const { message, raw, session } = await runHermesStage(item);
-    const parsed = extractJson(raw, `${item.segmentKey}-${item.stageKey}-hermes`);
+    const { message, raw, session } = await runCodexStage(item);
+    const parsed = extractJson(raw, `${item.segmentKey}-${item.stageKey}-codex`);
     const durationMs = Date.now() - stageStartedAt;
     const files = await writeGrowthArtifacts({
       segmentKey: item.segmentKey,
@@ -610,6 +620,7 @@ async function runCycle(args) {
       leadCount: (parsed.leads || []).length,
       experimentCount: (parsed.experiments || []).length,
       copyVariantCount: (parsed.copy_variants || []).length,
+      actionCount: (parsed.actions || []).length,
       sessionId: session?.id || null,
       usage: session ? {
         model: session.model || null,
@@ -630,9 +641,10 @@ async function runCycle(args) {
         billingMode: session.billing_mode || '',
         apiCallCount: session.api_call_count ?? 0,
       } : null,
-      costBreakdown: session ? summarizeHermesSession(session, { message, raw }) : null,
+      costBreakdown: session ? summarizeCodexRun(session, { message, raw }) : null,
       leads: parsed.leads || [],
       experiments: parsed.experiments || [],
+      actions: parsed.actions || [],
       summary: parsed.summary || '',
     };
 
@@ -645,7 +657,7 @@ async function runCycle(args) {
     completedCount += 1;
     console.log(
       `[${completedCount}/${runnablePlan.length}] Finished ${item.segmentKey}/${item.stageKey} in ${formatElapsed(durationMs)} ` +
-      `(${runRecord.findingCount} findings, ${runRecord.leadCount} leads, ${runRecord.experimentCount} experiments` +
+      `(${runRecord.findingCount} findings, ${runRecord.leadCount} leads, ${runRecord.actionCount} actions, ${runRecord.experimentCount} experiments` +
       `${runRecord.usage ? `, ${runRecord.usage.totalTokens} tokens, cost status: ${runRecord.usage.costStatus || 'unknown'}` : ''})`
     );
   }
@@ -790,7 +802,11 @@ async function main() {
   await logActivation(args);
 }
 
-main().catch((error) => {
-  console.error(error.message);
-  process.exitCode = 1;
-});
+const isMain = process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url;
+
+if (isMain) {
+  main().catch((error) => {
+    console.error(error.message);
+    process.exitCode = 1;
+  });
+}

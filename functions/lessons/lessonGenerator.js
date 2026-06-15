@@ -1,9 +1,10 @@
 import OpenAI from 'openai';
 import { FeedChannels, Feeds, KnowledgeNodes, Posts } from '../../models/relationships.js';
-import { CONCEPTS_RULE, estimateTokenBudget, LATEX_RULE, LESSON_LENGTH_MAP, NO_EMOJI_RULE, SECTION_LENGTH_MAP, SECTION_TYPES_DOC, STRUCTURE_RULES, WIKIPEDIA_LINKS_RULE, WRITING_STYLE_DOC } from './lessonPrompts.js';
+import { buildLessonContextNote, buildLessonSystemPrompt, buildSectionsDescriptor, estimateTokenBudget, LESSON_LENGTH_MAP, SECTION_LENGTH_MAP } from './lessonPrompts.js';
 import { generateLessonExtras } from './audioFlashcards.js';
 import { callGrok } from './api.js';
 import { generateAndStoreNodeConcepts } from './concepts.js';
+import { validateLessonSections } from './quizValidation.js';
 import { v4 } from 'uuid';
 
 const grok = new OpenAI({ apiKey: process.env.XAI_API_KEY, baseURL: 'https://api.x.ai/v1' });
@@ -12,43 +13,25 @@ const NODE_SECTION_COUNT = LESSON_LENGTH_MAP['Medium'];
 const NODE_SECTION_LENGTH = SECTION_LENGTH_MAP['Medium'];
 const NODE_TOKEN_BUDGET = estimateTokenBudget(NODE_SECTION_COUNT, 'Medium');
 
-const DIFFICULTY_LABEL = {
-    simple: 'Beginner difficulty. Use plain language, concrete everyday examples, and avoid jargon.',
-    intermediate: 'Intermediate difficulty. Balance theory with practical examples; introduce key terminology.',
-    advanced: 'Advanced difficulty. Assume prior knowledge; go deep on nuance, edge cases, and theory.',
-};
-
 const buildGraphSystemPrompt = (difficulty = 'intermediate') =>
-    `Generate educational JSON lessons. The JSON response MUST include a top-level "concepts" array — this is mandatory, not optional. ${DIFFICULTY_LABEL[difficulty] || DIFFICULTY_LABEL.intermediate} Body: ${NODE_SECTION_LENGTH}, plain text, no markdown except Wikipedia links.
-${CONCEPTS_RULE}
-Stay strictly within the practical domain of the topic — teach only what is directly relevant and useful to the learner for that subject.
-${LATEX_RULE}
-${WIKIPEDIA_LINKS_RULE}
-${NO_EMOJI_RULE}
-${WRITING_STYLE_DOC['Formal']}
-${STRUCTURE_RULES}
-${SECTION_TYPES_DOC}
-For video search_query fields: use 2-4 specific words that uniquely identify the subject. Include disambiguating context.
-further_learning: include 3-5 topics the learner could explore next. Each needs a short title and a 1-2 sentence description.`;
+    buildLessonSystemPrompt({ difficulty, sectionLength: NODE_SECTION_LENGTH });
 
-export const generateLessonFromNode = async ({ grok, node, feedId, channelId, isPrivate = false, callGrok, logPrefix = '[lesson]', attachmentContent = '', difficulty = 'intermediate', subjectName = '', topicName = '', prerequisiteNodes = [], subsequentNodes = [], prerequisiteConceptsList = []
+export const generateLessonFromNode = async ({ grok, node, feedId, channelId, isPrivate = false, callGrok, logPrefix = '[lesson]', attachmentContent = '', difficulty = 'intermediate', subjectName = '', topicName = '', prerequisiteNodes = [], subsequentNodes = [], prerequisiteConceptsList = [], targetConcepts = []
 }) => {
     try {
-        const contextParts = [subjectName, topicName].filter(Boolean);
-        const contextNote = contextParts.length
-            ? ` (subject: ${contextParts.join(', topic: ')})`
-            : '';
-        const prereqNote = (prerequisiteNodes.length || prerequisiteConceptsList.length)
-            ? `\nPrior lessons the learner has already completed (build on these, do not re-teach from scratch): ${prerequisiteNodes.join(', ')}.${prerequisiteConceptsList.length ? `\nConcepts the learner already understands: ${prerequisiteConceptsList.join(', ')}.` : ''}`
-            : '';
-        const subsequentNote = subsequentNodes.length
-            ? `\nUpcoming lessons that follow this one (set up for these but do not cover them): ${subsequentNodes.join(', ')}.`
-            : '';
+        const contextNote = buildLessonContextNote({
+            subjectName,
+            topicName,
+            targetConcepts,
+            prereqTitles: prerequisiteNodes,
+            prereqConcepts: prerequisiteConceptsList,
+            subsequentTitles: subsequentNodes
+        });
         const sourceSection = attachmentContent
             ? `\n\nSource material for this subject (ground the lesson in this content where relevant):\n---\n${attachmentContent.slice(0, 6000)}\n---`
             : '';
-        const userPrompt = `"${node.title}"${contextNote}${prereqNote}${subsequentNote}${sourceSection}
-{"title":"...","sections":[<${NODE_SECTION_COUNT} sections: mix of content, video where appropriate, quiz — LAST section MUST be takeaways>],"further_learning":[{"title":"...","description":"..."}],"concepts":["specific concept 1","specific concept 2","..."]}`;
+        const userPrompt = `"${node.title}"${contextNote}${sourceSection}
+{"title":"...","sections":[${buildSectionsDescriptor(NODE_SECTION_COUNT)}],"further_learning":[{"title":"...","description":"..."}],"concepts":["specific concept 1","specific concept 2","..."]}`;
         const { parsed: lesson } = await callGrok({
             client: grok,
             systemPrompt: buildGraphSystemPrompt(difficulty),
@@ -59,6 +42,9 @@ export const generateLessonFromNode = async ({ grok, node, feedId, channelId, is
         if (!lesson?.sections) {
             throw new Error('Invalid lesson structure');
         }
+        lesson.sections = validateLessonSections(lesson.sections, ` node ${node.node_id}`);
+        // The node IS the lesson: the node title is authoritative so node and lesson titles stay in sync.
+        lesson.title = node.title;
         const postId = v4();
         await Promise.all([
             Posts.create({
@@ -66,7 +52,7 @@ export const generateLessonFromNode = async ({ grok, node, feedId, channelId, is
                 feed_id: feedId,
                 channel_id: channelId,
                 poster_id: null,
-                title: lesson.title || node.title,
+                title: node.title,
                 content: "",
                 text_body: "",
                 is_lesson: true,
@@ -82,7 +68,7 @@ export const generateLessonFromNode = async ({ grok, node, feedId, channelId, is
             { post_id: postId, is_generating: false },
             { where: { node_id: node.node_id } }
         );
-        generateLessonExtras(postId, lesson, lesson.title || node.title, feedId, channelId).catch(() => {});
+        generateLessonExtras(postId, lesson, node.title, feedId, channelId).catch(() => {});
         console.log(`${logPrefix} ✓ ${node.node_id} -> ${postId}`);
         return postId;
     } catch (err) {

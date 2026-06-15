@@ -5,7 +5,7 @@ import dotenv from 'dotenv';
 import { fileURLToPath } from 'url';
 import fs from 'fs';
 import { GenerateFileName } from '../functions/media_handling/generateFileName.js';
-import { Concepts, Feeds, FeedChannels, Followers, KnowledgeGraphs, KnowledgeNodes, LessonConcepts, LessonConversations, LessonScores, LessonSections, Posts, UserConceptMastery, UserLessonHistory, UserNodeProgress } from '../models/relationships.js';
+import { Concepts, Feeds, FeedChannels, Followers, KnowledgeGraphs, KnowledgeNodes, LessonConcepts, LessonConversations, LessonScores, LessonSections, Posts, UserConceptMastery, UserLessonHistory, UserNodeProgress, Users } from '../models/relationships.js';
 import multer from 'multer';
 import path from 'path';
 import { extractPdfContent } from '../functions/lessons/pdfExtractor.js';
@@ -17,12 +17,15 @@ import { UploadToS3 } from '../functions/media_handling/s3Handling.js';
 import { v4 } from 'uuid';
 import { generateLessonAudio, generateLessonExtras, generateLessonFlashcards } from '../functions/lessons/audioFlashcards.js';
 import { fetchOpenverseImage, resolveAllSections, resolveSourcesBackground } from '../functions/lessons/mediaFetchers.js';
-import { CONCEPTS_RULE, estimateTokenBudget, LATEX_RULE, LESSON_LENGTH_MAP, NO_EMOJI_RULE, SECTION_LENGTH_MAP, SECTION_TYPES_DOC, STRUCTURE_RULES, WIKIPEDIA_LINKS_RULE, WRITING_STYLE_DOC } from '../functions/lessons/lessonPrompts.js';
+import { buildLessonContextNote, buildLessonSystemPrompt, buildSectionsDescriptor, CONCEPTS_RULE, estimateTokenBudget, LESSON_LENGTH_MAP, SECTION_LENGTH_MAP, SECTION_TYPES_DOC, STRUCTURE_RULES } from '../functions/lessons/lessonPrompts.js';
+import { getNodeGraphContext } from '../functions/lessons/lessonContext.js';
 import { awardXP, convXP } from '../functions/lessons/xp.js';
 import { extractAndStoreConceptsBackground, updateConceptMastery, calcEffectiveMastery } from '../functions/lessons/concepts.js';
 import { resolveTopicForLesson, linkLessonToGraphNode } from '../functions/lessons/topicResolution.js';
-import { callGrok, callGrokStreaming, logTokenCost, trackUsage } from '../functions/lessons/api.js';
+import { callGrok, callGrokStreaming, logTokenCost, trackUsage, UTILITY_MODEL } from '../functions/lessons/api.js';
 import { fixTakeawaysOrder } from '../functions/lessons/formatting.js';
+import { validateLessonSections } from '../functions/lessons/quizValidation.js';
+import { registerAnsweredQuizQuestions } from '../functions/lessons/quizBank.js';
 import { getGenerateGraphLessons, getGenerateLessonWidgetBank } from '../functions/lessons/lazyImports.js';
 
 dotenv.config();
@@ -73,6 +76,18 @@ router.post('/generate_lesson', authenticateCheck, fileUpload.single('attachment
             const feedId = post.feed_id;
             const channelId = post.channel_id;
             const sessionData = { has_membership: req.session.has_membership, user_id: req.session.user_id };
+            // Capture the lesson's structured context before its concept links are destroyed.
+            // Prefer the graph node's curriculum concepts; fall back to the lesson's own concepts
+            // for ad-hoc lessons that aren't part of a graph.
+            const regenNode = await KnowledgeNodes.findOne({ where: { post_id: regenPostId }, attributes: ['node_id', 'graph_id', 'title'] });
+            let priorConceptNames = [];
+            if (!regenNode) {
+                const priorLc = await LessonConcepts.findAll({ where: { post_id: regenPostId }, attributes: ['concept_id'], raw: true });
+                if (priorLc.length) {
+                    const priorConceptRows = await Concepts.findAll({ where: { concept_id: { [Op.in]: priorLc.map(r => r.concept_id) } }, attributes: ['name'], raw: true });
+                    priorConceptNames = [...new Set(priorConceptRows.map(r => r.name).filter(Boolean))];
+                }
+            }
             await Promise.all([
                 LessonConcepts.destroy({ where: { post_id: regenPostId } }),
                 LessonConversations.destroy({ where: { post_id: regenPostId } }),
@@ -85,21 +100,28 @@ router.post('/generate_lesson', authenticateCheck, fileUpload.single('attachment
                 try {
                     const sectionCount = LESSON_LENGTH_MAP['Medium'];
                     const paragraphLength = SECTION_LENGTH_MAP['Medium'];
-                    const systemPrompt = `Generate educational JSON lessons. The JSON response MUST include a top-level "concepts" array — this is mandatory, not optional. Advanced difficulty. Body: ${paragraphLength}, plain text, no markdown except Wikipedia links.
-${CONCEPTS_RULE}
-Stay strictly within the practical domain of the topic — teach only what is directly relevant and useful to the learner for that subject.
-${LATEX_RULE}
-${WIKIPEDIA_LINKS_RULE}
-${NO_EMOJI_RULE}
-${WRITING_STYLE_DOC['Formal']}
-${STRUCTURE_RULES}
-${SECTION_TYPES_DOC}
-For video search_query fields: use 2-4 specific words that uniquely identify the subject. Include disambiguating context.
-further_learning: include 3-5 topics the learner could explore next to deepen or broaden their understanding. Each needs a short title and a 1-2 sentence description.`;
-                    //const userPrompt = `"${title}"
-                    //{"title":"...","sections":[<${sectionCount} sections: mix of content, video where appropriate, quiz — LAST section MUST be takeaways>],"sources":[],"further_learning":[{"title":"...","description":"..."}],"concepts":["specific concept 1","specific concept 2","..."]}`;
-                    const userPrompt = `"${prompt}"
-                        {"title":"...","sections":[<${sectionCount} sections: mix of content, video where appropriate, quiz — LAST section MUST be takeaways>],//"sources":[],"further_learning":[{"title":"...","description":"..."}],"concepts":["specific concept 1","specific concept 2","..."]}`;
+                    const systemPrompt = buildLessonSystemPrompt({ difficulty: 'advanced', sectionLength: paragraphLength });
+                    // Rebuild the lesson within its structured context (subject/topic + curriculum
+                    // concepts + graph neighbours), never from the bare title.
+                    const [feedRecord, channelRecord] = await Promise.all([
+                        Feeds.findByPk(feedId, { attributes: ['feed_name', 'feed_photo', 'category'] }),
+                        FeedChannels.findByPk(channelId, { attributes: ['channel_name'] }),
+                    ]);
+                    const subjectName = feedRecord?.feed_name || '';
+                    const topicName = channelRecord?.channel_name && channelRecord.channel_name !== 'Main' ? channelRecord.channel_name : '';
+                    const graphCtx = regenNode
+                        ? await getNodeGraphContext(regenNode.node_id, regenNode.graph_id)
+                        : { targetConcepts: [], prereqTitles: [], prereqConcepts: [], subsequentTitles: [] };
+                    const contextNote = buildLessonContextNote({
+                        subjectName,
+                        topicName,
+                        targetConcepts: graphCtx.targetConcepts.length ? graphCtx.targetConcepts : priorConceptNames,
+                        prereqTitles: graphCtx.prereqTitles,
+                        prereqConcepts: graphCtx.prereqConcepts,
+                        subsequentTitles: graphCtx.subsequentTitles
+                    });
+                    const userPrompt = `"${title}"${contextNote}
+                        {"title":"...","sections":[${buildSectionsDescriptor(sectionCount)}],"further_learning":[{"title":"...","description":"..."}],"concepts":["specific concept 1","specific concept 2","..."]}`;
                     const tokenBudget = estimateTokenBudget(sectionCount, 'Long');
                     //log(`Regenerating "${title}" (${tokenBudget} tokens)`);
                     const { parsed: lesson, completion } = await callGrok({
@@ -109,16 +131,16 @@ further_learning: include 3-5 topics the learner could explore next to deepen or
                         imageAttachment: null,
                         maxTokensOverride: tokenBudget
                     });
-                    if (lesson.sections) lesson.sections = fixTakeawaysOrder(await resolveAllSections(lesson.sections, lesson.title || title));
-                    await Posts.update({ title: lesson.title || title, lesson_content: lesson }, { where: { post_id: regenPostId } });
+                    // Keep the title stable across regeneration: the node title is authoritative for
+                    // node-linked lessons, otherwise the existing post title is preserved.
+                    const canonicalTitle = regenNode?.title || title;
+                    lesson.title = canonicalTitle;
+                    if (lesson.sections) lesson.sections = fixTakeawaysOrder(await resolveAllSections(validateLessonSections(lesson.sections, ` regen ${regenPostId}`), canonicalTitle));
+                    await Posts.update({ title: canonicalTitle, lesson_content: lesson }, { where: { post_id: regenPostId } });
                     await trackUsage(completion, sessionData).catch(() => {});
-                    const [feedRecord, channelRecord] = await Promise.all([
-                        Feeds.findByPk(feedId, { attributes: ['feed_name', 'feed_photo', 'category'] }),
-                        FeedChannels.findByPk(channelId, { attributes: ['channel_name'] }),
-                    ]);
                     //resolveSourcesBackground(regenPostId, lesson.title || title, false);
                     extractAndStoreConceptsBackground(regenPostId, lesson, channelId, grok);
-                    generateLessonExtras(regenPostId, lesson, lesson.title || title, feedId, channelId).catch(() => {});
+                    generateLessonExtras(regenPostId, lesson, canonicalTitle, feedId, channelId).catch(() => {});
                     getGenerateLessonWidgetBank().then(fn => fn(
                         regenPostId, lesson, feedId, channelId,
                         feedRecord?.feed_name || '', channelRecord?.channel_name || '',
@@ -185,35 +207,15 @@ further_learning: include 3-5 topics the learner could explore next to deepen or
         // If coming from a knowledge graph node, resolve directly from the node
         let effectiveFeedId, effectiveChannelId, matchedNodeId, isSubject, resolvedGraphId = null;
         let isPrivateLesson = false;
-        let _graphNodePrereqs = [];
-        let _graphNodeSubsequents = [];
-        let _graphNodePrereqConcepts = [];
+        let _nodeTitle = null; // when generating a specific graph node, its title is the canonical lesson title
         if (graphNodeId && graphId) {
             log(`Graph node path: node=${graphNodeId}`);
-            const [node, allGraphNodes] = await Promise.all([
-                KnowledgeNodes.findOne({ where: { node_id: graphNodeId, graph_id: graphId } }),
-                KnowledgeNodes.findAll({ where: { graph_id: graphId }, attributes: ['node_id', 'title', 'prerequisites'], raw: true })
-            ]);
+            const node = await KnowledgeNodes.findOne({ where: { node_id: graphNodeId, graph_id: graphId } });
             log(`KnowledgeNodes.findOne done`);
             if (!node) { clearTimeout(timeout); return res.status(404).json({ success: false, error: 'Node not found' }); }
             if (node.post_id) { clearTimeout(timeout); return res.json({ success: true, post_id: node.post_id, existing: true }); }
             if (node.is_generating) { clearTimeout(timeout); return res.status(409).json({ success: false, error: 'Lesson is currently being created' }); }
-            const nodeById = {};
-            for (const n of allGraphNodes) nodeById[n.node_id] = n;
-            const prereqIds = node.prerequisites || [];
-            _graphNodePrereqs = prereqIds.map(id => nodeById[id]?.title).filter(Boolean);
-            _graphNodeSubsequents = allGraphNodes
-                .filter(n => Array.isArray(n.prerequisites) && n.prerequisites.includes(graphNodeId))
-                .map(n => n.title);
-            // Look up pre-generated concepts for prerequisite nodes
-            if (prereqIds.length) {
-                const prereqConceptRows = await Concepts.findAll({
-                    where: { node_id: { [Op.in]: prereqIds } },
-                    attributes: ['name'],
-                    raw: true
-                });
-                _graphNodePrereqConcepts = [...new Set(prereqConceptRows.map(r => r.name))];
-            }
+            _nodeTitle = node.title;
             await KnowledgeNodes.update({ is_generating: true }, { where: { node_id: graphNodeId } });
             log(`KnowledgeNodes.update(is_generating) done`);
             const graph = await KnowledgeGraphs.findByPk(graphId);
@@ -283,32 +285,10 @@ further_learning: include 3-5 topics the learner could explore next to deepen or
             if (graphNodeId) await KnowledgeNodes.update({ is_generating: false }, { where: { node_id: graphNodeId } });
             return res.status(400).json({ success: false, error: 'Could not determine where to place this lesson' });
         }
-        // For auto-resolved graph node matches, fetch graph context (not yet populated by graphNodeId path)
-        if (!graphNodeId && matchedNodeId && resolvedGraphId) {
-            const allGraphNodes = await KnowledgeNodes.findAll({
-                where: { graph_id: resolvedGraphId },
-                attributes: ['node_id', 'title', 'prerequisites'],
-                raw: true
-            });
-            const nodeById = {};
-            for (const n of allGraphNodes) nodeById[n.node_id] = n;
-            const matchedNode = nodeById[matchedNodeId];
-            if (matchedNode) {
-                const prereqIds = matchedNode.prerequisites || [];
-                _graphNodePrereqs = prereqIds.map(id => nodeById[id]?.title).filter(Boolean);
-                _graphNodeSubsequents = allGraphNodes
-                    .filter(n => Array.isArray(n.prerequisites) && n.prerequisites.includes(matchedNodeId))
-                    .map(n => n.title);
-                if (prereqIds.length) {
-                    const prereqConceptRows = await Concepts.findAll({
-                        where: { node_id: { [Op.in]: prereqIds } },
-                        attributes: ['name'],
-                        raw: true
-                    });
-                    _graphNodePrereqConcepts = [...new Set(prereqConceptRows.map(r => r.name))];
-                }
-            }
-        }
+        // Resolve the lesson's structured context within its knowledge graph: the concepts it
+        // must teach, what the learner has already covered, and what comes next. Empty when the
+        // lesson is not part of a graph.
+        const _graphContext = await getNodeGraphContext(matchedNodeId, graphId || resolvedGraphId);
         // Build prompts (can be done before responding)
         const sectionCount = LESSON_LENGTH_MAP['Medium'];
         const paragraphLength = SECTION_LENGTH_MAP['Medium'];
@@ -319,40 +299,44 @@ further_learning: include 3-5 topics the learner could explore next to deepen or
         } else if (attachmentType === 'image') {
             attachmentInstruction = `\n\nCRITICAL — ATTACHED IMAGE:\nThe user has attached an image as reference material. You MUST carefully analyze the image and use its content (text, diagrams, data, visuals) as the PRIMARY source for the lesson. The lesson should directly teach the material shown in the image — do not ignore it or generate generic content.`;
         }
-        const systemPrompt = `Generate educational JSON lessons. The JSON response MUST include a top-level "concepts" array — this is mandatory, not optional. Advanced difficulty. Body: ${paragraphLength}, plain text, no markdown except Wikipedia links.
-${CONCEPTS_RULE}
-Stay strictly within the practical domain of the topic — teach only what is directly relevant and useful to the learner for that subject. Do not introduce technical depth (physics, engineering, theory) unless the topic explicitly requires it. Match the content to the real-world context of the subject.
-${LATEX_RULE}
-${WIKIPEDIA_LINKS_RULE}
-${NO_EMOJI_RULE}
-${WRITING_STYLE_DOC['Formal']}
-${STRUCTURE_RULES}
-${SECTION_TYPES_DOC}
-For video search_query fields: use 2-4 specific words that uniquely identify the subject. Include disambiguating context (e.g. "minesweeper video game" not just "minesweeper"). Avoid generic descriptive phrases.
-further_learning: include 3-5 topics the learner could explore next to deepen or broaden their understanding. Each needs a short title and a 1-2 sentence description of what it covers and why it follows naturally from this lesson.
-SECTION ORDER: Generate all "content" type sections first, then quiz/written/video sections, then 2 takeaways last.${attachmentInstruction}`;
         const tokenBudget = estimateTokenBudget(sectionCount, 'Medium');
         // === Create placeholder post and respond immediately ===
         const postId = v4();
-        const initialTitle = prompt?.slice(0, 120) || 'Loading...';
+        const initialTitle = _nodeTitle || prompt?.slice(0, 120) || 'Loading...';
         const sessionSnapshot = { user_id: req.session.user_id, has_membership: req.session.has_membership };
-        const [feedRecord, channelRecord] = await Promise.all([
+        const [feedRecord, channelRecord, userRecord] = await Promise.all([
             Feeds.findByPk(effectiveFeedId, { attributes: ['feed_name', 'feed_photo', 'is_group', 'category'] }),
-            FeedChannels.findByPk(effectiveChannelId, { attributes: ['channel_name'] })
+            FeedChannels.findByPk(effectiveChannelId, { attributes: ['channel_name'] }),
+            Users.findByPk(userId, { attributes: ['lesson_settings'], raw: true })
         ]);
-        // Inject subject/topic context so the lesson is grounded in the right domain
+        // Which section types to request — driven by the learner's lesson settings.
+        // Interactive visuals (chart/diagram/plot) are a membership feature, so they are
+        // only requested for members regardless of the stored toggle.
+        const _ls = userRecord?.lesson_settings || {};
+        const _lessonSectionSettings = {
+            includeQuiz: _ls.includeQuiz !== false,
+            // Written (LLM-assessed) questions are shown to everyone; the membership gate is applied
+            // at answer time (the modal / the /assess_answer endpoint), not at generation.
+            includeWritten: _ls.includeWritten !== false,
+            includeVideo: _ls.includeVideo !== false,
+            includeVisuals: hasMembership && _ls.includeVisuals !== false
+        };
+        const _difficulty = ['simple', 'intermediate', 'advanced'].includes(_ls.difficulty) ? _ls.difficulty : 'intermediate';
+        const systemPrompt = buildLessonSystemPrompt({ difficulty: _difficulty, sectionLength: paragraphLength, attachmentInstruction });
+        // Inject subject/topic + knowledge-graph context so the lesson is grounded in its
+        // structured place in the curriculum rather than generated from the prompt alone.
         const _subjectName = feedRecord?.feed_name || '';
         const _topicName = channelRecord?.channel_name && channelRecord.channel_name !== 'Main' ? channelRecord.channel_name : '';
-        const _contextParts = [_subjectName, _topicName].filter(Boolean);
-        const _contextNote = _contextParts.length ? ` (subject: ${_contextParts.join(', topic: ')})` : '';
-        const _prereqNote = (_graphNodePrereqs.length || _graphNodePrereqConcepts.length)
-            ? `\nPrior lessons the learner has already completed (build on these, do not re-teach from scratch): ${_graphNodePrereqs.join(', ')}.${_graphNodePrereqConcepts.length ? `\nConcepts the learner already understands: ${_graphNodePrereqConcepts.join(', ')}.` : ''}`
-            : '';
-        const _subsequentNote = _graphNodeSubsequents.length
-            ? `\nUpcoming lessons that follow this one (set up for these but do not cover them): ${_graphNodeSubsequents.join(', ')}.`
-            : '';
-        const userPromptWithContext = `"${prompt}"${_contextNote}${_prereqNote}${_subsequentNote}
-            {"title":"...","sections":[<${sectionCount} sections: mix of content, video where appropriate, quiz — LAST section MUST be takeaways>],//"sources":[],"further_learning":[{"title":"...","description":"..."}],"concepts":["specific concept 1","specific concept 2","..."]}`;
+        const _contextNote = buildLessonContextNote({
+            subjectName: _subjectName,
+            topicName: _topicName,
+            targetConcepts: _graphContext.targetConcepts,
+            prereqTitles: _graphContext.prereqTitles,
+            prereqConcepts: _graphContext.prereqConcepts,
+            subsequentTitles: _graphContext.subsequentTitles
+        });
+        const userPromptWithContext = `"${prompt}"${_contextNote}
+            {"title":"...","sections":[${buildSectionsDescriptor(sectionCount, _lessonSectionSettings)}],"further_learning":[{"title":"...","description":"..."}],"concepts":["specific concept 1","specific concept 2","..."]}`;
         log(`Feed/channel fetched, creating placeholder post`);
         await Promise.all([
             Posts.create({
@@ -432,7 +416,9 @@ SECTION ORDER: Generate all "content" type sections first, then quiz/written/vid
                 log(`[bg ${postId}] Streaming done: "${lesson.title}" (${lesson.sections?.length} sections, in=${completion.usage?.prompt_tokens} out=${completion.usage?.completion_tokens}${attachmentLabel})`);
                 const lessonCost = logTokenCost(`lesson generation${attachmentLabel}`, completion.usage);
                 const lessonRawTicks = completion.usage?.cost_in_usd_ticks || 0;
-                if (lesson.sections) lesson.sections = fixTakeawaysOrder(await resolveAllSections(lesson.sections, lesson.title || ''));
+                // For a specific graph node, the node title is authoritative so node and lesson titles stay in sync.
+                if (_nodeTitle) lesson.title = _nodeTitle;
+                if (lesson.sections) lesson.sections = fixTakeawaysOrder(await resolveAllSections(validateLessonSections(lesson.sections, ` ${postId}`), lesson.title || ''));
                 // Build HTML summary
                 const htmlParts = [`<h1>${lesson.title || 'Lesson'}</h1>`];
                 for (const section of (lesson.sections || [])) {
@@ -540,8 +526,11 @@ router.post('/assess_answer', authenticateCheck, higherLimiter, async (req, res)
         if (!question || !userAnswer?.trim()) {
             return res.status(400).json({ success: false, error: 'Question and answer are required' });
         }
+        if (!req.session.has_membership) {
+            return res.status(403).json({ success: false, error: 'Written answers are a membership feature' });
+        }
         const completion = await grok.chat.completions.create({
-            model: 'grok-4-1-fast-non-reasoning',
+            model: UTILITY_MODEL,
             max_tokens: 512,
             response_format: { type: 'json_object' },
             messages: [
@@ -603,6 +592,13 @@ router.post('/submit_lesson_score', authenticateCheck, async (req, res) => {
         updateConceptMastery(userId, postId, score, total, questionResults).catch(err =>
             console.error(`[submit_lesson_score] mastery update failed:`, err.message)
         );
+        // Record the bank questions the learner saw so the feed serves the remaining ones
+        // (and resurfaces wrong answers) rather than repeating what they've already done.
+        if (Array.isArray(questionResults) && questionResults.length > 0) {
+            Posts.findByPk(postId, { attributes: ['post_id', 'feed_id', 'channel_id', 'title'], raw: true })
+                .then(post => post && registerAnsweredQuizQuestions(userId, post, questionResults))
+                .catch(err => console.error(`[submit_lesson_score] quiz registration failed:`, err.message));
+        }
         // Complete knowledge graph node(s) and unlock dependents
         // Find all nodes with this post_id — covers both individual subject graphs and combined deep feed graphs
         const linkedNodes = await KnowledgeNodes.findAll({ where: { post_id: postId } });

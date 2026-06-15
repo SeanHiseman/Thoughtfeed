@@ -445,10 +445,11 @@ const GraphViewer = ({ graph, setGraph, progress, setProgress, feedName: feedNam
     };
 
     const anyGenerating = useMemo(() => (graph?.nodes || []).some(n => n.is_generating), [graph?.nodes]);
+    const lessonsPending = useMemo(() => (graph?.nodes || []).some(n => n.is_generating || !n.post_id), [graph?.nodes]);
 
-    // Poll for node updates while lessons are being created
+    // Poll for node updates while lessons are still being received
     useEffect(() => {
-        if (!anyGenerating || !graph?.graph_id) return;
+        if (!lessonsPending || !graph?.graph_id) return;
         const interval = setInterval(async () => {
             try {
                 const res = await api.get(`/knowledge/${graph.graph_id}`);
@@ -458,7 +459,7 @@ const GraphViewer = ({ graph, setGraph, progress, setProgress, feedName: feedNam
             } catch {}
         }, 5000);
         return () => clearInterval(interval);
-    }, [anyGenerating, graph?.graph_id]);
+    }, [lessonsPending, graph?.graph_id]);
 
     const handleViewLesson = useCallback((node) => {
         const url = lessonUrl(node.lesson_id, node.post_id, node);

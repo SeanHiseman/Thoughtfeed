@@ -246,9 +246,69 @@ const IMAGE_FETCHERS = { nasa: fetchNASAImage, met: fetchMetImage, wikimedia: fe
 // ============================================================
 
 /** Resolve all image and video sections in parallel. Interactive HTML is generated separately in the background. */
+// Matches inline markdown links to English Wikipedia articles in content body text.
+const WIKI_LINK_PATTERN = '\\[([^\\]]+)\\]\\((https?:\\/\\/en\\.wikipedia\\.org\\/wiki\\/([^)\\s]+))\\)';
+
+const titleFromWikiUrl = (encoded) => {
+    try { return decodeURIComponent(encoded.split('#')[0]).replace(/_/g, ' '); }
+    catch { return encoded.split('#')[0].replace(/_/g, ' '); }
+};
+
+/**
+ * The model invents Wikipedia URLs from memory, so many 404. Verify every inline
+ * en.wikipedia.org link against the API in batches: rewrite to the canonical
+ * (normalized/redirected) title, and strip dead links (keeping the link text).
+ * Mutates content section bodies in place. Network failures leave links untouched.
+ */
+const validateWikipediaLinks = async (sections) => {
+    if (!Array.isArray(sections)) return sections;
+    const wanted = new Set();
+    for (const s of sections) {
+        if (s?.type === 'content' && typeof s.body === 'string') {
+            for (const m of s.body.matchAll(new RegExp(WIKI_LINK_PATTERN, 'g'))) wanted.add(titleFromWikiUrl(m[3]));
+        }
+    }
+    if (!wanted.size) return sections;
+    const canonical = new Map(); // input title -> canonical title, or null if the article is missing
+    const titles = [...wanted];
+    for (let i = 0; i < titles.length; i += 50) {
+        const batch = titles.slice(i, i + 50);
+        try {
+            const params = new URLSearchParams({ action: 'query', titles: batch.join('|'), redirects: '1', format: 'json', origin: '*' });
+            const resp = await fetch(`https://en.wikipedia.org/w/api.php?${params}`, { headers: WIKI_HEADERS });
+            if (!resp.ok) { batch.forEach(t => canonical.set(t, t)); continue; }
+            const q = (await resp.json())?.query || {};
+            const remap = new Map();
+            for (const n of (q.normalized || [])) remap.set(n.from, n.to);
+            for (const r of (q.redirects || [])) remap.set(r.from, r.to);
+            const pagesByTitle = {};
+            for (const p of Object.values(q.pages || {})) pagesByTitle[p.title] = p;
+            for (const t of batch) {
+                let resolved = t, guard = 0;
+                while (remap.has(resolved) && guard++ < 5) resolved = remap.get(resolved);
+                const page = pagesByTitle[resolved];
+                canonical.set(t, (!page || page.missing !== undefined) ? null : page.title);
+            }
+        } catch { batch.forEach(t => canonical.set(t, t)); }
+    }
+    let stripped = 0;
+    for (const s of sections) {
+        if (s?.type !== 'content' || typeof s.body !== 'string') continue;
+        s.body = s.body.replace(new RegExp(WIKI_LINK_PATTERN, 'g'), (full, text, _url, encoded) => {
+            const canon = canonical.get(titleFromWikiUrl(encoded));
+            if (canon === undefined) return full;
+            if (canon === null) { stripped++; return text; }
+            return `[${text}](https://en.wikipedia.org/wiki/${encodeURIComponent(canon.replace(/ /g, '_'))})`;
+        });
+    }
+    if (stripped) console.log(`[validateWikipediaLinks] stripped ${stripped} dead link(s)`);
+    return sections;
+};
+
 const resolveAllSections = async (sections, lessonTitle) => {
     if (!Array.isArray(sections) || sections.length === 0) return sections;
     const _start = Date.now();
+    await validateWikipediaLinks(sections);
     const videoSections = sections.filter(s => s.type === 'video').length;
     const imageSections = sections.filter(s => s.type === 'image').length;
     console.log(`[resolveAllSections] START: ${sections.length} sections (${videoSections} video, ${imageSections} image)`);
@@ -395,5 +455,6 @@ export {
     searchOpenverse,
     titleRelevance,
     toImageResult,
+    validateWikipediaLinks,
     WIKI_HEADERS,
 };

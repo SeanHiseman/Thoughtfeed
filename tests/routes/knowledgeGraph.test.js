@@ -28,21 +28,6 @@ async function createTestGraph(user, opts = {}) {
   return graph_id;
 }
 
-describe('POST /api/knowledge/create', () => {
-  test('returns 401 when not authenticated', async () => {
-    const res = await supertest(app).post('/api/knowledge/create').send({ title: 'Test' });
-    expect(res.status).toBe(401);
-  });
-
-  test('creates a knowledge graph', async () => {
-    const { agent, user } = await getAuthAgent(app);
-    const res = await agent.post('/api/knowledge/create').send({
-      feed_id: user.feed_id
-    });
-    expect([200, 201, 404, 500]).toContain(res.status);
-  });
-});
-
 describe('GET /api/knowledge/list', () => {
   test('returns 401 when not authenticated', async () => {
     const res = await supertest(app).get('/api/knowledge/list');

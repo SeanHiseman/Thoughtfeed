@@ -224,7 +224,8 @@ async function processGraph(graph, targetNodes) {
             topicName: node.topic_id ? (topicNameMap[node.topic_id] || '') : '',
             prerequisiteNodes: prereqTitles,
             subsequentNodes: subsequentTitles,
-            prerequisiteConceptsList: prereqConcepts
+            prerequisiteConceptsList: prereqConcepts,
+            targetConcepts: nodeConceptsMap[node.node_id] || []
         });
 
         if (postId) {

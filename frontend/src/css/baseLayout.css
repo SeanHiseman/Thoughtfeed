@@ -843,6 +843,24 @@ main {
   background: #ffffff;
   left: 19px;
 }
+.learn-difficulty-options {
+  display: flex;
+  gap: 6px;
+}
+.learn-difficulty-btn {
+  background: var(--surface-sunken);
+  border: none;
+  border-radius: var(--radius-sm);
+  color: var(--light);
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 4px 10px;
+}
+.learn-difficulty-btn.active {
+  background: var(--color-accent-green);
+  color: #ffffff;
+}
 .selected {
   background-color: var(--medium);
 }

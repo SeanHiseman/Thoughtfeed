@@ -50,7 +50,18 @@ const LessonContent = ({ lessonContent, openNextIds = new Set(), openPrevIds = n
         const results = [];
         (sectionsArr || []).forEach((s, idx) => {
             if (s.type === 'quiz' && answersMap[idx] !== undefined) {
-                results.push({ concepts: s.concepts || [], correct: answersMap[idx] === s.correct });
+                const correct = s.format === 'input' ? answersMap[idx] === true : answersMap[idx] === s.correct;
+                results.push({
+                    concepts: s.concepts || [],
+                    correct,
+                    question: s.question,
+                    format: s.format || null,
+                    options: s.options,
+                    correct_index: s.correct,
+                    accepted_answers: s.accepted_answers,
+                    explanation: s.explanation,
+                    source_content: s._sourceContent || null
+                });
             }
             if (s.type === 'written' && answersMap[idx] !== undefined) {
                 results.push({ concepts: s.concepts || [], correct: assessments[idx]?.score >= 7 });

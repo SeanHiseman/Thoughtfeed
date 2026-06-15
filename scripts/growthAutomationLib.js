@@ -75,6 +75,7 @@ export function buildReviewQueueMarkdown({ generatedAt, segmentKey, stageResults
   const leadLines = [];
   const experimentSections = [];
   const copySections = [];
+  const actionSections = [];
   const fileLines = [];
   const summaries = [];
 
@@ -82,6 +83,23 @@ export function buildReviewQueueMarkdown({ generatedAt, segmentKey, stageResults
     const { run, parsed } = result;
     summaries.push(`- ${run.stageKey}: ${parsed.summary || 'no summary returned'}`);
     fileLines.push(`- ${relative(rootDir, run.jsonPath)}`);
+
+    for (const action of parsed.actions || []) {
+      if (!action.url) continue;
+      const head = [action.platform, action.action_type, action.confidence ? `${action.confidence} confidence` : '']
+        .filter(Boolean).join(' | ');
+      actionSections.push(`### [ ] ${head || 'action'}`);
+      actionSections.push(`URL: ${action.url}`);
+      if (action.context) actionSections.push(`Context: ${action.context}`);
+      if (action.why) actionSections.push(`Why: ${action.why}`);
+      if (action.draft) {
+        actionSections.push('Draft:');
+        actionSections.push('```');
+        actionSections.push(action.draft);
+        actionSections.push('```');
+      }
+      actionSections.push('');
+    }
 
     const findings = [...(parsed.findings || [])].sort(compareConfidence);
     for (const finding of findings.slice(0, 5)) {
@@ -147,6 +165,8 @@ export function buildReviewQueueMarkdown({ generatedAt, segmentKey, stageResults
     '## Stage Summaries',
     ...summaries,
     '',
+    '## Actions To Take (specific posts/replies with urls)',
+    ...(actionSections.length ? actionSections : ['No specific actions were returned.', '']),
     '## Key Findings',
     ...(findingLines.length ? findingLines : ['- No findings were returned.']),
     '',
@@ -188,6 +208,24 @@ export function buildOutreachMarkdown({ generatedAt, segmentKey, stageResults, r
       if (variant.risk) {
         sections.push('');
         sections.push(`Risk: ${variant.risk}`);
+      }
+      sections.push('');
+    }
+
+    const actions = (parsed.actions || []).filter((a) => a.url);
+    if (actions.length) {
+      sections.push('### Specific Actions (url + draft to paste)');
+      sections.push('');
+      for (const action of actions) {
+        const head = [action.platform, action.action_type].filter(Boolean).join(' | ');
+        sections.push(`- [ ] ${head || 'action'} — ${action.url}`);
+        if (action.context) sections.push(`  Context: ${action.context}`);
+        if (action.draft) {
+          sections.push('  Draft:');
+          sections.push('  ```');
+          sections.push(action.draft.split('\n').map((l) => `  ${l}`).join('\n'));
+          sections.push('  ```');
+        }
       }
       sections.push('');
     }

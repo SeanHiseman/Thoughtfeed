@@ -1,7 +1,7 @@
 import { v4 } from 'uuid';
 import { Op } from 'sequelize';
 import { Concepts, LessonConcepts, LessonSections, FeedChannels, KnowledgeGraphs, KnowledgeNodes, UserConceptMastery } from '../../models/relationships.js';
-import { logTokenCost } from './api.js';
+import { logTokenCost, UTILITY_MODEL } from './api.js';
 
 const conceptSlug = (name) => name.toLowerCase().trim().replace(/\s+/g, ' ');
 
@@ -14,7 +14,7 @@ const extractConceptsFallback = async (lessonContent, grok) => {
             .map(s => s.title)
             .join(', ');
         const completion = await grok.chat.completions.create({
-            model: 'grok-4-1-fast-non-reasoning',
+            model: UTILITY_MODEL,
             max_tokens: 256,
             response_format: { type: 'json_object' },
             messages: [
@@ -146,6 +146,32 @@ const extractAndStoreConceptsBackground = (postId, lessonContent, channelId, gro
  * @param {number} total - overall total (used as fallback)
  * @param {Array} questionResults - optional [{concepts: ["name"], correct: bool}, ...]
  */
+/** Apply one concept's raw mastery to its UserConceptMastery row (EMA + SM-2 schedule). Returns the write promise. */
+const applyConceptMastery = (existing, conceptId, userId, rawMastery, now) => {
+    if (existing) {
+        const newMastery = (existing.mastery * 0.3) + (rawMastery * 0.7);
+        const { interval, nextReviewAt } = nextReviewSchedule(existing.review_interval_days, rawMastery, now);
+        return existing.update({
+            mastery: Math.min(1, Math.max(0, newMastery)),
+            attempts: existing.attempts + 1,
+            last_tested_at: now,
+            review_interval_days: interval,
+            next_review_at: nextReviewAt
+        });
+    }
+    const { interval, nextReviewAt } = nextReviewSchedule(1, rawMastery, now);
+    return UserConceptMastery.create({
+        mastery_id: v4(),
+        user_id: userId,
+        concept_id: conceptId,
+        mastery: rawMastery,
+        attempts: 1,
+        last_tested_at: now,
+        review_interval_days: interval,
+        next_review_at: nextReviewAt
+    });
+};
+
 const updateConceptMastery = async (userId, postId, score, total, questionResults) => {
     try {
         if (!total || total <= 0) return;
@@ -173,35 +199,19 @@ const updateConceptMastery = async (userId, postId, score, total, questionResult
             });
             const slugToId = {};
             for (const c of conceptRows) slugToId[c.slug] = c.concept_id;
-            let updated = 0;
+            const conceptIds = [...new Set(Object.keys(conceptScores).map(s => slugToId[s]).filter(Boolean))];
+            if (!conceptIds.length) return;
+            const existingRows = await UserConceptMastery.findAll({ where: { user_id: userId, concept_id: { [Op.in]: conceptIds } } });
+            const existingByConcept = {};
+            for (const r of existingRows) existingByConcept[r.concept_id] = r;
+            const ops = [];
             for (const [slug, scores] of Object.entries(conceptScores)) {
                 const conceptId = slugToId[slug];
                 if (!conceptId) continue;
-                const rawMastery = scores.correct / scores.total;
-                const existing = await UserConceptMastery.findOne({
-                    where: { user_id: userId, concept_id: conceptId },
-                    raw: false
-                });
-                if (existing) {
-                    const newMastery = (existing.mastery * 0.3) + (rawMastery * 0.7);
-                    await existing.update({
-                        mastery: Math.min(1, Math.max(0, newMastery)),
-                        attempts: existing.attempts + 1,
-                        last_tested_at: now
-                    });
-                } else {
-                    await UserConceptMastery.create({
-                        mastery_id: v4(),
-                        user_id: userId,
-                        concept_id: conceptId,
-                        mastery: rawMastery,
-                        attempts: 1,
-                        last_tested_at: now
-                    });
-                }
-                updated++;
+                ops.push(applyConceptMastery(existingByConcept[conceptId], conceptId, userId, scores.correct / scores.total, now));
             }
-            console.log(`[mastery] Updated ${updated} concepts for user ${userId}`);
+            await Promise.all(ops);
+            console.log(`[mastery] Updated ${ops.length} concepts for user ${userId}`);
             return;
         }
         // Fallback: flat score applied to all lesson concepts
@@ -212,29 +222,11 @@ const updateConceptMastery = async (userId, postId, score, total, questionResult
             raw: true
         });
         if (!lessonConcepts.length) return;
-        for (const { concept_id } of lessonConcepts) {
-            const existing = await UserConceptMastery.findOne({
-                where: { user_id: userId, concept_id },
-                raw: false
-            });
-            if (existing) {
-                const newMastery = (existing.mastery * 0.3) + (rawMastery * 0.7);
-                await existing.update({
-                    mastery: Math.min(1, Math.max(0, newMastery)),
-                    attempts: existing.attempts + 1,
-                    last_tested_at: now
-                });
-            } else {
-                await UserConceptMastery.create({
-                    mastery_id: v4(),
-                    user_id: userId,
-                    concept_id,
-                    mastery: rawMastery,
-                    attempts: 1,
-                    last_tested_at: now
-                });
-            }
-        }
+        const conceptIds = lessonConcepts.map(c => c.concept_id);
+        const existingRows = await UserConceptMastery.findAll({ where: { user_id: userId, concept_id: { [Op.in]: conceptIds } } });
+        const existingByConcept = {};
+        for (const r of existingRows) existingByConcept[r.concept_id] = r;
+        await Promise.all(conceptIds.map(cid => applyConceptMastery(existingByConcept[cid], cid, userId, rawMastery, now)));
         console.log(`[mastery] Flat ${score}/${total} → ${lessonConcepts.length} concepts for user ${userId}`);
     } catch (err) {
         console.error(`[mastery] Error updating mastery for user=${userId}, post=${postId}:`, err.message);
@@ -246,6 +238,26 @@ const calcEffectiveMastery = (mastery, lastTestedAt) => {
     if (!lastTestedAt) return 0;
     const daysSince = (Date.now() - new Date(lastTestedAt).getTime()) / (1000 * 60 * 60 * 24);
     return mastery * Math.exp(-0.03 * daysSince);
+};
+
+const REVIEW_PASS_THRESHOLD = 0.6;
+const REVIEW_MAX_INTERVAL_DAYS = 90;
+
+/**
+ * SM-2-lite spaced-repetition schedule: the review interval grows each time a concept
+ * is answered well and resets to 1 day when it is missed. Stronger performance lengthens
+ * the interval more. Returns the next interval (days) and the next due date.
+ */
+const nextReviewSchedule = (prevIntervalDays, rawMastery, now = new Date()) => {
+    let interval;
+    if (rawMastery < REVIEW_PASS_THRESHOLD) {
+        interval = 1;
+    } else {
+        const base = prevIntervalDays >= 1 ? prevIntervalDays : 1;
+        interval = Math.min(REVIEW_MAX_INTERVAL_DAYS, base * (1.3 + rawMastery));
+    }
+    const nextReviewAt = new Date(now.getTime() + interval * 24 * 60 * 60 * 1000);
+    return { interval, nextReviewAt };
 };
 
 /**
@@ -293,4 +305,4 @@ const generateAndStoreNodeConcepts = async (graphId, allNodes, subjectName, topi
     }
 };
 
-export { conceptSlug, extractConceptsFallback, extractAndStoreConceptsBackground, generateAndStoreNodeConcepts, updateConceptMastery, calcEffectiveMastery };
+export { conceptSlug, extractConceptsFallback, extractAndStoreConceptsBackground, generateAndStoreNodeConcepts, updateConceptMastery, calcEffectiveMastery, nextReviewSchedule };

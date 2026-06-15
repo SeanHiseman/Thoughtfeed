@@ -4,8 +4,11 @@
 
 const SECTION_TYPES_DOC = `Section types (JSON schemas):
 - content: {"type":"content","title":"...","body":"...","concepts":["concept name"]} — "concepts" must list 1-2 specific concepts from the lesson's concepts array that this section teaches. Every content section MUST have at least one concept
-- quiz: {"type":"quiz","question_bank":[{"question":"...","options":["option text 1","option text 2","option text 3","option text 4"],"correct":0,"explanation":"...","concepts":["concept name"]},{"question":"...","options":["...","...","...","..."],"correct":0,"explanation":"...","concepts":["concept name"]},{"question":"...","options":["...","...","...","..."],"correct":0,"explanation":"...","concepts":["concept name"]},{"question":"...","options":["...","...","...","..."],"correct":0,"explanation":"...","concepts":["concept name"]}]} — question_bank MUST contain exactly 4 different questions testing the same concept from different angles. Options: 4 plain strings without letter prefixes (no "A.", "B." etc.), correct is 0-based index. "concepts" must list 1-2 specific concepts this question tests
-- written: {"type":"written","question":"...","expected_answer":"...","concepts":["concept name"]} — focused, 1-3 sentence answers. "concepts" must list 1-2 specific concepts this question tests
+- quiz: {"type":"quiz","question_bank":[<3 questions>]} — question_bank MUST contain exactly 3 different questions testing the same concept from different angles. Each question is ONE of two formats:
+  • multiple choice: {"question":"...","options":["option 1","option 2","option 3","option 4"],"correct":0,"explanation":"...","concepts":["concept name"]} — 4 plain option strings without letter prefixes (no "A.", "B." etc.), correct is the 0-based index of the right option.
+  • short input: {"format":"input","question":"...","accepted_answers":["1453"],"explanation":"...","concepts":["concept name"]} — the learner types a short answer. Use this ONLY when the answer is short and unambiguous (a date, number, name, or single term). accepted_answers MUST list every reasonable correct phrasing in lowercase (e.g. ["mitochondria","the mitochondrion"]). Never use input for open-ended answers or ones with many valid wordings.
+  Make at least one of the 3 questions a short input question when the concept has a suitable short factual answer; otherwise use multiple choice. "concepts" must list 1-2 specific concepts each question tests
+- written: {"type":"written","question":"...","expected_answer":"...","concepts":["concept name"]} — focused, 1-2 sentence answers. "concepts" must list 1-2 specific concepts this question tests
 - video: {"type":"video","search_query":"YouTube search phrase","title":"...","alt":"...","videoId":null} — only include when a relevant video would meaningfully help the learner; use 2-4 specific search words
 - chart: {"type":"chart","title":"...","chart":"bar"|"line","x_label":"...","y_label":"...","data":[{"label":"...","value":12.3}, ...]} — for real quantitative data; 2-12 points; every "value" MUST be a number; only include when concrete data genuinely illuminates the concept
 - diagram: {"type":"diagram","title":"...","direction":"TD"|"LR","nodes":[{"id":"a","label":"..."}],"edges":[{"from":"a","to":"b","label":"..."}]} — for processes, hierarchies, or relationships; 2-12 nodes; every edge "from"/"to" MUST reference a node "id"
@@ -33,6 +36,48 @@ const WRITING_STYLE_DOC = {
 // Lesson structure sizing
 // ============================================================
 
+const DIFFICULTY_LABEL = {
+    simple: 'Beginner difficulty. Use plain language, concrete everyday examples, and avoid jargon.',
+    intermediate: 'Intermediate difficulty. Balance theory with practical examples; introduce key terminology.',
+    advanced: 'Advanced difficulty. Assume prior knowledge; go deep on nuance, edge cases, and theory.',
+};
+
+/**
+ * Build the shared lesson-generation system prompt used by every generation path
+ * (new lesson, regeneration, and graph-node lessons). Keeping this in one place avoids
+ * the three near-identical prompt strings drifting apart.
+ */
+const buildLessonSystemPrompt = ({ difficulty = 'intermediate', sectionLength, writingStyle = 'Formal', attachmentInstruction = '' }) => {
+    const difficultyNote = DIFFICULTY_LABEL[difficulty] || DIFFICULTY_LABEL.intermediate;
+    return `Generate educational JSON lessons. The JSON response MUST include a top-level "concepts" array — this is mandatory, not optional. ${difficultyNote} Body: ${sectionLength}, plain text, no markdown except Wikipedia links.
+${CONCEPTS_RULE}
+Stay strictly within the practical domain of the topic — teach only what is directly relevant and useful to the learner for that subject. Do not introduce technical depth (physics, engineering, theory) unless the topic explicitly requires it. Match the content to the real-world context of the subject.
+${LATEX_RULE}
+${WIKIPEDIA_LINKS_RULE}
+${NO_EMOJI_RULE}
+${WRITING_STYLE_DOC[writingStyle] || WRITING_STYLE_DOC.Formal}
+${STRUCTURE_RULES}
+${SECTION_TYPES_DOC}
+For video search_query fields: use 2-4 specific words that uniquely identify the subject. Include disambiguating context (e.g. "minesweeper video game" not just "minesweeper"). Avoid generic descriptive phrases.
+further_learning: include 3-5 topics the learner could explore next to deepen or broaden their understanding. Each needs a short title and a 1-2 sentence description of what it covers and why it follows naturally from this lesson.
+SECTION ORDER: Generate all "content" type sections first, then quiz/written/video and any chart/diagram/plot sections, then takeaways last.${attachmentInstruction}`;
+};
+
+/**
+ * Compose the structured-context fragment appended to a lesson's user prompt so the
+ * lesson is never generated from a bare title. Covers the subject/topic it sits in, the
+ * concepts it must teach, what the learner already knows, and what comes next.
+ */
+const buildLessonContextNote = ({ subjectName = '', topicName = '', targetConcepts = [], prereqTitles = [], prereqConcepts = [], subsequentTitles = [] } = {}) => {
+    let note = '';
+    const ctx = [subjectName, topicName].filter(Boolean);
+    if (ctx.length) note += ` (subject: ${ctx.join(', topic: ')})`;
+    if (targetConcepts.length) note += `\nThis lesson is part of a structured curriculum and MUST teach these specific concepts (cover every one): ${targetConcepts.join(', ')}.`;
+    if (prereqTitles.length || prereqConcepts.length) note += `\nPrior lessons the learner has already completed (build on these, do not re-teach from scratch): ${prereqTitles.join(', ')}.${prereqConcepts.length ? `\nConcepts the learner already understands: ${prereqConcepts.join(', ')}.` : ''}`;
+    if (subsequentTitles.length) note += `\nUpcoming lessons that follow this one (set up for these but do not cover them): ${subsequentTitles.join(', ')}.`;
+    return note;
+};
+
 const LESSON_LENGTH_MAP = { Short: 3, Medium: 5, Long: 8 };
 const SECTION_LENGTH_MAP = { Short: '2-3 sentences maximum', Medium: '1 short paragraph (3-4 sentences)', Long: '1-2 short paragraphs (3-4 sentences each)' };
 
@@ -40,16 +85,49 @@ const SECTION_LENGTH_MAP = { Short: '2-3 sentences maximum', Medium: '1 short pa
 // Content sections are longest; quiz/video/takeaway sections are shorter.
 const TOKENS_PER_SECTION = { Short: 200, Medium: 270, Long: 320 };
 
+/**
+ * Build the inline "sections" descriptor for a lesson user-prompt, listing only the
+ * section types enabled for this learner. content + takeaways are always present;
+ * quiz, written, video, and the interactive visuals (chart/diagram/plot) are gated by
+ * the learner's lesson settings. Visuals are a membership feature — callers must only
+ * pass includeVisuals: true for members.
+ */
+const buildSectionsDescriptor = (sectionCount, settings = {}) => {
+    const { includeQuiz = true, includeWritten = true, includeVideo = true, includeVisuals = true } = settings;
+    const types = ['content'];
+    if (includeQuiz) types.push('quiz');
+    if (includeWritten) types.push('written');
+    if (includeVideo) types.push('video (only where a relevant clip aids understanding)');
+    const mix = types.join(', ');
+    const cadenceNote = (includeQuiz || includeWritten)
+        ? ' — never place two content sections back to back without a question between them'
+        : '';
+    const visualsNote = includeVisuals
+        ? ' Include one or two of chart, diagram, or plot where concrete data, a process/relationship, or a mathematical relationship genuinely illuminates the material.'
+        : '';
+    return `<${sectionCount} sections: a mix of ${mix}${cadenceNote}.${visualsNote} The LAST section MUST be takeaways>`;
+};
+
+// The generation model is a reasoning model: max_tokens caps completion tokens, which
+// INCLUDE reasoning tokens. Budget must cover reasoning headroom on top of the visible
+// JSON or the model spends its budget thinking and the lesson truncates mid-section.
+const REASONING_HEADROOM = 4000;
+
 /** Estimate a right-sized max_tokens budget for the generation. */
 const estimateTokenBudget = (sectionCount, sectionLength) => {
     const perSection = TOKENS_PER_SECTION[sectionLength] || 270;
-    // 400 overhead covers further_learning, concepts array, title, and structural JSON
+    // 400 overhead covers further_learning, concepts array, title, and structural JSON.
+    // 2.0 multiplier leaves room for quiz question_banks, which are the heaviest sections.
     const base = sectionCount * perSection + 400;
-    return Math.min(Math.ceil(base * 1.5), 16384);
+    return Math.min(Math.ceil(base * 2.0) + REASONING_HEADROOM, 16384);
 };
 
 export {
+    buildLessonContextNote,
+    buildLessonSystemPrompt,
+    buildSectionsDescriptor,
     CONCEPTS_RULE,
+    DIFFICULTY_LABEL,
     estimateTokenBudget,
     LATEX_RULE,
     LESSON_LENGTH_MAP,

@@ -1,8 +1,15 @@
 import api from '../../../api';
+import MembershipModal from '../../../components/modals/membershipModal';
 import { useState } from 'react';
 import { useOutletContext } from 'react-router-dom';
 
-const DEFAULT_LESSON_SETTINGS = { addToSubject: true, includeQuiz: true, includeVideo: true, includeWritten: true };
+const DEFAULT_LESSON_SETTINGS = { addToSubject: true, difficulty: 'intermediate', includeQuiz: true, includeVideo: true, includeVisuals: true, includeWritten: true };
+
+const DIFFICULTY_OPTIONS = [
+    { value: 'simple', label: 'Simple' },
+    { value: 'intermediate', label: 'Intermediate' },
+    { value: 'advanced', label: 'Advanced' },
+];
 
 const getLessonSettings = () => {
     try {
@@ -13,8 +20,10 @@ const getLessonSettings = () => {
 
 const LessonSettings = () => {
     const { user } = useOutletContext();
+    const hasMembership = user?.has_membership;
     const [lessonSettings, setLessonSettings] = useState(getLessonSettings);
     const [message, setMessage] = useState('');
+    const [showMembershipModal, setShowMembershipModal] = useState(false);
 
     const updateSetting = async (key, value) => {
         const updated = { ...lessonSettings, [key]: value };
@@ -26,8 +35,7 @@ const LessonSettings = () => {
         } catch {}
         try {
             await api.post('/change_lesson_settings', { lessonSettings: updated });
-            setMessage('Settings saved');
-            setTimeout(() => setMessage(''), 3000);
+            setMessage('');
         } catch {
             setMessage('Failed to save settings');
             setTimeout(() => setMessage(''), 3000);
@@ -41,6 +49,21 @@ const LessonSettings = () => {
                 <p className="large-text">Lesson settings</p>
                 <p className="medium-text faded-text">Choose what to include when creating lessons.</p>
                 <div className="learn-content-types">
+                    <div className="learn-setting-row">
+                        <label>Difficulty</label>
+                        <div className="learn-difficulty-options">
+                            {DIFFICULTY_OPTIONS.map(opt => (
+                                <button
+                                    key={opt.value}
+                                    type="button"
+                                    className={`learn-difficulty-btn ${(lessonSettings.difficulty || 'intermediate') === opt.value ? 'active' : ''}`}
+                                    onClick={() => updateSetting('difficulty', opt.value)}
+                                >
+                                    {opt.label}
+                                </button>
+                            ))}
+                        </div>
+                    </div>
                     <div className="learn-setting-row">
                         <label>Quiz questions</label>
                         <button
@@ -71,6 +94,19 @@ const LessonSettings = () => {
                             {(lessonSettings.includeVideo ?? true) ? 'On' : 'Off'}
                         </button>
                     </div>
+                    <div className="learn-setting-row">
+                        <label>Charts &amp; diagrams</label>
+                        <button
+                            type="button"
+                            className={`learn-toggle ${hasMembership && lessonSettings.includeVisuals ? 'active' : ''}`}
+                            onClick={() => {
+                                if (!hasMembership) { setShowMembershipModal(true); return; }
+                                updateSetting('includeVisuals', !lessonSettings.includeVisuals);
+                            }}
+                        >
+                            {hasMembership && lessonSettings.includeVisuals ? 'On' : 'Off'}
+                        </button>
+                    </div>
                     <div className="learn-setting-row learn-setting-divider">
                         <label>Public lessons</label>
                         <button
@@ -88,6 +124,11 @@ const LessonSettings = () => {
                     </p>
                 )}
             </div>
+            <MembershipModal
+                isOpen={showMembershipModal}
+                onClose={() => setShowMembershipModal(false)}
+                message="Charts, diagrams, and interactive plots in lessons are a membership feature."
+            />
         </div>
     );
 };

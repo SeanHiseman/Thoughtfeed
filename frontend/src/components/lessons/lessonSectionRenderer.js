@@ -2,13 +2,39 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FaCheck, FaTimes } from 'react-icons/fa';
 import { Link } from 'react-router-dom';
 import { MathText, RichText } from '../mathText';
+import InputQuestion from '../widgets/inputQuestion';
+import MembershipModal from '../modals/membershipModal';
 import LessonChart from './widgets/LessonChart';
 import LessonDiagram from './widgets/LessonDiagram';
 import LessonPlot from './widgets/LessonPlot';
 import api from '../../api';
 
+// Per-lesson record of which bank questions a learner has already been shown, so a
+// refresh draws a different unseen question instead of repeating the same one.
+const SEEN_KEY = 'lessonQuizSeen';
+const readSeen = () => {
+    try { return JSON.parse(localStorage.getItem(SEEN_KEY)) || {}; } catch { return {}; }
+};
+const seenFor = (seen, postId, idx) => (postId && seen[postId] && seen[postId][idx]) || [];
+const markSeen = (postId, idx, question) => {
+    if (!postId || !question) return;
+    const seen = readSeen();
+    if (!seen[postId]) seen[postId] = {};
+    const arr = seen[postId][idx] || [];
+    if (!arr.includes(question)) arr.push(question);
+    seen[postId][idx] = arr;
+    try { localStorage.setItem(SEEN_KEY, JSON.stringify(seen)); } catch {}
+};
+// Pick a random question the learner hasn't seen yet; once the bank is exhausted, fall back to the full bank.
+const pickUnseen = (bank, seenArr) => {
+    const unseen = bank.filter(q => q.question && !seenArr.includes(q.question));
+    const pool = unseen.length ? unseen : bank;
+    return pool[Math.floor(Math.random() * pool.length)];
+};
+
 const SectionRenderer = ({ sections, lessonTitle, postId, answers, setAnswers, writtenAnswers, setWrittenAnswers, assessments, setAssessments, assessing, setAssessing, score, setScore, user, viewer, displaySectionsRef, maxSections }) => {
 
+    const [showMembershipModal, setShowMembershipModal] = useState(false);
     // Track attempt number — increments when answers are fully cleared (redo)
     const [attemptKey, setAttemptKey] = useState(0);
     const prevAnswersEmpty = useRef(Object.keys(answers).length === 0);
@@ -35,6 +61,7 @@ const SectionRenderer = ({ sections, lessonTitle, postId, answers, setAnswers, w
         if (userSettings.includeQuiz === false) hiddenTypes.add('quiz');
         if (userSettings.includeWritten === false) hiddenTypes.add('written');
         if (userSettings.includeVideo === false) hiddenTypes.add('video');
+        const seen = readSeen();
         const processed = sections.filter(s => {
             if (!s || !s.type) return false;
             if (s._loading) return !hiddenTypes.has(s.type); // show loading placeholder unless user hid that type
@@ -56,9 +83,14 @@ const SectionRenderer = ({ sections, lessonTitle, postId, answers, setAnswers, w
             }
             let picked;
             if (Array.isArray(s.question_bank) && s.question_bank.length > 0) {
-                picked = s.question_bank[Math.floor(Math.random() * s.question_bank.length)];
+                picked = pickUnseen(s.question_bank, seenFor(seen, postId, idx));
             } else {
-                picked = { question: s.question, options: s.options, correct: s.correct, explanation: s.explanation, concepts: s.concepts };
+                picked = { question: s.question, options: s.options, correct: s.correct, explanation: s.explanation, concepts: s.concepts, format: s.format, accepted_answers: s.accepted_answers };
+            }
+            markSeen(postId, idx, picked.question);
+            // Short-input questions have no options to shuffle — pass them through.
+            if (picked.format === 'input') {
+                return { ...s, format: 'input', question: picked.question, accepted_answers: picked.accepted_answers || [], explanation: picked.explanation, concepts: picked.concepts || s.concepts || [], _srcIdx: idx };
             }
             const options = normalizeOptions(picked.options);
             const correctIdx = Number(picked.correct);
@@ -71,6 +103,16 @@ const SectionRenderer = ({ sections, lessonTitle, postId, answers, setAnswers, w
             }
             return { ...s, question: picked.question, explanation: picked.explanation, concepts: picked.concepts || s.concepts || [], options: shuffled, correct: shuffled.indexOf(correctText), _srcIdx: idx };
         });
+        // Attach the preceding content body to each quiz section as source context for the feed.
+        let lastBody = null;
+        for (const sec of processed) {
+            if (sec.type === 'content') lastBody = sec.body || null;
+            else if (sec.type === 'quiz') {
+                sec._sourceContent = lastBody
+                    ? lastBody.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 600)
+                    : null;
+            }
+        }
         shuffledRef.current = processed;
         if (displaySectionsRef) displaySectionsRef.current = processed;
         return maxSections ? processed.slice(0, maxSections) : processed;
@@ -120,9 +162,20 @@ const SectionRenderer = ({ sections, lessonTitle, postId, answers, setAnswers, w
         catch{}
     },[answers,displaySections,setAnswers,setScore,postId]);
 
+    const handleInputAnswer = useCallback(async (sectionIdx, { correct }) => {
+        setAnswers(prev => prev[sectionIdx] !== undefined ? prev : { ...prev, [sectionIdx]: !!correct });
+        if (correct) setScore(prev => prev + 1);
+        try {
+            const res = await api.post('/award_question_xp', { correct, postId: postId || null, source: 'quiz_question' });
+            if (res.data?.xpEarned) window.dispatchEvent(new CustomEvent('xpEarned', { detail: { amount: res.data.xpEarned } }));
+        } catch {}
+    }, [setAnswers, setScore, postId]);
+
     const handleWrittenSubmit = async (sectionIdx) => {
         const text = writtenAnswers[sectionIdx]?.trim();
         if (!text || assessing[sectionIdx]) return;
+        // Written answers are LLM-assessed — a membership feature. Prompt free users to upgrade.
+        if (!user?.has_membership) { setShowMembershipModal(true); return; }
         const section = displaySections[sectionIdx];
         setAssessing(prev => ({ ...prev, [sectionIdx]: true }));
         try {
@@ -152,17 +205,34 @@ const SectionRenderer = ({ sections, lessonTitle, postId, answers, setAnswers, w
         return (
             <div className="lesson-content-section">
                 {title && <h2 className="lesson-section-title">{title}</h2>}
-                <p className="lesson-gate-message">
-                    {user
-                        ? <>Get <Link to={`/settings/${viewer?.feed_name}/membership`}>membership</Link> to explore interactive visuals.</>
-                        : 'Sign in with membership to explore interactive visuals.'}
-                </p>
+                <div className="lesson-gated-widget">
+                    <div className="lesson-gated-widget__content" aria-hidden="true">
+                        {content}
+                    </div>
+                    <div className="lesson-gated-widget__overlay">
+                        <p className="lesson-gate-message">
+                            {user
+                                ? 'Interactive visuals are a membership feature.'
+                                : 'Sign in with membership to explore interactive visuals.'}
+                        </p>
+                        {user && (
+                            <Link className="lesson-gate-button" to={`/settings/${viewer?.feed_name}/membership`}>
+                                Get membership
+                            </Link>
+                        )}
+                    </div>
+                </div>
             </div>
         );
     };
 
     return (
         <div className="lesson-sections">
+            <MembershipModal
+                isOpen={showMembershipModal}
+                onClose={() => setShowMembershipModal(false)}
+                message="Written answers are assessed for you as a membership feature. Multiple-choice and short-answer questions are always free."
+            />
             {displaySections.map((section, idx) => (
                 <div key={idx} className={`lesson-section lesson-section--${section.type}`}>
                     {section._loading && (
@@ -184,7 +254,16 @@ const SectionRenderer = ({ sections, lessonTitle, postId, answers, setAnswers, w
                             </div>
                         </div>
                     )}
-                    {!section._loading && section.type === 'quiz' && (
+                    {!section._loading && section.type === 'quiz' && section.format === 'input' && (
+                        <InputQuestion
+                            acceptedAnswers={section.accepted_answers}
+                            concepts={section.concepts}
+                            explanation={section.explanation}
+                            onAnswer={(r) => handleInputAnswer(idx, r)}
+                            question={section.question}
+                        />
+                    )}
+                    {!section._loading && section.type === 'quiz' && section.format !== 'input' && (
                         <div className="lesson-quiz-section">
                             <p className="lesson-question">
                                 <MathText text={section.question} />
@@ -229,10 +308,6 @@ const SectionRenderer = ({ sections, lessonTitle, postId, answers, setAnswers, w
                             </p>
                             {!user ? (
                                 <p className="lesson-gate-message">Sign in to answer written questions.</p>
-                            ) : !user.has_membership ? (
-                                <p className="lesson-gate-message">
-                                    Get <Link to={`/settings/${viewer?.feed_name}/membership`}>membership</Link> to answer written questions.
-                                </p>
                             ) : answers[idx] === undefined ? (
                                 <div className="lesson-written-input">
                                     <textarea

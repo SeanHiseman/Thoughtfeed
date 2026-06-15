@@ -2,8 +2,10 @@ import api from '../../api';
 import FeedPhoto from '../common/FeedPhoto';
 import ConversationWidget from './conversationWidget';
 import DiscussionWidget from './discussionWidget';
+import InputQuestion from './inputQuestion';
 import ProblemSolvingWidget from './problemSolvingWidget';
 import QuizQuestion from './quizQuestion';
+import WrittenWidget from './writtenWidget';
 import { FaCheckCircle, FaTimesCircle } from 'react-icons/fa';
 import { useCallback, useState } from 'react';
 import '../../css/widgetCard.css';
@@ -19,6 +21,7 @@ const WIDGET_TYPE_LABELS = {
     problem_solving:       'Problem solving',
     social_analysis:       'Social sciences',
     standalone_quiz:       'Quick quiz',
+    standalone_written:    'Written answer',
     tech_problem:          'Technology',
 };
 
@@ -60,6 +63,18 @@ const WidgetCard = ({ widget }) => {
             if (submitRes.data?.xpEarned) window.dispatchEvent(new CustomEvent('xpEarned', { detail: { amount: submitRes.data.xpEarned } }));
         } catch (err) {
             console.error('[widgetCard] submit error:', err.message);
+        }
+    }, [widget.widget_id]);
+
+    const handleWrittenComplete = useCallback(async ({ score }) => {
+        // score is 0-10 from /assess_answer; >=7 counts as mastered (matches /widget/submit threshold).
+        setCompleted(true);
+        setNeedsReview(score < 7);
+        window.dispatchEvent(new CustomEvent('lessonInteraction', { detail: { post_id: widget.widget_id } }));
+        try {
+            await api.post('/widget/submit', { widget_id: widget.widget_id, score, total: 10 });
+        } catch (err) {
+            console.error('[widgetCard] written submit error:', err.message);
         }
     }, [widget.widget_id]);
 
@@ -111,15 +126,29 @@ const WidgetCard = ({ widget }) => {
                     />
                 )}
                 {widget.widget_type === 'standalone_quiz' && (
-                    <QuizQuestion
-                        concepts={data.concepts}
-                        correct={data.correct}
-                        explanation={data.explanation}
-                        onAnswer={handleQuizAnswer}
-                        options={data.options}
-                        question={data.question}
-                        sourceContent={data.source_content || null}
-                    />
+                    data.format === 'input' ? (
+                        <InputQuestion
+                            acceptedAnswers={data.accepted_answers}
+                            concepts={data.concepts}
+                            explanation={data.explanation}
+                            onAnswer={handleQuizAnswer}
+                            question={data.question}
+                            sourceContent={data.source_content || null}
+                        />
+                    ) : (
+                        <QuizQuestion
+                            concepts={data.concepts}
+                            correct={data.correct}
+                            explanation={data.explanation}
+                            onAnswer={handleQuizAnswer}
+                            options={data.options}
+                            question={data.question}
+                            sourceContent={data.source_content || null}
+                        />
+                    )
+                )}
+                {widget.widget_type === 'standalone_written' && (
+                    <WrittenWidget widget={widget} onComplete={handleWrittenComplete} />
                 )}
             </div>
         </div>

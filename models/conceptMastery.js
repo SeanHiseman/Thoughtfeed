@@ -39,6 +39,8 @@ const UserConceptMastery = sequelize.define('user_concept_mastery', {
     mastery: { type: FLOAT, allowNull: false, defaultValue: 0 },
     attempts: { type: INTEGER, defaultValue: 0 },
     last_tested_at: { type: DataTypes.DATE(3), allowNull: true },
+    review_interval_days: { type: FLOAT, allowNull: false, defaultValue: 1 },
+    next_review_at: { type: DataTypes.DATE(3), allowNull: true },
     created_at: { type: DataTypes.DATE(3), defaultValue: sequelize.literal('CURRENT_TIMESTAMP(3)') },
     updated_at: { type: DataTypes.DATE(3), defaultValue: sequelize.literal('CURRENT_TIMESTAMP(3)'), onUpdate: sequelize.literal('CURRENT_TIMESTAMP(3)') }
 }, {
@@ -46,7 +48,8 @@ const UserConceptMastery = sequelize.define('user_concept_mastery', {
     timestamps: false,
     indexes: [
         { unique: true, name: 'idx_ucm_user_concept', fields: ['user_id', 'concept_id'] },
-        { name: 'idx_ucm_user', fields: ['user_id'] }
+        { name: 'idx_ucm_user', fields: ['user_id'] },
+        { name: 'idx_ucm_user_due', fields: ['user_id', 'next_review_at'] }
     ]
 });
 

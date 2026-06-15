@@ -52,7 +52,6 @@ const FeedHome = () => {
     const [showLessonModal, setShowLessonModal] = useState(false);
     const [knowledgeGraph, setKnowledgeGraph] = useState(null);
     const [showKnowledgeGraph, setShowKnowledgeGraph] = useState(false);
-    const [topicGraphLoading, setTopicGraphLoading] = useState(false);
     const [showPostForm, setShowPostForm] = useState(false);
     const [showDeleteConfirm, setShowDeleteConfirm] = useState(false)
     const [pendingDeleteAction, setPendingDeleteAction] = useState(null)
@@ -528,41 +527,6 @@ const FeedHome = () => {
         });
     };
 
-    const generateTopicGraph = async () => {
-        if (!feed?.feed_id) return;
-        setTopicGraphLoading(true);
-        try {
-            const res = await api.post('/knowledge/create', { feed_id: feed.feed_id });
-            if (res.data?.graph_id) {
-                // Fetch the full graph data
-                const graphRes = await api.get(`/knowledge/${res.data.graph_id}`);
-                if (graphRes.data.success) {
-                    const newGraph = {
-                        graph_id: res.data.graph_id,
-                        title: res.data.title,
-                        description: res.data.description,
-                        node_count: graphRes.data.graph.nodes?.length || 0,
-                        nodes: graphRes.data.graph.nodes,
-                        progress: graphRes.data.progress || {}
-                    };
-                    setKnowledgeGraph(newGraph);
-                    // Update localStorage cache
-                    const cached = localStorage.getItem(`feedChannels_${feed.feed_id}`);
-                    if (cached) {
-                        const parsed = JSON.parse(cached);
-                        parsed.knowledgeGraph = newGraph;
-                        localStorage.setItem(`feedChannels_${feed.feed_id}`, JSON.stringify(parsed));
-                    }
-                }
-            }
-        } catch (error) {
-            setFeedErrorMessage(error.response?.data?.error || 'Failed to generate knowledge graph');
-            setTimeout(() => setFeedErrorMessage(''), 3000);
-        } finally {
-            setTopicGraphLoading(false);
-        }
-    };
-
     const toggleKnowledgeGraph = () => {
         setShowKnowledgeGraph(prev => !prev);
     };
@@ -995,9 +959,9 @@ if (!channelRender) return null;
                             <button className="small-icon med-mar-top" onClick={toggleKnowledgeGraph} title={showKnowledgeGraph ? 'Hide Knowledge Graph' : 'Show Knowledge Graph'}>
                                 <FaSitemap /><p className="icon-text">{showKnowledgeGraph ? 'Hide Graph' : 'Knowledge Graph'}</p>
                             </button>
-                        ) : isAuthenticated && (
-                            <button className="small-icon med-mar-top" onClick={generateTopicGraph} disabled={topicGraphLoading} title="Create knowledge graph for this subject">
-                                <FaSitemap /><p className="icon-text">{topicGraphLoading ? 'Creating...' : 'Create Knowledge Graph'}</p>
+                        ) : (
+                            <button className="small-icon med-mar-top" disabled title="Loading knowledge graph">
+                                <FaSitemap /><p className="icon-text">Loading Knowledge Graph</p>
                             </button>
                         )
                     )}
