@@ -679,15 +679,6 @@ const LessonsFeed = () => {
                                         <WidgetCard widget={item} />
                                     ) : (
                                         <>
-                                            {item.is_review && (
-                                                <div className="lesson-review-banner">
-                                                    {item.review_reason === 'revisit'
-                                                        ? 'Revisit — you skipped this earlier'
-                                                        : item.review_concepts?.length
-                                                            ? `Review — ${item.review_concepts.slice(0, 3).join(', ')}`
-                                                            : 'Review — refresh what you learned'}
-                                                </div>
-                                            )}
                                             {item.is_repost && (
                                                 <RepostIndicator
                                                     reposter={{ feed_id: item.reposted_by, feed_name: item.reposted_by_name || 'Unknown' }}
